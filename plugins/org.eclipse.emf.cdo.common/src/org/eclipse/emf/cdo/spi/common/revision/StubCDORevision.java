@@ -28,6 +28,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EStructuralFeature;
 
 import java.io.IOException;
+import java.util.Set;
 
 /**
  * Minimal revision shell for code that needs revision identity or class metadata without a mutable feature store.
@@ -251,6 +252,12 @@ public class StubCDORevision extends AbstractCDORevision
 
   @Override
   public InternalCDORevisionDelta compare(CDORevision origin)
+  {
+    throw new UnsupportedOperationException(getExceptionMessage());
+  }
+
+  @Override
+  public InternalCDORevisionDelta compare(CDORevision origin, Set<EStructuralFeature> features)
   {
     throw new UnsupportedOperationException(getExceptionMessage());
   }

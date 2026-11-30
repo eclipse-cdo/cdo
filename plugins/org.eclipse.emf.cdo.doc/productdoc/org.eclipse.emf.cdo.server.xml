@@ -28,6 +28,7 @@
 	<productGroup id="org.eclipse.emf.cdo.server.repositoryConfiguratorExtensions" name="CDO Repository Configurator Extensions" description="" deprecated="false">
 		<factory type="entity" class="org.eclipse.net4j.internal.util.factory.SimpleFactory" info="product=org.eclipse.emf.cdo.internal.server.Repository$EntityExtension" contributor="org.eclipse.emf.cdo.server"/>
 		<factory type="protector" class="org.eclipse.net4j.internal.util.factory.SimpleFactory" info="product=org.eclipse.emf.cdo.internal.server.DefaultRepositoryProtector$RepositoryConfiguratorExtension" contributor="org.eclipse.emf.cdo.server"/>
+		<factory type="rest" class="org.eclipse.net4j.internal.util.factory.SimpleFactory" info="product=org.eclipse.emf.cdo.server.internal.rest.bundle.RestRepositoryConfiguratorExtension" contributor="org.eclipse.emf.cdo.server.rest"/>
 	</productGroup>
 	<productGroup id="org.eclipse.emf.cdo.server.repositoryConfigurators" name="CDO Repository Configurators" description="" deprecated="false">
 		<factory type="default" class="org.eclipse.emf.cdo.spi.server.RepositoryConfigurator$Factory$Default" contributor="org.eclipse.emf.cdo.server"/>

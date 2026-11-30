@@ -38,6 +38,27 @@
           </excludes>
         </configuration>
       </plugin>
+      <plugin>
+        <groupId>org.openapitools</groupId>
+        <artifactId>openapi-generator-maven-plugin</artifactId>
+        <version>7.26.0</version>
+        <executions>
+          <execution>
+            <id>generate-cdo-rest-html-reference</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>generate</goal>
+            </goals>
+            <configuration>
+              <inputSpec>${project.basedir}/../org.eclipse.emf.cdo.server.rest/META-INF/openapi.json</inputSpec>
+              <generatorName>html2</generatorName>
+              <output>${project.basedir}/rest-api</output>
+              <cleanupOutput>false</cleanupOutput>
+              <addCompileSourceRoot>false</addCompileSourceRoot>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
     </plugins>
   </build>
 

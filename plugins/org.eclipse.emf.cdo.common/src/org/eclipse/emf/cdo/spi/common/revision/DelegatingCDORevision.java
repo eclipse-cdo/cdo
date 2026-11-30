@@ -32,6 +32,7 @@ import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EStructuralFeature;
 
 import java.io.IOException;
+import java.util.Set;
 
 /**
  * Wrapper base for revision decorators that must preserve the complete {@link InternalCDORevision} contract. Subclasses
@@ -283,6 +284,12 @@ public abstract class DelegatingCDORevision implements InternalCDORevision
   public InternalCDORevisionDelta compare(CDORevision origin)
   {
     return getDelegate().compare(origin);
+  }
+
+  @Override
+  public InternalCDORevisionDelta compare(CDORevision origin, Set<EStructuralFeature> features)
+  {
+    return getDelegate().compare(origin, features);
   }
 
   @Override

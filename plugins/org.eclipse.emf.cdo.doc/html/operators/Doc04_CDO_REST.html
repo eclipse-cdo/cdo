@@ -1,0 +1,259 @@
+<!doctype html public "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html>
+
+<head>
+<title>CDO Graph REST API (CDO Model Repository Documentation)</title>
+
+<link rel="stylesheet" href="../book.css" charset="UTF-8" type="text/css">
+
+<noscript></noscript>
+<script type="text/javascript">
+function windowTitle()
+{
+    if (location.href.indexOf('is-external=true') == -1) {
+        parent.document.title="CDO Graph REST API (CDO Model Repository Documentation)";
+    }
+}
+</script>
+
+<link rel="stylesheet" href="../editor.css" charset="UTF-8" type="text/css">
+
+<script src="http://code.jquery.com/jquery-1.11.1.min.js"></script>
+
+<script src="http://code.jquery.com/ui/1.11.0/jquery-ui.min.js"></script>
+
+<link rel="stylesheet" href="http://code.jquery.com/ui/1.11.1/themes/smoothness/jquery-ui.css">
+
+<script>
+$(function() {
+$( ".resizable" ).resizable({ handles:"s,e,se", autoHide:true });
+});
+</script>
+
+<script type="text/javascript">
+function maximize(id)
+{
+  e = document.getElementById('max_' + id);
+  c1 = document.getElementById('editor_content_1_' + id);
+  c2 = document.getElementById('editor_content_2_' + id);
+  pv = document.getElementById('max_pv_' + id); // TreeFormatter
+  if (e.className == 'max')
+  {
+    e.className = 'rst';
+    e.setAttribute('title', 'Restore');
+    c1.setAttribute('style_orig', c1.getAttribute('style'));
+    c1.setAttribute('style', 'border:2px solid #99b4d1; border-top:none;');
+    c2.setAttribute('style', 'padding:8px;');
+    if (pv != null)
+    {
+      pv.setAttribute('width_orig', pv.getAttribute('width'));
+      pv.setAttribute('width', '');
+    }
+  }
+  else
+  {
+    e.className = 'max';
+    e.setAttribute('title', 'Maximize');
+    c1.setAttribute('style', c1.getAttribute('style_orig'));
+    c1.setAttribute('style_orig', '');
+    c2.setAttribute('style', 'padding:8px; overflow:scroll; width:100%; height:100%;');
+    if (pv != null)
+    {
+      pv.setAttribute('width', pv.getAttribute('width_orig'));
+      pv.setAttribute('width_orig', '');
+    }
+  }
+}
+</script>
+</head>
+
+<body bgcolor="white" onload="windowTitle();">
+<!-- <div class="help_breadcrumbs breadcrumbs_top"><a href="../Overview.html" title="CDO Model Repository Documentation">CDO Model Repository Documentation</a> > <a href="index.html" title="Category in CDO Model Repository Documentation">Operator's Guide</a></div> -->
+
+<table border="0">
+	<tr>
+		<td width="100%"><h1>CDO Graph REST API<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html" target="_top" title="Link to this article in the Help Center">Article Link</a></h1></td>
+		<td align="right" valign="middle" nowrap><a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Backward to Managing Security"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="../programmers/index.html" title="Forward to Programmer's Guide"><img src="../../images/forward.png" border="0"></a></td>
+	</tr>
+</table>
+<p class="author">Author: Eike Stepper</p>
+<p>
+CDO Graph REST exposes selected repositories as typed, revision-based object graphs over HTTP. The transport-neutral
+service reads native CDO revisions and submits modifications through the ordinary repository commit path. Its REST
+wire contract is version 1.0.0 at /api/cdo/v1. The REST wire version does not track CDO bundle or Maven
+artifact versions.
+<p>
+This guide covers installation, repository exposure, transports, access protection, service limits, and discovery.
+Implementation concepts and lifecycle are described in the
+<a href="../reference/rest/RESTArchitecture.html" title="Article in CDO Model Repository Documentation">REST Architecture</a> article. The endpoint and schema
+contract is available from the generated
+<a href="../../rest-api/index.html" title="Article in CDO Model Repository Documentation">REST API Reference</a> and from the service's static
+OpenAPI document.
+<p>
+<b>Table of Contents</b> <p>
+<table border="0">
+<tr><td>1&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_Installation" title="Chapter in CDO Model Repository Documentation">Installing and selecting REST components</a></td></tr>
+<tr><td>2&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_RepositoryExposure" title="Chapter in CDO Model Repository Documentation">Configuring repository exposure</a></td></tr>
+<tr><td>3&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_ServiceLimits" title="Chapter in CDO Model Repository Documentation">Configuring service limits</a></td></tr>
+<tr><td>4&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_TransportAndAccessProtection" title="Chapter in CDO Model Repository Documentation">Selecting transports and TLS</a></td></tr>
+<tr><td>5&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_DiscoveryAndTransactions" title="Chapter in CDO Model Repository Documentation">Discovering the API and understanding commit behavior</a></td></tr>
+</table>
+</p>
+
+
+<h2><a name="Doc_Installation"></a>1&nbsp;&nbsp;Installing and selecting REST components<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_Installation" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+The org.eclipse.emf.cdo.server.rest feature installs the REST core and its Jetty Core and Jakarta Servlet
+adapters. Maven deployments use the same three artifacts: org.eclipse.emf.cdo.server.rest contains the
+transport-neutral service, org.eclipse.emf.cdo.server.rest.jetty provides the native Jetty adapter, and
+org.eclipse.emf.cdo.server.rest.servlet.jakarta integrates with a Jakarta Servlet container. Import the CDO
+project-release BOM to obtain their Maven artifact versions. The REST wire version and OSGi bundle versions remain
+independent coordinates.
+<p>
+Select the core with the adapter required by the deployment. The Jetty adapter does not require Jetty EE or a
+Servlet API. The Jakarta Servlet adapter leaves its API to the host container. The REST core does not depend on
+either adapter.
+<p>
+A programmatic embedding supplies an explicit IRepositoryProvider. Its aliases define which repositories
+REST can expose. Applications can construct a CDORestService, optionally pass a mutable
+CDORestConfiguration, activate the service, and call service(CDORestRequest, CDORestResponse)
+from their own HTTP adapter. The service starts only transports added with
+addTransport(CDORestTransport); a customer-owned adapter retains ownership of its listener. Activate the
+service before forwarding requests. See REST Architecture for repository-session and request-state management.<p><b>See Also:</b></p>
+<ul>
+	<li><a href="Doc01_ConfiguringRepositories.html" title="Article in CDO Model Repository Documentation">Configuring Repositories</a></li>
+</ul>
+
+
+<h2><a name="Doc_RepositoryExposure"></a>2&nbsp;&nbsp;Configuring repository exposure<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_RepositoryExposure" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+Add a rest contribution inside each repository that should be exposed. The service name groups contributions
+into one service and listener; the alias is the REST route name. Repositories without an explicit contribution are
+not exposed through that service. Contributions to one service must use the same transport and limit settings.
+
+
+<div class="snippet" style="margin-left:24px;" align="left">
+  <a name="snippet_Doc_RepositoryExposure_1"></a>
+  <table border="0" cellspacing="0" cellpadding="0">
+    <tr>
+      <td width="25px"><div style="position:relative;"><img src="../../images/editor-1.png"><img style="position:absolute; top:5px; left:5px;" src="../../images/formatter-xml.gif"></div></td>
+      <td style="background-image:url(../../images/editor-2.png); background-repeat:repeat-x;" width="1px"><font face="Segoe UI,Arial" size="-1">The&nbsp;following&nbsp;XML&nbsp;example</font></td>
+      <td width="1px"><img src="../../images/editor-3.png"></td>
+      <td style="background-image:url(../../images/editor-4.png); background-repeat:repeat-x;" align="right"></td>
+      <td style="background-image:url(../../images/editor-4.png); background-repeat:repeat-x;" align="center" width="16"><a href="javascript:maximize('Doc_RepositoryExposure_1')" id="max_Doc_RepositoryExposure_1" class="rst" title="Restore">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</a></td>
+      <td width="6px"><img src="../../images/editor-5.png"></td>
+    </tr>
+    <tr>
+      <td colspan="6" align="left" valign="top" style="border:1px solid #a0a0a0; border-top:none;" nowrap>
+        <div id="editor_content_1_Doc_RepositoryExposure_1" class="ui-widget-content resizable" style="border:2px solid #99b4d1; border-top:none;" style_orig="width:600px; height:300px; border:2px solid #99b4d1; border-top:none;">
+          <div id="editor_content_2_Doc_RepositoryExposure_1" style="padding:8px;">
+            <code>
+</font><font color="#0000e1">&lt;cdoServer&gt;</font><font color="#000080"><br/>
+<br/>
+&nbsp;&nbsp;</font><font color="#0000e1">&lt;repository&nbsp;name=</font><font color="#000080">"repo1"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;store&nbsp;type=</font><font color="#000080">"db"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;rest&nbsp;service=</font><font color="#000080">"company-api"<font color="#0000e1">&nbsp;alias=</font><font color="#000080">"company"<font color="#0000e1"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;transport&nbsp;type=</font><font color="#000080">"jetty"<font color="#0000e1">&nbsp;host=</font><font color="#000080">"127.0.0.1"<font color="#0000e1">&nbsp;port=</font><font color="#000080">"8080"<font color="#0000e1">&nbsp;path=</font><font color="#000080">"/cdo"<font color="#0000e1">&nbsp;tls=</font><font color="#000080">"false"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/rest&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;</font><font color="#0000e1">&lt;/repository&gt;</font><font color="#000080"><br/>
+<br/>
+&nbsp;&nbsp;</font><font color="#0000e1">&lt;repository&nbsp;name=</font><font color="#000080">"repo2"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;store&nbsp;type=</font><font color="#000080">"db"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;rest&nbsp;service=</font><font color="#000080">"company-api"<font color="#0000e1">&nbsp;alias=</font><font color="#000080">"catalog"<font color="#0000e1"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;transport&nbsp;type=</font><font color="#000080">"jetty"<font color="#0000e1">&nbsp;host=</font><font color="#000080">"127.0.0.1"<font color="#0000e1">&nbsp;port=</font><font color="#000080">"8080"<font color="#0000e1">&nbsp;path=</font><font color="#000080">"/cdo"<font color="#0000e1">&nbsp;tls=</font><font color="#000080">"false"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/rest&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;</font><font color="#0000e1">&lt;/repository&gt;</font><font color="#000080"><br/>
+<br/>
+</font><font color="#0000e1">&lt;/cdoServer&gt;</font><font color="#000080"><br/>
+</font>            </code>
+
+          </div>
+        </div>
+      </td>
+    </tr>
+  </table>
+</div>
+<p>
+ exposes two repository aliases through one loopback listener.
+<p>
+A repository provider may also be supplied programmatically. Enumerable providers make their configured aliases
+available at GET /api/cdo/v1/repositories; lookup-only providers still support direct routes.<p><b>See Also:</b></p>
+<ul>
+	<li><a href="Doc01_ConfiguringRepositories.html" title="Article in CDO Model Repository Documentation">Configuring Repositories</a></li>
+</ul>
+
+
+<h2><a name="Doc_ServiceLimits"></a>3&nbsp;&nbsp;Configuring service limits<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_ServiceLimits" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+A mutable CDORestConfiguration can be adjusted with its setters before it is passed to a service. The
+service adopts a defensive copy, so later caller changes do not alter the running service. XML attributes on
+rest override the effective system-property values. Defaults are read through
+OMPlatform.INSTANCE.getProperty(...) once when CDORestConfiguration is initialized. Limits use
+-1 to disable them, and depth and offset limits may also be zero. The default collection limit may be
+-1 for an unbounded page; a finite maximum collection limit caps the effective default. Graph reads remain
+subject to the maximum graph-values limit. The response from
+GET /api/cdo/v1/capabilities reports the effective values in its nested limits object.
+<p>
+The system properties and fallback values are:
+<ul>
+<li>org.eclipse.emf.cdo.server.rest.maxRequestBytes: 1048576</li>
+<li>org.eclipse.emf.cdo.server.rest.maxOperations: 1000</li>
+<li>org.eclipse.emf.cdo.server.rest.maxJsonDepth: 32</li>
+<li>org.eclipse.emf.cdo.server.rest.maxPathLength: 8192</li>
+<li>org.eclipse.emf.cdo.server.rest.maxQueryLength: 16384</li>
+<li>org.eclipse.emf.cdo.server.rest.maxQueryParameters: 32</li>
+<li>org.eclipse.emf.cdo.server.rest.maxContainmentDepth: 16</li>
+<li>org.eclipse.emf.cdo.server.rest.maxReferenceDepth: 8</li>
+<li>org.eclipse.emf.cdo.server.rest.defaultCollectionLimit: 100</li>
+<li>org.eclipse.emf.cdo.server.rest.maxCollectionLimit: 5000</li>
+<li>org.eclipse.emf.cdo.server.rest.maxCollectionOffset: 1000000</li>
+<li>org.eclipse.emf.cdo.server.rest.maxGraphObjects: 10000</li>
+<li>org.eclipse.emf.cdo.server.rest.maxGraphValues: 100000</li>
+<li>org.eclipse.emf.cdo.server.rest.revisionReferenceChunk: 64</li>
+</ul>
+Read requests default to containment depth one, non-containment reference depth zero, and a collection page of 100
+values unless configured otherwise. The revision reference chunk controls partial collection loading and defaults
+to 64.
+XML attributes use the same setting names without the property prefix. Operation limits constrain the supplied HTTP
+request and response traversal; they do not impose extra limits on the number of existing CDO objects or descendants
+affected indirectly by an otherwise valid repository modification.
+
+<h2><a name="Doc_TransportAndAccessProtection"></a>4&nbsp;&nbsp;Selecting transports and TLS<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_TransportAndAccessProtection" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+The native Jetty adapter owns its listener when configured as a REST transport. It binds to loopback by default,
+accepts an explicit host and port, and can use TLS with the existing JSSE keystore configuration. TLS is an
+operator choice independent of the bind address; a non-loopback HTTP listener can be used behind a protected
+reverse proxy or network boundary. The Jakarta Servlet adapter is mounted by its host and uses the host's listener,
+TLS, and lifecycle configuration.
+<p>
+The REST service does not authenticate HTTP callers or enforce CDO repository authorization. Operators must protect
+exposed routes using suitable network and HTTP controls. Use the repository provider and XML contributions to limit
+which repository aliases are reachable. TLS protects transport confidentiality and integrity but does not provide
+caller authentication or CDO authorization.<p><b>See Also:</b></p>
+<ul>
+	<li><a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Article in CDO Model Repository Documentation">Managing Security</a></li>
+</ul>
+
+
+<h2><a name="Doc_DiscoveryAndTransactions"></a>5&nbsp;&nbsp;Discovering the API and understanding commit behavior<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_DiscoveryAndTransactions" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+Clients can fetch discovery data from /.well-known/cdo-rest, effective limits from
+/api/cdo/v1/capabilities, and the canonical OpenAPI 3.1 document from /api/cdo/v1/openapi.json. The
+OpenAPI specification is served from the REST core bundle and the generated HTML reference is packaged by the CDO
+documentation bundle.
+<p>
+Graph reads use a captured branch point for repositories with auditing. Non-auditing repositories provide current
+snapshot reads but cannot guarantee that separately loaded revisions all reflect the same instant during concurrent
+commits. Historical reads require auditing. REST modification batches use ordinary CDO commit validation,
+notifications, and optimistic conflict handling. Once the repository commit succeeds, a later HTTP response-stream
+failure does not roll back that commit.
+
+<p align="right">
+<a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Backward to Managing Security"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="../programmers/index.html" title="Forward to Programmer's Guide"><img src="../../images/forward.png" border="0"></a></p>
+<!-- <div class="help_breadcrumbs breadcrumbs_bottom"><a href="../Overview.html" title="CDO Model Repository Documentation">CDO Model Repository Documentation</a> > <a href="index.html" title="Category in CDO Model Repository Documentation">Operator's Guide</a></div> -->
+
+<div class="copyright">Copyright (c) 2004-2026 Eike Stepper (Loehne, Germany) and others.<br>All rights reserved. This program and the accompanying materials are made available under the terms of the Eclipse Public License v1.0 which accompanies this distribution, and is available at http://www.eclipse.org/legal/epl-v10.html</div>
+</body>
+</html>

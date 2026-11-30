@@ -66,6 +66,7 @@ loadScripts(document, 'script');</script>
 <ol class="toc-list">
 <li><a href="#getContainer()" tabindex="0">getContainer()</a></li>
 <li><a href="#getRepository(java.lang.String)" tabindex="0">getRepository(String)</a></li>
+<li><a href="#getRepositoryNames()" tabindex="0">getRepositoryNames()</a></li>
 </ol>
 </li>
 </ol>
@@ -133,7 +134,14 @@ clients locate repositories that were configured as container elements.</div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../server/IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Resolves a repository by a name understood by this provider.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getRepositoryNames()" class="member-name-link">getRepositoryNames</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns a sorted snapshot of the descriptions used for default repository elements in the managed container.</div>
+</div>
 </div>
 </div>
 </div>
@@ -184,9 +192,32 @@ clients locate repositories that were configured as container elements.</div>
 <h3>getRepository</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="../../server/IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span>&nbsp;<span class="element-name">getRepository</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../../server/IRepositoryProvider.html#getRepository(java.lang.String)">IRepositoryProvider</a></code></span></div>
+<div class="block">Resolves a repository by a name understood by this provider.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="../../server/IRepositoryProvider.html#getRepository(java.lang.String)">getRepository</a></code>&nbsp;in interface&nbsp;<code><a href="../../server/IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>name</code> - the repository lookup name or alias</dd>
+<dt>Returns:</dt>
+<dd>the repository associated with the name, or <code>null</code> if the provider has no such repository</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getRepositoryNames()">
+<h3>getRepositoryNames</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">getRepositoryNames</span>()</div>
+<div class="block">Returns a sorted snapshot of the descriptions used for default repository elements in the managed container. These
+descriptions are the names accepted by <a href="#getRepository(java.lang.String)"><code>getRepository(String)</code></a> and can therefore preserve container aliases
+that differ from <a href="../../common/CDOCommonRepository.html#getName()"><code>CDOCommonRepository.getName()</code></a>.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../../server/IRepositoryProvider.html#getRepositoryNames()">getRepositoryNames</a></code>&nbsp;in interface&nbsp;<code><a href="../../server/IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></code></dd>
+<dt>Returns:</dt>
+<dd>an immutable snapshot of the current default repository lookup names</dd>
 </dl>
 </div>
 </section>

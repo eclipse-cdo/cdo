@@ -67,13 +67,15 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#properties()" tabindex="0">properties()</a></li>
-<li><a href="#needsBufferProvider()" tabindex="0">needsBufferProvider()</a></li>
+<li><a href="#getContainer()" tabindex="0">getContainer()</a></li>
+<li><a href="#setManagedContainer(org.eclipse.net4j.util.container.IManagedContainer)" tabindex="0">setManagedContainer(IManagedContainer)</a></li>
 <li><a href="#getConfig()" tabindex="0">getConfig()</a></li>
 <li><a href="#setConfig(org.eclipse.net4j.ITransportConfig)" tabindex="0">setConfig(ITransportConfig)</a></li>
 <li><a href="#getConnectorPreparer()" tabindex="0">getConnectorPreparer()</a></li>
 <li><a href="#setConnectorPreparer(org.eclipse.spi.net4j.Acceptor.ConnectorPreparer)" tabindex="0">setConnectorPreparer(Acceptor.ConnectorPreparer)</a></li>
 <li><a href="#getNegotiator()" tabindex="0">getNegotiator()</a></li>
 <li><a href="#setNegotiator(org.eclipse.net4j.util.security.INegotiator)" tabindex="0">setNegotiator(INegotiator)</a></li>
+<li><a href="#needsBufferProvider()" tabindex="0">needsBufferProvider()</a></li>
 <li><a href="#getAcceptedConnectors()" tabindex="0">getAcceptedConnectors()</a></li>
 <li><a href="#isEmpty()" tabindex="0">isEmpty()</a></li>
 <li><a href="#getElements()" tabindex="0">getElements()</a></li>
@@ -108,7 +110,7 @@ loadScripts(document, 'script');</script>
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
-<dd><code><a href="../../net4j/acceptor/IAcceptor.html" title="interface in org.eclipse.net4j.acceptor">IAcceptor</a>, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a>, org.eclipse.net4j.util.collection.Closeable, org.eclipse.net4j.util.container.IContainer&lt;<a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>&gt;, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.event.INotifier.INotifier2, org.eclipse.net4j.util.lifecycle.IDeactivateable, org.eclipse.net4j.util.lifecycle.ILifecycle, org.eclipse.net4j.util.lifecycle.ILifecycle.DeferrableActivation, org.eclipse.net4j.util.properties.IPropertiesContainer, org.eclipse.net4j.util.security.INegotiatorAware, <a href="InternalAcceptor.html" title="interface in org.eclipse.spi.net4j">InternalAcceptor</a></code></dd>
+<dd><code><a href="../../net4j/acceptor/IAcceptor.html" title="interface in org.eclipse.net4j.acceptor">IAcceptor</a>, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a>, org.eclipse.net4j.util.collection.Closeable, org.eclipse.net4j.util.container.IContainer&lt;<a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>&gt;, org.eclipse.net4j.util.container.IManagedContainer.ContainerAware, org.eclipse.net4j.util.container.IManagedContainerProvider, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.event.INotifier.INotifier2, org.eclipse.net4j.util.lifecycle.IDeactivateable, org.eclipse.net4j.util.lifecycle.ILifecycle, org.eclipse.net4j.util.lifecycle.ILifecycle.DeferrableActivation, org.eclipse.net4j.util.properties.IPropertiesContainer, org.eclipse.net4j.util.security.INegotiatorAware, <a href="InternalAcceptor.html" title="interface in org.eclipse.spi.net4j">InternalAcceptor</a></code></dd>
 </dl>
 <hr>
 <div class="horizontal-scroll">
@@ -217,39 +219,45 @@ negotiation settings to incoming connections.</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="Acceptor.ConnectorPreparer.html" title="interface in org.eclipse.spi.net4j">Acceptor.ConnectorPreparer</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getConnectorPreparer()" class="member-name-link">getConnectorPreparer</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>[]</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getElements()" class="member-name-link">getElements</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>org.eclipse.net4j.util.container.IManagedContainer</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getContainer()" class="member-name-link">getContainer</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>org.eclipse.net4j.util.security.INegotiator</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getNegotiator()" class="member-name-link">getNegotiator</a>()</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>[]</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getElements()" class="member-name-link">getElements</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isClosed()" class="member-name-link">isClosed</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>org.eclipse.net4j.util.security.INegotiator</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getNegotiator()" class="member-name-link">getNegotiator</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isEmpty()" class="member-name-link">isEmpty</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isClosed()" class="member-name-link">isClosed</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#needsBufferProvider()" class="member-name-link">needsBufferProvider</a>()</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#isEmpty()" class="member-name-link">isEmpty</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#prepareConnector(org.eclipse.spi.net4j.InternalConnector)" class="member-name-link">prepareConnector</a><wbr>(<a href="InternalConnector.html" title="interface in org.eclipse.spi.net4j">InternalConnector</a>&nbsp;connector)</code></div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#needsBufferProvider()" class="member-name-link">needsBufferProvider</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final org.eclipse.net4j.util.registry.IRegistry<wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#properties()" class="member-name-link">properties</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#prepareConnector(org.eclipse.spi.net4j.InternalConnector)" class="member-name-link">prepareConnector</a><wbr>(<a href="InternalConnector.html" title="interface in org.eclipse.spi.net4j">InternalConnector</a>&nbsp;connector)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeConnector(org.eclipse.net4j.connector.IConnector)" class="member-name-link">removeConnector</a><wbr>(<a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>&nbsp;connector)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final org.eclipse.net4j.util.registry.IRegistry<wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#properties()" class="member-name-link">properties</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#removeConnector(org.eclipse.net4j.connector.IConnector)" class="member-name-link">removeConnector</a><wbr>(<a href="../../net4j/connector/IConnector.html" title="interface in org.eclipse.net4j.connector">IConnector</a>&nbsp;connector)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Removes a connector that is currently tracked by this acceptor and publishes one removal event.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setConfig(org.eclipse.net4j.ITransportConfig)" class="member-name-link">setConfig</a><wbr>(<a href="../../net4j/ITransportConfig.html" title="interface in org.eclipse.net4j">ITransportConfig</a>&nbsp;config)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setConfig(org.eclipse.net4j.ITransportConfig)" class="member-name-link">setConfig</a><wbr>(<a href="../../net4j/ITransportConfig.html" title="interface in org.eclipse.net4j">ITransportConfig</a>&nbsp;config)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets a new transport configuration by <b>copying</b> the given one.</div>
 </div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setConnectorPreparer(org.eclipse.spi.net4j.Acceptor.ConnectorPreparer)" class="member-name-link">setConnectorPreparer</a><wbr>(<a href="Acceptor.ConnectorPreparer.html" title="interface in org.eclipse.spi.net4j">Acceptor.ConnectorPreparer</a>&nbsp;connectorPreparer)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setConnectorPreparer(org.eclipse.spi.net4j.Acceptor.ConnectorPreparer)" class="member-name-link">setConnectorPreparer</a><wbr>(<a href="Acceptor.ConnectorPreparer.html" title="interface in org.eclipse.spi.net4j">Acceptor.ConnectorPreparer</a>&nbsp;connectorPreparer)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setManagedContainer(org.eclipse.net4j.util.container.IManagedContainer)" class="member-name-link">setManagedContainer</a><wbr>(org.eclipse.net4j.util.container.IManagedContainer&nbsp;container)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setNegotiator(org.eclipse.net4j.util.security.INegotiator)" class="member-name-link">setNegotiator</a><wbr>(org.eclipse.net4j.util.security.INegotiator&nbsp;negotiator)</code></div>
@@ -312,13 +320,25 @@ negotiation settings to incoming connections.</div>
 </section>
 </li>
 <li>
-<section class="detail" id="needsBufferProvider()">
-<h3>needsBufferProvider</h3>
+<section class="detail" id="getContainer()">
+<h3>getContainer</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">needsBufferProvider</span>()</div>
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">org.eclipse.net4j.util.container.IManagedContainer</span>&nbsp;<span class="element-name">getContainer</span>()</div>
 <dl class="notes">
 <dt>Specified by:</dt>
-<dd><code><a href="InternalAcceptor.html#needsBufferProvider()">needsBufferProvider</a></code>&nbsp;in interface&nbsp;<code><a href="InternalAcceptor.html" title="interface in org.eclipse.spi.net4j">InternalAcceptor</a></code></dd>
+<dd><code>getContainer</code>&nbsp;in interface&nbsp;<code>org.eclipse.net4j.util.container.IManagedContainerProvider</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="setManagedContainer(org.eclipse.net4j.util.container.IManagedContainer)">
+<h3>setManagedContainer</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">setManagedContainer</span><wbr><span class="parameters">(org.eclipse.net4j.util.container.IManagedContainer&nbsp;container)</span></div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code>setManagedContainer</code>&nbsp;in interface&nbsp;<code>org.eclipse.net4j.util.container.IManagedContainer.ContainerAware</code></dd>
 </dl>
 </div>
 </section>
@@ -395,6 +415,18 @@ negotiation settings to incoming connections.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code>setNegotiator</code>&nbsp;in interface&nbsp;<code>org.eclipse.net4j.util.security.INegotiatorAware</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="needsBufferProvider()">
+<h3>needsBufferProvider</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type">boolean</span>&nbsp;<span class="element-name">needsBufferProvider</span>()</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="InternalAcceptor.html#needsBufferProvider()">needsBufferProvider</a></code>&nbsp;in interface&nbsp;<code><a href="InternalAcceptor.html" title="interface in org.eclipse.spi.net4j">InternalAcceptor</a></code></dd>
 </dl>
 </div>
 </section>

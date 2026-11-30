@@ -11,12 +11,37 @@
  */
 package org.eclipse.emf.cdo.server;
 
+import java.util.Set;
+
 /**
- * Provides the consumer with CDO {@link IRepository repositories} specified by their name.
+ * Provides CDO {@link IRepository repositories} through names understood by the provider. A name may be the
+ * repository's own name or an alias selected by the provider.
  *
  * @author Eike Stepper
  */
+@FunctionalInterface
 public interface IRepositoryProvider
 {
+  /**
+   * Resolves a repository by a name understood by this provider.
+   *
+   * @param name the repository lookup name or alias
+   * @return the repository associated with the name, or {@code null} if the provider has no such repository
+   */
   public IRepository getRepository(String name);
+
+  /**
+   * Returns a snapshot of the names that this provider can currently use to resolve repositories. The names are
+   * provider lookup names and may be aliases; they are not required to equal {@link IRepository#getName()}. A name in
+   * the returned snapshot resolves through {@link #getRepository(String)} when it is returned, but a dynamic provider
+   * may be changed immediately afterwards. The returned set must not change after this method returns.
+   *
+   * @return an immutable snapshot, which may be empty when enumeration is supported but no repositories are available
+   * @throws UnsupportedOperationException if this provider cannot enumerate its lookup names
+   * @since 4.27
+   */
+  public default Set<String> getRepositoryNames()
+  {
+    throw new UnsupportedOperationException("Repository enumeration is not supported"); //$NON-NLS-1$
+  }
 }

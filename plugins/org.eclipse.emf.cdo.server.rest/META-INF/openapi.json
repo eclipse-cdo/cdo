@@ -1,0 +1,786 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Eclipse CDO Graph REST API",
+    "version": "1.0.0",
+    "summary": "Revision-based graph access for CDO repositories.",
+    "description": "The API is model independent and uses logical package/type identities and opaque CDO Object IDs. The REST service does not authenticate HTTP callers or enforce CDO authorization. Operators are responsible for appropriate network and HTTP access protection."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "The REST service mount chosen by the embedding HTTP server."
+    }
+  ],
+  "tags": [
+    {
+      "name": "Discovery"
+    },
+    {
+      "name": "Repositories"
+    },
+    {
+      "name": "Graph"
+    },
+    {
+      "name": "Commits"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "discoverCDORest",
+        "summary": "Discover the supported REST API version and capabilities.",
+        "responses": {
+          "200": {
+            "description": "Discovery document.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Discovery" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/.well-known/cdo-rest": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "discoverCDORestWellKnown",
+        "summary": "Discover the supported REST API version and capabilities.",
+        "responses": {
+          "200": {
+            "description": "Discovery document.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Discovery" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getCapabilitiesAtVersionRoot",
+        "summary": "Return capabilities for API version 1.",
+        "responses": {
+          "200": {
+            "description": "Capabilities reported by this REST service.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Capabilities" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/capabilities": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getCapabilities",
+        "summary": "Return capabilities for API version 1.",
+        "responses": {
+          "200": {
+            "description": "Capabilities reported by this REST service.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Capabilities" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/openapi.json": {
+      "get": {
+        "tags": ["Discovery"],
+        "operationId": "getOpenAPISpecification",
+        "summary": "Retrieve this OpenAPI 3.1 document.",
+        "responses": {
+          "200": {
+            "description": "Static OpenAPI specification.",
+            "content": {
+              "application/vnd.oai.openapi+json;version=3.1": {
+                "schema": { "type": "object" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "500": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories": {
+      "get": {
+        "tags": ["Repositories"],
+        "operationId": "listRepositories",
+        "summary": "List REST-visible repositories.",
+        "description": "Repository listing requires provider enumeration. A lookup-only provider can serve direct repository routes but returns 501 here.",
+        "responses": {
+          "200": {
+            "description": "Repository aliases and audit/branch capabilities.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["repositories"],
+                  "properties": {
+                    "repositories": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Repository" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/resources": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "readResourceOrNamespace",
+        "summary": "Browse the CDO resource namespace or read a resource graph.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ResourcePath" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "$ref": "#/components/parameters/Timestamp" },
+          { "$ref": "#/components/parameters/ContainmentDepth" },
+          { "$ref": "#/components/parameters/ReferenceDepth" },
+          { "$ref": "#/components/parameters/CollectionLimit" },
+          { "$ref": "#/components/parameters/Offset" },
+          { "$ref": "#/components/parameters/Metadata" },
+          { "$ref": "#/components/parameters/Features" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A resource graph or a paged resource-folder listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/Graph" },
+                    { "$ref": "#/components/schemas/ResourceFolder" }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/resources/{resourcePath}": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "readResourcePathGraph",
+        "summary": "Read a resource graph or resource folder by path.",
+        "description": "The final path parameter may contain slash-separated resource namespace segments. Percent-encode a slash that is part of a resource name. The `path` query parameter on the base resources route is an alternative.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          {
+            "name": "resourcePath",
+            "in": "path",
+            "required": true,
+            "allowReserved": true,
+            "schema": { "type": "string" },
+            "description": "Encoded, slash-separated resource namespace path."
+          },
+          { "$ref": "#/components/parameters/Branch" },
+          { "$ref": "#/components/parameters/Timestamp" },
+          { "$ref": "#/components/parameters/ContainmentDepth" },
+          { "$ref": "#/components/parameters/ReferenceDepth" },
+          { "$ref": "#/components/parameters/CollectionLimit" },
+          { "$ref": "#/components/parameters/Offset" },
+          { "$ref": "#/components/parameters/Metadata" },
+          { "$ref": "#/components/parameters/Features" }
+        ],
+        "responses": {
+          "200": {
+            "description": "A resource graph or a paged resource-folder listing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    { "$ref": "#/components/schemas/Graph" },
+                    { "$ref": "#/components/schemas/ResourceFolder" }
+                  ]
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/objects/{objectId}": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "readObjectGraph",
+        "summary": "Read an object and the requested portion of its graph.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ObjectId" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "$ref": "#/components/parameters/Timestamp" },
+          { "$ref": "#/components/parameters/ContainmentDepth" },
+          { "$ref": "#/components/parameters/ReferenceDepth" },
+          { "$ref": "#/components/parameters/CollectionLimit" },
+          { "$ref": "#/components/parameters/Offset" },
+          { "$ref": "#/components/parameters/Metadata" },
+          { "$ref": "#/components/parameters/Features" }
+        ],
+        "responses": {
+          "200": {
+            "description": "The graph rooted at the requested object.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Graph" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/commits": {
+      "post": {
+        "tags": ["Commits"],
+        "operationId": "commitGraphBatch",
+        "summary": "Apply one atomic graph modification batch.",
+        "description": "Writes target the selected branch head as one atomic CDO commit. A batch may create resource folders, resources, and graph objects, then attach and modify them by temporary ID. Resource-node names and uniqueness follow CDO namespace rules; REST names and path segments reject slash, empty, dot, and dot-dot segments. Detaching an object recursively detaches its containment subtree; non-containment references do not cascade. The REST layer enforces configured request and response-processing limits and Ecore upper bounds but does not run an EValidator or impose lower-bound validation. GET /api/cdo/v1/capabilities reports the effective configured limits. A successful commit remains committed even if its HTTP response cannot be delivered.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/Branch" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CommitBatch" },
+              "examples": {
+                "updateObjectName": {
+                  "summary": "Update an object's name",
+                  "description": "Replace the object ID and expected version with values read from the repository.",
+                  "value": {
+                    "expectedVersions": {
+                      "opaque-object-id": 7
+                    },
+                    "operations": [
+                      {
+                        "op": "set",
+                        "object": "opaque-object-id",
+                        "feature": "name",
+                        "value": "Updated through REST"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The committed branch point, temporary-ID mappings, and resulting revision versions.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/CommitResult" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "415": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Repository": {
+        "name": "repository",
+        "in": "path",
+        "required": true,
+        "schema": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+        "description": "REST alias configured for one CDO repository."
+      },
+      "ObjectId": {
+        "name": "objectId",
+        "in": "path",
+        "required": true,
+        "schema": { "$ref": "#/components/schemas/ObjectId" },
+        "description": "Opaque CDO Object ID serialized by CDOIDUtil."
+      },
+      "ResourcePath": {
+        "name": "path",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Encoded slash-separated resource namespace path. Specify this or a path suffix, not both."
+      },
+      "Branch": {
+        "name": "branch",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Branch path name. Defaults to the main branch."
+      },
+      "Timestamp": {
+        "name": "timestamp",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 0, "format": "int64" },
+        "description": "Historical branch point in milliseconds. Reads require repository auditing; future timestamps and writes are rejected."
+      },
+      "ContainmentDepth": {
+        "name": "depth",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 0 },
+        "description": "Containment expansion depth. Containment edges at depth zero remain references."
+      },
+      "ReferenceDepth": {
+        "name": "referenceDepth",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 0 },
+        "description": "Non-containment reference expansion depth. Reference edges at depth zero remain references."
+      },
+      "CollectionLimit": {
+        "name": "collectionLimit",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 1 },
+        "description": "Maximum values returned from each selected many-valued feature or folder listing."
+      },
+      "Offset": {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "integer", "minimum": 0 },
+        "description": "Collection page offset applied to each selected many-valued feature and resource-folder listing."
+      },
+      "Metadata": {
+        "name": "metadata",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string", "default": "version" },
+        "description": "Comma-separated metadata fields, `all`, or `none`. Supported fields: version, branch, created, revised, resource, container, containerFeature."
+      },
+      "Features": {
+        "name": "features",
+        "in": "query",
+        "required": false,
+        "schema": { "type": "string" },
+        "description": "Comma-separated feature names to include. Omitted features are excluded from serialization and traversal."
+      }
+    },
+    "responses": {
+      "Problem": {
+        "description": "RFC 9457 Problem Details response.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ObjectId": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Opaque, lossless CDO Object ID. Clients must not parse it as a number."
+      },
+      "TypeIdentity": {
+        "type": "object",
+        "required": ["package", "name"],
+        "properties": {
+          "package": { "type": "string", "format": "uri" },
+          "name": { "type": "string" }
+        },
+        "description": "Logical EClass identity: the EPackage namespace URI and classifier name."
+      },
+      "Reference": {
+        "type": "object",
+        "required": ["$ref"],
+        "properties": {
+          "$ref": { "type": "string", "description": "An opaque CDO Object ID in responses, or a permanent or batch-local temporary ID in a modification request." }
+        },
+        "additionalProperties": false
+      },
+      "Graph": {
+        "type": "object",
+        "required": ["$root", "$snapshot", "$objects", "$truncated"],
+        "properties": {
+          "$root": { "$ref": "#/components/schemas/Reference" },
+          "$snapshot": { "$ref": "#/components/schemas/Snapshot" },
+          "$objects": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/GraphObject" }
+          },
+          "$truncated": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Truncation" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Snapshot": {
+        "type": "object",
+        "required": ["branch", "timestamp", "auditing"],
+        "properties": {
+          "branch": { "type": "string" },
+          "timestamp": { "type": "integer", "format": "int64" },
+          "auditing": { "type": "boolean" }
+        }
+      },
+      "GraphObject": {
+        "type": "object",
+        "required": ["$id", "$type", "$features"],
+        "properties": {
+          "$id": { "$ref": "#/components/schemas/ObjectId" },
+          "$type": { "$ref": "#/components/schemas/TypeIdentity" },
+          "$meta": { "$ref": "#/components/schemas/RevisionMetadata" },
+          "$unset": { "type": "array", "items": { "type": "string" }, "description": "Names of included unsettable features whose EMF isSet state is false." },
+          "$features": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Feature names map to JSON data values, nulls, or {$ref: objectId} references. Unsettable values that are explicitly null remain null and are omitted from $unset. CDO Long, BigInteger, and BigDecimal values are strings to preserve precision."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RevisionMetadata": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "integer", "format": "int32" },
+          "branch": { "type": "string" },
+          "created": { "type": "integer", "format": "int64", "description": "Creation timestamp of this CDO revision." },
+          "revised": { "type": "integer", "format": "int64", "description": "End timestamp of this CDO revision, when known." },
+            "resource": { "oneOf": [{ "$ref": "#/components/schemas/ObjectId" }, { "type": "null" }], "description": "The CDO resource directly containing this revision, or null. The REST Architecture article explains EMF containment proxy behavior." },
+          "container": { "$ref": "#/components/schemas/ObjectId" },
+          "containerFeature": { "type": "string", "description": "Name of the logical containing reference." }
+        },
+        "additionalProperties": false
+      },
+      "Truncation": {
+        "type": "object",
+        "required": ["object", "feature", "available", "offset", "returned"],
+        "properties": {
+          "object": { "$ref": "#/components/schemas/ObjectId" },
+          "feature": { "type": "string" },
+          "available": { "type": "integer", "minimum": 0 },
+          "offset": { "type": "integer", "minimum": 0 },
+          "returned": { "type": "integer", "minimum": 0 },
+          "nextOffset": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "ResourceFolder": {
+        "type": "object",
+        "required": ["kind", "id", "path", "page", "children"],
+        "properties": {
+          "kind": { "const": "folder" },
+          "id": { "$ref": "#/components/schemas/ObjectId" },
+          "path": { "type": "string" },
+          "page": { "$ref": "#/components/schemas/Page" },
+          "children": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/ResourceNode" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Page": {
+        "type": "object",
+        "required": ["offset", "returned", "available"],
+        "properties": {
+          "offset": { "type": "integer", "minimum": 0 },
+          "returned": { "type": "integer", "minimum": 0 },
+          "available": { "type": "integer", "minimum": 0 },
+          "nextOffset": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "ResourceNode": {
+        "type": "object",
+        "required": ["name", "kind", "id"],
+        "properties": {
+          "name": { "type": "string" },
+          "kind": { "enum": ["folder", "resource"] },
+          "id": { "$ref": "#/components/schemas/ObjectId" }
+        },
+        "additionalProperties": false
+      },
+      "Repository": {
+        "type": "object",
+        "required": ["name", "repository", "auditing", "branching"],
+        "properties": {
+          "name": { "type": "string", "description": "Provider lookup name used in REST routes; it may be an alias." },
+          "repository": { "type": "string", "description": "The repository's actual CDO name." },
+          "auditing": { "type": "boolean" },
+          "branching": { "type": "boolean" }
+        }
+      },
+      "Discovery": {
+        "type": "object",
+        "required": ["name", "preferredVersion", "versions", "capabilities"],
+        "properties": {
+          "name": { "type": "string" },
+          "preferredVersion": { "type": "string", "const": "1.0.0" },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["version", "path", "compatibility"],
+              "properties": {
+                "version": { "type": "string" },
+                "path": { "type": "string" },
+                "compatibility": { "type": "string" }
+              }
+            }
+          },
+          "capabilities": {
+            "type": "object",
+            "required": ["historicalRead", "repositoryEnumeration", "effectiveLimits", "authentication", "authorization"],
+            "properties": {
+              "historicalRead": { "type": ["boolean", "null"], "description": "Null when the provider cannot enumerate repositories to determine audit support." },
+              "repositoryEnumeration": { "type": "boolean", "description": "Whether the repository-list endpoint can enumerate provider lookup names." },
+              "effectiveLimits": { "type": "string", "description": "Path to the capabilities response containing the effective limits for this service." },
+              "authentication": { "type": "boolean", "const": false, "description": "The REST service does not authenticate HTTP callers." },
+              "authorization": { "type": "boolean", "const": false, "description": "The REST service does not enforce CDO authorization for HTTP callers." }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": ["version", "graphRead", "graphWrite", "branches", "historicalRead", "repositoryEnumeration", "resourceNamespace", "resourceCreation", "containedSubgraphDeletion", "schemaRegistry", "serverSentEvents", "authentication", "authorization", "limits"],
+        "properties": {
+          "version": { "type": "string" },
+          "graphRead": { "type": "boolean" },
+          "graphWrite": { "type": "boolean" },
+          "branches": { "type": "boolean" },
+          "historicalRead": { "type": ["boolean", "null"], "description": "Null when the provider cannot enumerate repositories to determine audit support." },
+          "repositoryEnumeration": { "type": "boolean", "description": "Whether the repository-list endpoint can enumerate provider lookup names." },
+          "resourceNamespace": { "type": "boolean" },
+          "resourceCreation": { "type": "boolean", "description": "Resource folders, resources, and graph objects can be created through commit batches." },
+          "containedSubgraphDeletion": { "type": "boolean", "description": "Detaching an object recursively detaches its containment descendants." },
+          "schemaRegistry": { "type": "boolean" },
+          "serverSentEvents": { "type": "boolean" },
+          "authentication": { "type": "boolean", "const": false, "description": "The REST service does not authenticate HTTP callers." },
+          "authorization": { "type": "boolean", "const": false, "description": "The REST service does not enforce CDO authorization for HTTP callers." },
+          "limits": { "$ref": "#/components/schemas/RestLimits" }
+        },
+        "additionalProperties": true
+      },
+      "RestLimits": {
+        "type": "object",
+        "description": "Effective service limits. A value of -1 means that the corresponding limit is disabled. Query value minima remain part of the wire contract. Obtain the effective deployment values from this capabilities response.",
+        "required": ["maxRequestBytes", "maxOperations", "maxJsonDepth", "maxPathLength", "maxQueryLength", "maxQueryParameters", "maxContainmentDepth", "maxReferenceDepth", "defaultCollectionLimit", "maxCollectionLimit", "maxCollectionOffset", "maxGraphObjects", "maxGraphValues"],
+        "properties": {
+          "maxRequestBytes": { "type": "integer", "description": "Maximum commit request body size in bytes, or -1 when disabled." },
+          "maxOperations": { "type": "integer", "description": "Maximum operations in one commit batch, or -1 when disabled." },
+          "maxJsonDepth": { "type": "integer", "description": "Maximum nested JSON objects and arrays in a commit request, or -1 when disabled." },
+          "maxPathLength": { "type": "integer", "description": "Maximum request path length in characters, or -1 when disabled." },
+          "maxQueryLength": { "type": "integer", "description": "Maximum raw query-string length in characters, or -1 when disabled." },
+          "maxQueryParameters": { "type": "integer", "description": "Maximum number of query parameters, or -1 when disabled." },
+          "maxContainmentDepth": { "type": "integer", "description": "Maximum containment traversal depth, or -1 when disabled." },
+          "maxReferenceDepth": { "type": "integer", "description": "Maximum non-containment reference traversal depth, or -1 when disabled." },
+          "defaultCollectionLimit": { "type": "integer", "description": "Effective default collection page size after applying maxCollectionLimit, or -1 when unlimited. Graph reads remain subject to maxGraphValues." },
+          "maxCollectionLimit": { "type": "integer", "description": "Maximum requested collection page size, or -1 when disabled." },
+          "maxCollectionOffset": { "type": "integer", "description": "Maximum requested collection offset, or -1 when disabled." },
+          "maxGraphObjects": { "type": "integer", "description": "Maximum objects prepared for one graph response, or -1 when disabled." },
+          "maxGraphValues": { "type": "integer", "description": "Maximum collection values prepared for one graph response, or -1 when disabled." }
+        },
+        "additionalProperties": false
+      },
+      "CommitBatch": {
+        "type": "object",
+        "required": ["operations"],
+        "properties": {
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "#/components/schemas/Operation" }
+          },
+          "expectedVersions": {
+            "type": "object",
+            "additionalProperties": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Operation": {
+        "oneOf": [
+          { "$ref": "#/components/schemas/CreateOperation" },
+          { "$ref": "#/components/schemas/SetOperation" },
+          { "$ref": "#/components/schemas/UnsetOperation" },
+          { "$ref": "#/components/schemas/AddOperation" },
+          { "$ref": "#/components/schemas/RemoveOperation" },
+          { "$ref": "#/components/schemas/MoveOperation" },
+          { "$ref": "#/components/schemas/DetachOperation" }
+        ]
+      },
+      "CreateOperation": {
+        "type": "object",
+        "required": ["op", "id", "type"],
+        "properties": {
+          "op": { "const": "create" },
+          "id": { "type": "string", "pattern": "^tmp:.+$" },
+          "type": { "$ref": "#/components/schemas/TypeIdentity" },
+          "resource": { "type": "string", "description": "A permanent or batch-local temporary CDO resource ID." },
+          "container": { "type": "string", "description": "A permanent or batch-local temporary container ID for resource namespace nodes or contained graph objects." },
+          "feature": { "type": "string", "description": "The containment feature on container, for example contents or nodes." }
+        },
+        "allOf": [
+          { "if": { "required": ["container"] }, "then": { "required": ["feature"] } },
+          { "if": { "required": ["feature"] }, "then": { "required": ["container"] } },
+          { "not": { "required": ["resource", "container"] } }
+        ],
+        "description": "The optional attachment fields are mutually exclusive. When omitted, the new object must be attached by another operation before the batch ends. Resource folders and resources use container plus feature; graph objects can use resource or container plus feature.",
+        "additionalProperties": false
+      },
+      "SetOperation": {
+        "type": "object",
+        "required": ["op", "object", "feature", "value"],
+        "properties": {
+          "op": { "const": "set" },
+          "object": { "type": "string" },
+          "feature": { "type": "string" },
+          "value": {}
+        },
+        "additionalProperties": false
+      },
+      "UnsetOperation": {
+        "type": "object",
+        "required": ["op", "object", "feature"],
+        "properties": {
+          "op": { "const": "unset" },
+          "object": { "type": "string" },
+          "feature": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "AddOperation": {
+        "type": "object",
+        "required": ["op", "object", "feature", "value"],
+        "properties": {
+          "op": { "const": "add" },
+          "object": { "type": "string" },
+          "feature": { "type": "string" },
+          "value": {},
+          "index": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "RemoveOperation": {
+        "type": "object",
+        "required": ["op", "object", "feature"],
+        "properties": {
+          "op": { "const": "remove" },
+          "object": { "type": "string" },
+          "feature": { "type": "string" },
+          "value": {},
+          "index": { "type": "integer", "minimum": 0 }
+        },
+        "oneOf": [
+          { "required": ["index"], "not": { "required": ["value"] } },
+          { "required": ["value"], "not": { "required": ["index"] } }
+        ],
+        "additionalProperties": false
+      },
+      "MoveOperation": {
+        "type": "object",
+        "required": ["op", "object", "feature", "from", "to"],
+        "properties": {
+          "op": { "const": "move" },
+          "object": { "type": "string" },
+          "feature": { "type": "string" },
+          "from": { "type": "integer", "minimum": 0 },
+          "to": { "type": "integer", "minimum": 0 }
+        },
+        "additionalProperties": false
+      },
+      "DetachOperation": {
+        "type": "object",
+        "required": ["op", "object"],
+        "properties": {
+          "op": { "const": "detach" },
+          "object": { "type": "string", "description": "A permanent or batch-local temporary object ID." }
+        },
+        "additionalProperties": false
+      },
+      "CommitResult": {
+        "type": "object",
+        "required": ["branch", "timestamp", "idMappings", "revisions"],
+        "properties": {
+          "branch": { "type": "string" },
+          "timestamp": { "type": "integer", "format": "int64" },
+          "idMappings": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/components/schemas/ObjectId" },
+            "description": "Maps each client-supplied tmp: ID that was committed to its permanent CDO Object ID."
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "version"],
+              "properties": {
+                "id": { "$ref": "#/components/schemas/ObjectId" },
+                "version": { "type": "integer", "format": "int32" }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "detail", "code"],
+        "properties": {
+          "type": { "type": "string", "format": "uri" },
+          "title": { "type": "string" },
+          "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+          "detail": { "type": "string" },
+          "code": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

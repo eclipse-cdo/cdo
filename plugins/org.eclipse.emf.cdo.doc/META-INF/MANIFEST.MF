@@ -32,6 +32,7 @@ Export-Package: org.eclipse.emf.cdo.doc;version="4.2.20",
  org.eclipse.emf.cdo.doc.reference;version="4.2.20",
  org.eclipse.emf.cdo.doc.reference.api;version="4.2.20",
  org.eclipse.emf.cdo.doc.reference.product;version="4.2.20",
+ org.eclipse.emf.cdo.doc.reference.rest;version="4.2.20",
  org.eclipse.emf.cdo.doc.reference.schema;version="4.2.20",
  org.eclipse.emf.cdo.doc.users;version="4.2.20"
 Automatic-Module-Name: org.eclipse.emf.cdo.doc

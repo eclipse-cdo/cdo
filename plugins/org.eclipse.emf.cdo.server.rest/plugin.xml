@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?eclipse version="3.4"?>
+<!--
+  Copyright (c) 2026 Eike Stepper (Loehne, Germany) and others.
+  All rights reserved. This program and the accompanying materials
+  are made available under the terms of the Eclipse Public License 2.0
+  which is available at https://www.eclipse.org/legal/epl-2.0
+
+  SPDX-License-Identifier: EPL-2.0
+
+  Contributors:
+    Eike Stepper - initial API and implementation
+-->
+<plugin>
+  <extension point="org.eclipse.net4j.util.productGroups">
+    <productGroup id="org.eclipse.emf.cdo.server.rest.transports" name="%productGroup.name"/>
+  </extension>
+  <extension point="org.eclipse.net4j.util.factories">
+    <simpleFactory productGroup="org.eclipse.emf.cdo.server.repositoryConfiguratorExtensions" type="rest" productClass="org.eclipse.emf.cdo.server.internal.rest.bundle.RestRepositoryConfiguratorExtension"/>
+  </extension>
+</plugin>

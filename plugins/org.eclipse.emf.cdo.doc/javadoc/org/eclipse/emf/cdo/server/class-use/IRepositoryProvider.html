@@ -63,8 +63,13 @@ loadScripts(document, 'script');</script>
 <div class="col-last even-row-color">
 <div class="block">Server concepts for dealing with Net4j-based repositories and fail-over infrastructure.</div>
 </div>
-<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.rest">org.eclipse.emf.cdo.server.rest</a></div>
 <div class="col-last odd-row-color">
+<div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
+graphs.</div>
+</div>
+<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
+<div class="col-last even-row-color">
 <div class="block">Server service provider interfaces and useful base implementations.</div>
 </div>
 </div>
@@ -86,6 +91,39 @@ loadScripts(document, 'script');</script>
 </section>
 </li>
 <li>
+<section class="detail" id="org.eclipse.emf.cdo.server.rest">
+<h2>Uses of <a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a> in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></h2>
+<div class="caption"><span>Methods in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a> that return <a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Method</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code><a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">CDORestService.</span><code><a href="../rest/CDORestService.html#getRepositoryProvider()" class="member-name-link">getRepositoryProvider</a>()</code></div>
+<div class="col-last even-row-color">
+<div class="block">Returns the repository provider used for REST lookup and optional name enumeration.</div>
+</div>
+</div>
+<div class="caption"><span>Constructors in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a> with parameters of type <a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier</div>
+<div class="table-header col-second">Constructor</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../rest/CDORestService.html#%3Cinit%3E(org.eclipse.emf.cdo.server.IRepositoryProvider)" class="member-name-link">CDORestService</a><wbr>(<a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a>&nbsp;repositoryProvider)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a REST service that resolves repository routes through the supplied provider.</div>
+</div>
+<div class="col-first odd-row-color"><code>&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="../rest/CDORestService.html#%3Cinit%3E(org.eclipse.emf.cdo.server.IRepositoryProvider,org.eclipse.emf.cdo.server.rest.CDORestConfiguration)" class="member-name-link">CDORestService</a><wbr>(<a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a>&nbsp;repositoryProvider,
+ <a href="../rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a>&nbsp;configuration)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a REST service with an explicit configuration.</div>
+</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="org.eclipse.emf.cdo.spi.server">
 <h2>Uses of <a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a> in <a href="../../spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a></h2>
 <div class="caption"><span>Classes in <a href="../../spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a> that implement <a href="../IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></span></div>
@@ -99,8 +137,13 @@ loadScripts(document, 'script');</script>
 <div class="block">Resolves named repository instances from a managed container through <a href="../../spi/server/RepositoryFactory.html" title="class in org.eclipse.emf.cdo.spi.server"><code>RepositoryFactory</code></a>.</div>
 </div>
 <div class="col-first odd-row-color"><code>final class&nbsp;</code></div>
-<div class="col-second odd-row-color"><code><a href="../../spi/server/PluginRepositoryProvider.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.server">PluginRepositoryProvider</a></code></div>
+<div class="col-second odd-row-color"><code><a href="../../spi/server/MapRepositoryProvider.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a></code></div>
 <div class="col-last odd-row-color">
+<div class="block">Provides an immutable, explicitly selected set of repositories by configured names or aliases.</div>
+</div>
+<div class="col-first even-row-color"><code>final class&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../../spi/server/PluginRepositoryProvider.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.server">PluginRepositoryProvider</a></code></div>
+<div class="col-last even-row-color">
 <div class="block"><span class="deprecated-label">Deprecated.</span>
 <div class="deprecation-comment">As of 4.20 use <a href="../../spi/server/ContainerRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server"><code>ContainerRepositoryProvider</code></a>.</div>
 </div>

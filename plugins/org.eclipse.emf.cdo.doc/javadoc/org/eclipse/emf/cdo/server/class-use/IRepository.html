@@ -77,20 +77,25 @@ loadScripts(document, 'script');</script>
 <div class="col-last even-row-color">
 <div class="block">Server concepts for dealing with Net4j-based repositories and fail-over infrastructure.</div>
 </div>
-<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.security">org.eclipse.emf.cdo.server.security</a></div>
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.rest">org.eclipse.emf.cdo.server.rest</a></div>
 <div class="col-last odd-row-color">
+<div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
+graphs.</div>
+</div>
+<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.server.security">org.eclipse.emf.cdo.server.security</a></div>
+<div class="col-last even-row-color">
 <div class="block">Server integration of the <a href="../../security/Realm.html" title="interface in org.eclipse.emf.cdo.security"><code>Security</code></a> model.</div>
 </div>
-<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.server.spi.admin">org.eclipse.emf.cdo.server.spi.admin</a></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.spi.admin">org.eclipse.emf.cdo.server.spi.admin</a></div>
+<div class="col-last odd-row-color">
 <div class="block">Server provider interfaces (SPI) for the protocol to administer CDO repositories remotely.</div>
 </div>
-<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.spi.security">org.eclipse.emf.cdo.server.spi.security</a></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.server.spi.security">org.eclipse.emf.cdo.server.spi.security</a></div>
+<div class="col-last even-row-color">
 <div class="block">Server provider interfaces (SPI) for the server integration of the <a href="../../security/Realm.html" title="interface in org.eclipse.emf.cdo.security"><code>Security</code></a> model.</div>
 </div>
-<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
-<div class="col-last even-row-color">
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
+<div class="col-last odd-row-color">
 <div class="block">Server service provider interfaces and useful base implementations.</div>
 </div>
 </div>
@@ -173,7 +178,9 @@ loadScripts(document, 'script');</script>
 <div class="col-last even-row-color">&nbsp;</div>
 <div class="col-first odd-row-color"><code><a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
 <div class="col-second odd-row-color"><span class="type-name-label">IRepositoryProvider.</span><code><a href="../IRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
-<div class="col-last odd-row-color">&nbsp;</div>
+<div class="col-last odd-row-color">
+<div class="block">Resolves a repository by a name understood by this provider.</div>
+</div>
 <div class="col-first even-row-color"><code><a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
 <div class="col-second even-row-color"><span class="type-name-label">ISession.</span><code><a href="../ISession.html#getRepository()" class="member-name-link">getRepository</a>()</code></div>
 <div class="col-last even-row-color">&nbsp;</div>
@@ -326,6 +333,28 @@ loadScripts(document, 'script');</script>
 </section>
 </li>
 <li>
+<section class="detail" id="org.eclipse.emf.cdo.server.rest">
+<h2>Uses of <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a> in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></h2>
+<div class="caption"><span>Constructor parameters in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a> with type arguments of type <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier</div>
+<div class="table-header col-second">Constructor</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../rest/CDORestService.html#%3Cinit%3E(java.util.Map)" class="member-name-link">CDORestService</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&gt;&nbsp;repositories)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a REST service for an explicit alias-to-repository mapping.</div>
+</div>
+<div class="col-first odd-row-color"><code>&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="../rest/CDORestService.html#%3Cinit%3E(java.util.Map,org.eclipse.emf.cdo.server.rest.CDORestConfiguration)" class="member-name-link">CDORestService</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&gt;&nbsp;repositories,
+ <a href="../rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a>&nbsp;configuration)</code></div>
+<div class="col-last odd-row-color">
+<div class="block">Creates a REST service for an explicit alias-to-repository mapping with the supplied configuration.</div>
+</div>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="org.eclipse.emf.cdo.server.security">
 <h2>Uses of <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a> in <a href="../security/package-summary.html">org.eclipse.emf.cdo.server.security</a></h2>
 <div class="caption"><span>Methods in <a href="../security/package-summary.html">org.eclipse.emf.cdo.server.security</a> that return <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
@@ -469,18 +498,21 @@ loadScripts(document, 'script');</script>
 <div class="col-second even-row-color"><span class="type-name-label">ContainerRepositoryProvider.</span><code><a href="../../spi/server/ContainerRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
 <div class="col-last even-row-color">&nbsp;</div>
 <div class="col-first odd-row-color"><code><a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">RepositoryActivityLog.</span><code><a href="../../spi/server/RepositoryActivityLog.html#getRepository()" class="member-name-link">getRepository</a>()</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">MapRepositoryProvider.</span><code><a href="../../spi/server/MapRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
 <div class="col-last odd-row-color">&nbsp;</div>
-<div class="col-first even-row-color"><code>protected <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
-<div class="col-second even-row-color"><span class="type-name-label">RepositoryConfigurator.</span><code><a href="../../spi/server/RepositoryConfigurator.html#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;repositoryType)</code></div>
+<div class="col-first even-row-color"><code><a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">RepositoryActivityLog.</span><code><a href="../../spi/server/RepositoryActivityLog.html#getRepository()" class="member-name-link">getRepository</a>()</code></div>
 <div class="col-last even-row-color">&nbsp;</div>
 <div class="col-first odd-row-color"><code>protected <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">RepositoryConfigurator.</span><code><a href="../../spi/server/RepositoryConfigurator.html#getRepository(org.w3c.dom.Element)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.xml/org/w3c/dom/Element.html" title="class or interface in org.w3c.dom" class="external-link">Element</a>&nbsp;repositoryConfig)</code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">RepositoryConfigurator.</span><code><a href="../../spi/server/RepositoryConfigurator.html#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;repositoryType)</code></div>
 <div class="col-last odd-row-color">&nbsp;</div>
 <div class="col-first even-row-color"><code>protected <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
-<div class="col-second even-row-color"><span class="type-name-label">RepositoryUserManager.</span><code><a href="../../spi/server/RepositoryUserManager.html#getRepository(org.eclipse.net4j.util.container.IManagedContainer,java.lang.String)" class="member-name-link">getRepository</a><wbr>(org.eclipse.net4j.util.container.IManagedContainer&nbsp;container,
- <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;repositoryName)</code></div>
+<div class="col-second even-row-color"><span class="type-name-label">RepositoryConfigurator.</span><code><a href="../../spi/server/RepositoryConfigurator.html#getRepository(org.w3c.dom.Element)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.xml/org/w3c/dom/Element.html" title="class or interface in org.w3c.dom" class="external-link">Element</a>&nbsp;repositoryConfig)</code></div>
 <div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first odd-row-color"><code>protected <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">RepositoryUserManager.</span><code><a href="../../spi/server/RepositoryUserManager.html#getRepository(org.eclipse.net4j.util.container.IManagedContainer,java.lang.String)" class="member-name-link">getRepository</a><wbr>(org.eclipse.net4j.util.container.IManagedContainer&nbsp;container,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;repositoryName)</code></div>
+<div class="col-last odd-row-color">&nbsp;</div>
 </div>
 <div class="caption"><span>Methods in <a href="../../spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a> with parameters of type <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
 <div class="summary-table three-column-summary">
@@ -544,6 +576,17 @@ loadScripts(document, 'script');</script>
 <div class="col-first odd-row-color"><code>protected void</code></div>
 <div class="col-second odd-row-color"><span class="type-name-label">RepositoryActivityLog.</span><code><a href="../../spi/server/RepositoryActivityLog.html#unhookDelegate(org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">unhookDelegate</a><wbr>(<a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
 <div class="col-last odd-row-color">&nbsp;</div>
+</div>
+<div class="caption"><span>Constructor parameters in <a href="../../spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a> with type arguments of type <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier</div>
+<div class="table-header col-second">Constructor</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../../spi/server/MapRepositoryProvider.html#%3Cinit%3E(java.util.Map)" class="member-name-link">MapRepositoryProvider</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, ? extends <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&gt;&nbsp;repositories)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a provider from an explicit mapping of lookup names to repositories.</div>
+</div>
 </div>
 </section>
 </li>

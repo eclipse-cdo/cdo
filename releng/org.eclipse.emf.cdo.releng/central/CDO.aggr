@@ -20,6 +20,9 @@
         <bundles name="org.eclipse.emf.cdo.net4j"/>
         <bundles name="org.eclipse.emf.cdo.server"/>
         <bundles name="org.eclipse.emf.cdo.server.net4j"/>
+        <bundles name="org.eclipse.emf.cdo.server.rest"/>
+        <bundles name="org.eclipse.emf.cdo.server.rest.jetty"/>
+        <bundles name="org.eclipse.emf.cdo.server.rest.servlet.jakarta"/>
         <bundles name="org.eclipse.emf.cdo.server.db"/>
         <bundles name="org.eclipse.emf.cdo.server.security"/>
         <bundles name="org.eclipse.emf.cdo.server.embedded"/>
@@ -29,11 +32,13 @@
       <mavenMappings namePattern=".*" groupId="\$maven-groupId\$" artifactId="\$maven-artifactId\$" versionPattern=".*" versionTemplate="\$maven-version\$"/>
       <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="(org\.eclipse\.(emf\.cdo|net4j).*)" groupId="org.eclipse.cdo" artifactId="$1" versionRangePattern="(.*)" versionRangeTemplate="$1"/>
       <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="org\.eclipse\.jetty\.server" groupId="org.eclipse.jetty" artifactId="jetty-server" versionRangePattern=".*" versionRangeTemplate="major.minor.micro-qualifier"/>
-      <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="org\.eclipse\.jetty\.http|org\.eclipse\.jetty\.util|org\.eclipse\.jetty\.websocket\.api" groupId="!" artifactId="!"/>
+      <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="com\.fasterxml\.jackson\.core\.jackson-core" groupId="com.fasterxml.jackson.core" artifactId="jackson-core" versionRangePattern=".*" versionRangeTemplate="[major.minor.micro,major+1.0.0)"/>
+      <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="org\.eclipse\.jetty\.http|org\.eclipse\.jetty\.io|org\.eclipse\.jetty\.util|org\.eclipse\.jetty\.websocket\.api" groupId="!" artifactId="!"/>
       <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="org\.eclipse\.jetty\.websocket\.server" groupId="org.eclipse.jetty.websocket" artifactId="jetty-websocket-jetty-server" versionRangePattern=".*" versionRangeTemplate="major.minor.micro-qualifier"/>
       <mavenDependencyMapping namespacePattern="java\.package" namePattern="org\.postgresql(\..*)?" groupId="org.postgresql" artifactId="postgresql" versionRangePattern=".*" versionRangeTemplate="major.minor.micro-qualifier"/>
       <mavenDependencyMapping namespacePattern="osgi\.bundle" namePattern="org\.eclipse\.(?!emf(?:\.|$)|net4j(?:\.|$)|jetty(?:\.|$)).*|org\.osgi(?:\..*)?" groupId="*" artifactId="*" versionRangePattern=".*" versionRangeTemplate="[major.0.0,major+1.0.0)"/>
       <mavenDependencyMapping namespacePattern="java\.package" namePattern="org\.eclipse\.(?!emf(?:\.|$)|net4j(?:\.|$)|jetty(?:\.|$)).*|org\.osgi(?:\..*)?" groupId="*" artifactId="*" versionRangePattern=".*" versionRangeTemplate="[major.0.0,major+1.0.0)"/>
+      <mavenDependencyMapping namespacePattern="java\.package" namePattern="jakarta\.servlet(\..*)?" groupId="!" artifactId="!"/>
       <mavenDependencyMapping namespacePattern="java\.package" namePattern=".*" groupId="*" artifactId="*" versionRangePattern=".*" versionRangeTemplate="major.minor.micro-qualifier"/>
     </contributions>
     <validationRepositories location="${org.eclipse.cbi.p2repo.simrel-location}"/>

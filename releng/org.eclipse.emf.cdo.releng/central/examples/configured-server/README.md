@@ -251,3 +251,119 @@ objects. Both runs also print the Company, category, and products.
 
 This sequence demonstrates that CDO commits the model to the persistent H2 database and that the
 repository restores it after a server restart.
+
+## 4. Run the CDO Graph REST API
+
+The REST profile adds the native Jetty Core adapter to the XML-configured server. It exposes repository
+`repo1` as REST alias `company` through the named service `company-api` and listens on loopback at
+port 8081 under `/cdo`. The CDO release BOM manages the REST artifact versions, and the profile does
+not add a Jetty EE or Servlet dependency. Additional repositories can join this service with
+their own aliases and identical service configuration and transport settings.
+The REST API does not authenticate requests or apply CDO repository authorization. Operators must
+protect exposed routes with appropriate HTTP and network access controls. TLS protects traffic but
+does not authenticate callers or add repository authorization.
+
+Start the configured server with the REST profile from the examples directory:
+
+```powershell
+mvn -pl configured-server -Prest exec:exec
+```
+
+The default REST properties are `cdo.rest.enabled=true` under the profile,
+`cdo.rest.host=127.0.0.1`, `cdo.rest.port=8081`, `cdo.rest.path=/cdo`, and
+`cdo.rest.tls=false`. Override the bind address, port, and mount path with Maven properties when
+needed. TLS is an operator choice independent of the bind address. When TLS is enabled, provide a
+JSSE keystore; `cdo.wss.keystore` and `cdo.wss.keystore.password` use this example's existing
+keystore forwarding. The server must be restarted for configuration changes to take effect.
+
+To expose another repository through the same listener, add this contribution inside its
+`<repository>` element and use the same service name, effective REST limit settings, and complete
+transport configuration. Only repositories with an explicit REST contribution appear in the REST repository
+list; the listener is not connected to the container-wide repository provider.
+
+```xml
+<rest service="company-api" alias="catalog">
+  <transport type="jetty" host="127.0.0.1" port="8081" path="/cdo" tls="false"/>
+</rest>
+```
+
+The named service owns the listener. It starts during XML configuration so startup failures are
+reported immediately; repository aliases become available only when their repositories activate.
+Deactivation or removal withdraws that repository's alias. The listener stays active with an empty
+repository list until the configured server shuts down, when the managed container stops it.
+
+Use curl to discover the version, capabilities, and exposed repositories:
+
+```sh
+curl -fsS http://127.0.0.1:8081/cdo/.well-known/cdo-rest
+curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/capabilities
+curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/repositories
+```
+
+The REST API can populate a fresh repository without the `remote-client`. Read the root resource
+to obtain its opaque ID, then create a folder, resource, and Company object in one commit. Replace
+the sample class identity if your server registers another model package:
+
+```sh
+ROOT=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/')
+ROOT_ID=$(printf '%s' "$ROOT" | jq -r '.id')
+jq -n --arg root "$ROOT_ID" '{operations: [
+  {op:"create", id:"tmp:folder", type:{package:"http://www.eclipse.org/emf/CDO/Eresource/4.0.0", name:"CDOResourceFolder"}, container:$root, feature:"contents"},
+  {op:"set", object:"tmp:folder", feature:"name", value:"initial"},
+  {op:"create", id:"tmp:resource", type:{package:"http://www.eclipse.org/emf/CDO/Eresource/4.0.0", name:"CDOResource"}, container:"tmp:folder", feature:"nodes"},
+  {op:"set", object:"tmp:resource", feature:"name", value:"company"},
+  {op:"create", id:"tmp:company", type:{package:"http://www.eclipse.org/emf/CDO/examples/company/1.0.0", name:"Company"}, resource:"tmp:resource"},
+  {op:"set", object:"tmp:company", feature:"name", value:"REST Company"}
+]}' > initial-graph.json
+curl -fsS -X POST 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/commits' \
+  -H 'Content-Type: application/json' --data-binary @initial-graph.json
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/initial/company&depth=2'
+```
+
+The `idMappings` keys are the client-supplied `tmp:` labels, so the response identifies the
+permanent IDs for the folder, resource, and Company. The whole namespace and graph become
+visible in one repository commit.
+
+To read the separate `/company` resource created by the `remote-client` example, use:
+
+```sh
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version,branch'
+```
+
+The resource response lists each Object's opaque `$id`, its logical `$type`, and selected features.
+Copy the Company Object ID from that response for a focused read:
+
+```sh
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/objects/<company-object-id>?depth=1&metadata=all'
+```
+
+The default response metadata includes `$meta.version`. A modification can use that revision version
+as an optimistic precondition. The following Bash commands require `jq`; they build a JSON batch
+from the Company Object ID and version in the resource graph, update its `name`, and then read the
+modified resource again:
+
+```sh
+RESOURCE=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2')
+COMPANY_ID=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$id"')
+COMPANY_VERSION=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".version')
+jq -n --arg id "$COMPANY_ID" --argjson version "$COMPANY_VERSION" '{expectedVersions: {($id): $version}, operations: [{op: "set", object: $id, feature: "name", value: "Updated through REST"}]}' > batch.json
+curl -fsS -X POST 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/commits' \
+  -H 'Content-Type: application/json' --data-binary @batch.json
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version'
+```
+
+The batch is one atomic CDO commit. A stale version returns 409 and a rejected batch has no partial
+changes. The commit response includes the branch, commit timestamp, temporary-to-permanent ID
+mappings, and resulting revision versions. Retrieve the static OpenAPI contract at:
+
+```sh
+curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/openapi.json
+```
+
+The `detach` operation removes a contained object's containment subtree, but it does not cascade
+along non-containment references. Historical graph reads use a fixed branch point on auditing
+repositories; non-auditing reads can mix revisions loaded around concurrent commits. The REST
+service does not authenticate callers or enforce CDO authorization. It has no REST endpoints for
+notifications, branch administration, or transactions spanning multiple requests; successful commits
+still produce ordinary CDO repository notifications. A successful repository commit is not rolled
+back if the HTTP client disconnects before receiving its response.

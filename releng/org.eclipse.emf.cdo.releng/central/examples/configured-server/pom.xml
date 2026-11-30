@@ -28,6 +28,11 @@
     <plain.java.source.file>org/eclipse/emf/cdo/examples/plain/server/ConfiguredWebSocketServerExtension.java</plain.java.source.file>
     <jetty.version>12.1.14</jetty.version>
     <cdo.db.url>jdbc:h2:file:${project.basedir}/data/cdo;AUTO_SERVER=TRUE</cdo.db.url>
+    <cdo.rest.enabled>false</cdo.rest.enabled>
+    <cdo.rest.host>127.0.0.1</cdo.rest.host>
+    <cdo.rest.port>8081</cdo.rest.port>
+    <cdo.rest.path>/cdo</cdo.rest.path>
+    <cdo.rest.tls>false</cdo.rest.tls>
     <exec.arg.db.password></exec.arg.db.password>
     <exec.arg.wss.truststore></exec.arg.wss.truststore>
     <exec.arg.wss.truststore.password></exec.arg.wss.truststore.password>
@@ -41,6 +46,19 @@
   </properties>
 
   <profiles>
+    <profile>
+      <id>rest</id>
+      <properties>
+        <cdo.rest.enabled>true</cdo.rest.enabled>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>org.eclipse.cdo</groupId>
+          <artifactId>org.eclipse.emf.cdo.server.rest.jetty</artifactId>
+        </dependency>
+      </dependencies>
+    </profile>
+
     <profile>
       <id>forward-server-password</id>
       <activation>
@@ -324,6 +342,11 @@
             -Dcdo.db.database="${cdo.db.database}"
             -Dcdo.db.user="${cdo.db.user}"
             -Dcdo.ws.host="${cdo.ws.host}"
+            -Dcdo.rest.enabled="${cdo.rest.enabled}"
+            -Dcdo.rest.host="${cdo.rest.host}"
+            -Dcdo.rest.port="${cdo.rest.port}"
+            -Dcdo.rest.path="${cdo.rest.path}"
+            -Dcdo.rest.tls="${cdo.rest.tls}"
             -Djavax.net.ssl.keyStoreType="${cdo.ssl.keystore.type}"
             -Dorg.eclipse.emf.cdo.internal.server.Repository.DISABLE_FEATURE_MAP_CHECKS=true
             ${exec.arg.db.password}

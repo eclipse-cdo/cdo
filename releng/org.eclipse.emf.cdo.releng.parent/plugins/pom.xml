@@ -89,6 +89,9 @@ Eike Stepper - initial API and implementation
     <module>../../../plugins/org.eclipse.emf.cdo.server.net4j</module>
     <module>../../../plugins/org.eclipse.emf.cdo.server.ocl</module>
     <module>../../../plugins/org.eclipse.emf.cdo.server.product</module>
+    <module>../../../plugins/org.eclipse.emf.cdo.server.rest</module>
+    <module>../../../plugins/org.eclipse.emf.cdo.server.rest.jetty</module>
+    <module>../../../plugins/org.eclipse.emf.cdo.server.rest.servlet.jakarta</module>
     <module>../../../plugins/org.eclipse.emf.cdo.server.security</module>
     <module>../../../plugins/org.eclipse.emf.cdo.tests</module>
     <module>../../../plugins/org.eclipse.emf.cdo.tests.all</module>

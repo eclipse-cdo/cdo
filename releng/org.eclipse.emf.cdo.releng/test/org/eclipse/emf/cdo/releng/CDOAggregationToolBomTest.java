@@ -109,7 +109,16 @@ public class CDOAggregationToolBomTest
     Document document = parse(model);
     NodeList mappings = document.getElementsByTagName("mavenDependencyMapping");
     Set<String> mappingKeys = new LinkedHashSet<>();
+    Set<String> includedBundles = new LinkedHashSet<>();
+    NodeList bundleContributions = document.getElementsByTagName("bundles");
+
+    for (int i = 0; i < bundleContributions.getLength(); i++)
+    {
+      includedBundles.add(((Element)bundleContributions.item(i)).getAttribute("name"));
+    }
+
     String packagePattern = null;
+
     for (int i = 0; i < mappings.getLength(); i++)
     {
       Element mapping = (Element)mappings.item(i);
@@ -132,8 +141,13 @@ public class CDOAggregationToolBomTest
 
     assertTrue(mappingKeys.contains("osgi\\.bundle|(org\\.eclipse\\.(emf\\.cdo|net4j).*)|org.eclipse.cdo|$1"));
     assertTrue(mappingKeys.contains("osgi\\.bundle|org\\.eclipse\\.jetty\\.server|org.eclipse.jetty|jetty-server"));
-    assertTrue(mappingKeys.contains("osgi\\.bundle|org\\.eclipse\\.jetty\\.http|org\\.eclipse\\.jetty\\.util|org\\.eclipse\\.jetty\\.websocket\\.api|!|!"));
+    assertTrue(mappingKeys.contains(
+        "osgi\\.bundle|org\\.eclipse\\.jetty\\.http|org\\.eclipse\\.jetty\\.io|org\\.eclipse\\.jetty\\.util|org\\.eclipse\\.jetty\\.websocket\\.api|!|!"));
     assertTrue(mappingKeys.contains("osgi\\.bundle|org\\.eclipse\\.jetty\\.websocket\\.server|org.eclipse.jetty.websocket|jetty-websocket-jetty-server"));
+    assertTrue(includedBundles.contains("org.eclipse.emf.cdo.server.rest"));
+    assertTrue(includedBundles.contains("org.eclipse.emf.cdo.server.rest.jetty"));
+    assertTrue(includedBundles.contains("org.eclipse.emf.cdo.server.rest.servlet.jakarta"));
+    assertTrue(mappingKeys.contains("java\\.package|jakarta\\.servlet(\\..*)?|!|!"));
     assertTrue(mappingKeys.contains("java\\.package|org\\.postgresql(\\..*)?|org.postgresql|postgresql"));
     assertNotNull(packagePattern);
     assertTrue("The package mapping must retain PostgreSQL's optional OSGi requirements", "org.postgresql".matches(packagePattern));

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="org.eclipse.emf.cdo.server.rest" label="CDO Model Repository Server REST API">
+	<productGroup id="org.eclipse.emf.cdo.server.rest.transports" name="CDO REST Transports" description="" deprecated="false">
+		<factory type="jetty" class="org.eclipse.net4j.util.factory.AnnotationFactory" info="product=org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer" contributor="org.eclipse.emf.cdo.server.rest.jetty"/>
+	</productGroup>
+</plugin>

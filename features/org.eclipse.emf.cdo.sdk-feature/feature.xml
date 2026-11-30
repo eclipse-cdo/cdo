@@ -64,25 +64,20 @@
          id="org.eclipse.emf.cdo.examples.installer"
          version="0.0.0"/>
 
+   <includes
+         id="org.eclipse.emf.cdo.server.rest"
+         version="0.0.0"/>
+
    <plugin
          id="org.eclipse.emf.cdo.sdk"
-         download-size="0"
-         install-size="0"
-         version="0.0.0"
-         unpack="false"/>
+         version="0.0.0"/>
 
    <plugin
          id="org.eclipse.emf.cdo.lm.server"
-         download-size="0"
-         install-size="0"
-         version="0.0.0"
-         unpack="false"/>
+         version="0.0.0"/>
 
    <plugin
          id="org.eclipse.emf.cdo.lm.reviews.server"
-         download-size="0"
-         install-size="0"
-         version="0.0.0"
-         unpack="false"/>
+         version="0.0.0"/>
 
 </feature>

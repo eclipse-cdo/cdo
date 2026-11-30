@@ -40,6 +40,7 @@ Eike Stepper - initial API and implementation
     <module>../../../features/org.eclipse.emf.cdo.lm.reviews-feature</module>
     <module>../../../features/org.eclipse.emf.cdo.sdk-feature</module>
     <module>../../../features/org.eclipse.emf.cdo.server-feature</module>
+    <module>../../../features/org.eclipse.emf.cdo.server.rest-feature</module>
     <module>../../../features/org.eclipse.emf.cdo.server.db-feature</module>
     <module>../../../features/org.eclipse.emf.cdo.server.embedded-feature</module>
     <module>../../../features/org.eclipse.emf.cdo.server.lissome-feature</module>

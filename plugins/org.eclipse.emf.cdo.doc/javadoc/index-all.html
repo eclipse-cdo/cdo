@@ -1464,6 +1464,10 @@ or disposes of the store accessor otherwise.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/transaction/CDOTransaction.html#addTransactionHandler(org.eclipse.emf.cdo.transaction.CDOTransactionHandlerBase)" class="member-name-link">addTransactionHandler(CDOTransactionHandlerBase)</a> - Method in interface org.eclipse.emf.cdo.transaction.<a href="org/eclipse/emf/cdo/transaction/CDOTransaction.html" title="interface in org.eclipse.emf.cdo.transaction">CDOTransaction</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#addTransport(org.eclipse.emf.cdo.server.rest.CDORestTransport)" class="member-name-link">addTransport(CDORestTransport)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Adds a transport that follows this service's lifecycle.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/provider/DropItemProvider.html#addTypePropertyDescriptor(java.lang.Object)" class="member-name-link">addTypePropertyDescriptor(Object)</a> - Method in class org.eclipse.emf.cdo.lm.provider.<a href="org/eclipse/emf/cdo/lm/provider/DropItemProvider.html" title="class in org.eclipse.emf.cdo.lm.provider">DropItemProvider</a></dt>
 <dd>
 <div class="block">This adds a property descriptor for the Type feature.</div>
@@ -6165,6 +6169,103 @@ stack inspection in <a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceFacto
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOResourceNodeNotFoundException.html#%3Cinit%3E(java.lang.Throwable)" class="member-name-link">CDOResourceNodeNotFoundException(Throwable)</a> - Constructor for exception class org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOResourceNodeNotFoundException.html" title="class in org.eclipse.emf.cdo.common.util">CDOResourceNodeNotFoundException</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Mutable configuration for one CDO REST service.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#%3Cinit%3E()" class="member-name-link">CDORestConfiguration()</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Creates a configuration using the system-property values read when this class was initialized, or their fallback
+values when no property is set.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#%3Cinit%3E(org.eclipse.emf.cdo.server.rest.CDORestConfiguration)" class="member-name-link">CDORestConfiguration(CDORestConfiguration)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Copies all configured values from another configuration without re-reading any system properties.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#%3Cinit%3E(org.eclipse.net4j.util.collection.Tree)" class="member-name-link">CDORestConfiguration(Tree)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Creates a configuration from repository settings in a configuration tree.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestException.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestException</a> - Exception Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Represents a safe REST problem that can be translated into an HTTP status and an RFC 9457 response body.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestException.html#%3Cinit%3E(int,java.lang.String,java.lang.String)" class="member-name-link">CDORestException(int, String, String)</a> - Constructor for exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestException</a></dt>
+<dd>
+<div class="block">Creates a REST problem with an HTTP status, stable machine-readable code, and client-visible message.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyHandler</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/jetty/package-summary.html">org.eclipse.emf.cdo.server.rest.jetty</a></dt>
+<dd>
+<div class="block">Handles CDO REST requests inside a Jetty Core handler tree.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html#%3Cinit%3E(org.eclipse.emf.cdo.server.rest.CDORestService)" class="member-name-link">CDORestJettyHandler(CDORestService)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyHandler</a></dt>
+<dd>
+<div class="block">Creates a handler that delegates all REST processing to the supplied service.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/jetty/package-summary.html">org.eclipse.emf.cdo.server.rest.jetty</a></dt>
+<dd>
+<div class="block">Owns an optional standalone Jetty 12 listener for a CDO REST service.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#%3Cinit%3E()" class="member-name-link">CDORestJettyServer()</a> - Constructor for class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Creates a server with the default loopback address, port, and mount path.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#%3Cinit%3E(org.eclipse.emf.cdo.server.rest.CDORestService,java.lang.String,int,java.lang.String,boolean)" class="member-name-link">CDORestJettyServer(CDORestService, String, int, String, boolean)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Creates a configured Jetty listener.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Describes one HTTP request at the transport-neutral REST service boundary.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream)" class="member-name-link">CDORestRequest(String, String, String, String, InputStream)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Creates a request description for a single service invocation.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map)" class="member-name-link">CDORestRequest(String, String, String, String, InputStream, Map)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Creates a request description including its HTTP headers.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a> - Interface in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Minimal response operations needed by the REST engine.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">The embeddable entry point for the versioned CDO graph REST API.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#%3Cinit%3E(java.util.Map)" class="member-name-link">CDORestService(Map)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Creates a REST service for an explicit alias-to-repository mapping.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#%3Cinit%3E(java.util.Map,org.eclipse.emf.cdo.server.rest.CDORestConfiguration)" class="member-name-link">CDORestService(Map, CDORestConfiguration)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Creates a REST service for an explicit alias-to-repository mapping with the supplied configuration.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#%3Cinit%3E(org.eclipse.emf.cdo.server.IRepositoryProvider)" class="member-name-link">CDORestService(IRepositoryProvider)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Creates a REST service that resolves repository routes through the supplied provider.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#%3Cinit%3E(org.eclipse.emf.cdo.server.IRepositoryProvider,org.eclipse.emf.cdo.server.rest.CDORestConfiguration)" class="member-name-link">CDORestService(IRepositoryProvider, CDORestConfiguration)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Creates a REST service with an explicit configuration.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/package-summary.html">org.eclipse.emf.cdo.server.rest.servlet.jakarta</a></dt>
+<dd>
+<div class="block">Jakarta Servlet adapter for the transport-neutral CDO REST service.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#%3Cinit%3E()" class="member-name-link">CDORestServlet()</a> - Constructor for class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>
+<div class="block">Creates a servlet for registration through a standard servlet container.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#%3Cinit%3E(org.eclipse.emf.cdo.server.rest.CDORestService)" class="member-name-link">CDORestServlet(CDORestService)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>
+<div class="block">Creates a servlet bound to a service instance, suitable for programmatic registration in an existing HTTP server.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a> - Interface in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">A transport component managed by a configured REST service.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/session/CDORetryExceptionHandler.html" class="type-name-link" title="class in org.eclipse.emf.cdo.session">CDORetryExceptionHandler</a> - Class in <a href="org/eclipse/emf/cdo/session/package-summary.html">org.eclipse.emf.cdo.session</a></dt>
 <dd>
 <div class="block">A <a href="org/eclipse/emf/cdo/session/CDOSession.ExceptionHandler.html" title="interface in org.eclipse.emf.cdo.session"><code>session exection handler</code></a> that retries the failed protocol operation a configurable number
@@ -8243,10 +8344,18 @@ The following features are supported:
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/client/ISystemDescriptor.html#close()" class="member-name-link">close()</a> - Method in interface org.eclipse.emf.cdo.lm.client.<a href="org/eclipse/emf/cdo/lm/client/ISystemDescriptor.html" title="interface in org.eclipse.emf.cdo.lm.client">ISystemDescriptor</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#close()" class="member-name-link">close()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Stops and destroys the owned listener.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/AbstractQueryResult.html#close()" class="member-name-link">close()</a> - Method in class org.eclipse.emf.cdo.spi.common.<a href="org/eclipse/emf/cdo/spi/common/AbstractQueryResult.html" title="class in org.eclipse.emf.cdo.spi.common">AbstractQueryResult</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/admin/AbstractCDOAdmin.html#close()" class="member-name-link">close()</a> - Method in class org.eclipse.emf.cdo.spi.common.admin.<a href="org/eclipse/emf/cdo/spi/common/admin/AbstractCDOAdmin.html" title="class in org.eclipse.emf.cdo.spi.common.admin">AbstractCDOAdmin</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/PooledViews.html#close()" class="member-name-link">close()</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/PooledViews.html" title="class in org.eclipse.emf.cdo.spi.server">PooledViews</a></dt>
+<dd>
+<div class="block">Stops ID allocation and removes the session listener.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/transaction/CDOPushTransaction.html#close()" class="member-name-link">close()</a> - Method in class org.eclipse.emf.cdo.transaction.<a href="org/eclipse/emf/cdo/transaction/CDOPushTransaction.html" title="class in org.eclipse.emf.cdo.transaction">CDOPushTransaction</a></dt>
 <dd>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span></div>
@@ -9263,6 +9372,16 @@ because other transactions have intermittently committed their modifications.</d
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/StubCDORevision.html#compare(org.eclipse.emf.cdo.common.revision.CDORevision)" class="member-name-link">compare(CDORevision)</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/StubCDORevision.html" title="class in org.eclipse.emf.cdo.spi.common.revision">StubCDORevision</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/CDORevisionUtil.CDORevisionComparator.html#compare(org.eclipse.emf.cdo.common.revision.CDORevisionKey,org.eclipse.emf.cdo.common.revision.CDORevisionKey)" class="member-name-link">compare(CDORevisionKey, CDORevisionKey)</a> - Method in class org.eclipse.emf.cdo.common.revision.<a href="org/eclipse/emf/cdo/common/revision/CDORevisionUtil.CDORevisionComparator.html" title="class in org.eclipse.emf.cdo.common.revision">CDORevisionUtil.CDORevisionComparator</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/common/revision/BaseCDORevision.html#compare(org.eclipse.emf.cdo.common.revision.CDORevision,java.util.Set)" class="member-name-link">compare(CDORevision, Set)</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/BaseCDORevision.html" title="class in org.eclipse.emf.cdo.spi.common.revision">BaseCDORevision</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevision.html#compare(org.eclipse.emf.cdo.common.revision.CDORevision,java.util.Set)" class="member-name-link">compare(CDORevision, Set)</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevision.html" title="class in org.eclipse.emf.cdo.spi.common.revision">DelegatingCDORevision</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/common/revision/InternalCDORevision.html#compare(org.eclipse.emf.cdo.common.revision.CDORevision,java.util.Set)" class="member-name-link">compare(CDORevision, Set)</a> - Method in interface org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/InternalCDORevision.html" title="interface in org.eclipse.emf.cdo.spi.common.revision">InternalCDORevision</a></dt>
+<dd>
+<div class="block">Compares this revision with an origin revision while restricting feature comparison to the supplied set.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/common/revision/StubCDORevision.html#compare(org.eclipse.emf.cdo.common.revision.CDORevision,java.util.Set)" class="member-name-link">compare(CDORevision, Set)</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/StubCDORevision.html" title="class in org.eclipse.emf.cdo.spi.common.revision">StubCDORevision</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/compare/CDOCompareUtil.html#compare(org.eclipse.emf.cdo.view.CDOView,org.eclipse.emf.cdo.view.CDOView,org.eclipse.emf.cdo.view.CDOView%5B%5D)" class="member-name-link">compare(CDOView, CDOView, CDOView[])</a> - Static method in class org.eclipse.emf.cdo.compare.<a href="org/eclipse/emf/cdo/compare/CDOCompareUtil.html" title="class in org.eclipse.emf.cdo.compare">CDOCompareUtil</a></dt>
 <dd>
@@ -13789,6 +13908,10 @@ registry</code></a> has been deactivated, that is the repository been stopped or
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverAgent</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html" title="class in org.eclipse.emf.cdo.spi.common.revision">DelegatingCDORevisionManager</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.Rolling.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.Rolling.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryActivityLog.Rolling</a></dt>
@@ -13870,6 +13993,10 @@ registry</code></a> has been deactivated, that is the repository been stopped or
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html#doDeactivate()" class="member-name-link">doDeactivate()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverAgent</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.AgentProtocol.html#doDeactivate()" class="member-name-link">doDeactivate()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.AgentProtocol.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverMonitor.AgentProtocol</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#doDeactivate()" class="member-name-link">doDeactivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#doDeactivate()" class="member-name-link">doDeactivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html#doDeactivate()" class="member-name-link">doDeactivate()</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html" title="class in org.eclipse.emf.cdo.spi.common.revision">DelegatingCDORevisionManager</a></dt>
 <dd>&nbsp;</dd>
@@ -15219,6 +15346,10 @@ feeds them to a <a href="org/eclipse/emf/cdo/common/revision/CDORevisionCrawler.
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/ocl/CDOExtentMap.html#equals(java.lang.Object)" class="member-name-link">equals(Object)</a> - Method in class org.eclipse.emf.cdo.server.ocl.<a href="org/eclipse/emf/cdo/server/ocl/CDOExtentMap.html" title="class in org.eclipse.emf.cdo.server.ocl">CDOExtentMap</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#equals(java.lang.Object)" class="member-name-link">equals(Object)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Compares this configuration with another by all 14 configured values.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/id/AbstractCDOID.html#equals(java.lang.Object)" class="member-name-link">equals(Object)</a> - Method in class org.eclipse.emf.cdo.spi.common.id.<a href="org/eclipse/emf/cdo/spi/common/id/AbstractCDOID.html" title="class in org.eclipse.emf.cdo.spi.common.id">AbstractCDOID</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/lock/AbstractCDOLockState.html#equals(java.lang.Object)" class="member-name-link">equals(Object)</a> - Method in class org.eclipse.emf.cdo.spi.common.lock.<a href="org/eclipse/emf/cdo/spi/common/lock/AbstractCDOLockState.html" title="class in org.eclipse.emf.cdo.spi.common.lock">AbstractCDOLockState</a></dt>
@@ -17919,6 +18050,10 @@ this branch.</div>
 <div class="block">Returns the meta object for data type '<a href="org/eclipse/emf/cdo/common/lob/CDOBlob.html" title="class in org.eclipse.emf.cdo.common.lob"><code><em>Blob</em></code></a>'.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/etypes/impl/EtypesPackageImpl.html#getBlob()" class="member-name-link">getBlob()</a> - Method in class org.eclipse.emf.cdo.etypes.impl.<a href="org/eclipse/emf/cdo/etypes/impl/EtypesPackageImpl.html" title="class in org.eclipse.emf.cdo.etypes.impl">EtypesPackageImpl</a></dt>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getBody()" class="member-name-link">getBody()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the caller-owned request body stream.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/expressions/ExpressionsPackage.html#getBooleanValue()" class="member-name-link">getBooleanValue()</a> - Method in interface org.eclipse.emf.cdo.expressions.<a href="org/eclipse/emf/cdo/expressions/ExpressionsPackage.html" title="interface in org.eclipse.emf.cdo.expressions">ExpressionsPackage</a></dt>
 <dd>
 <div class="block">Returns the meta object for class '<a href="org/eclipse/emf/cdo/expressions/BooleanValue.html" title="interface in org.eclipse.emf.cdo.expressions"><code><em>Boolean Value</em></code></a>'.</div>
@@ -18909,6 +19044,10 @@ lock.</div>
 <div class="block">Returns the meta object for data type '<a href="org/eclipse/emf/cdo/common/lob/CDOClob.html" title="class in org.eclipse.emf.cdo.common.lob"><code><em>Clob</em></code></a>'.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/etypes/impl/EtypesPackageImpl.html#getClob()" class="member-name-link">getClob()</a> - Method in class org.eclipse.emf.cdo.etypes.impl.<a href="org/eclipse/emf/cdo/etypes/impl/EtypesPackageImpl.html" title="class in org.eclipse.emf.cdo.etypes.impl">EtypesPackageImpl</a></dt>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestException.html#getCode()" class="member-name-link">getCode()</a> - Method in exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestException</a></dt>
+<dd>
+<div class="block">Returns the stable machine-readable problem code.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/impl/StreamImpl.html#getCodeName()" class="member-name-link">getCodeName()</a> - Method in class org.eclipse.emf.cdo.lm.impl.<a href="org/eclipse/emf/cdo/lm/impl/StreamImpl.html" title="class in org.eclipse.emf.cdo.lm.impl">StreamImpl</a></dt>
 <dt><a href="org/eclipse/emf/cdo/lm/Stream.html#getCodeName()" class="member-name-link">getCodeName()</a> - Method in interface org.eclipse.emf.cdo.lm.<a href="org/eclipse/emf/cdo/lm/Stream.html" title="interface in org.eclipse.emf.cdo.lm">Stream</a></dt>
 <dd>
@@ -19472,6 +19611,10 @@ loading is disabled.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportLeaf.html#getContentsModifier()" class="member-name-link">getContentsModifier()</a> - Method in class org.eclipse.emf.cdo.lm.client.<a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportLeaf.html" title="class in org.eclipse.emf.cdo.lm.client">LMImporter.ImportElement.ImportLeaf</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getContentType()" class="member-name-link">getContentType()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the media type supplied by the caller.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html#getContext()" class="member-name-link">getContext()</a> - Method in interface org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html" title="interface in org.eclipse.emf.cdo.common.util">CDOQueryInfo</a></dt>
 <dd>
 <div class="block">Returns the context object, or <code>null</code> if no context is bound.</div>
@@ -19660,6 +19803,10 @@ loading is disabled.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/view/CDOViewSet.html#getDefaultClearAdapterPolicy()" class="member-name-link">getDefaultClearAdapterPolicy()</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOViewSet.html" title="interface in org.eclipse.emf.cdo.view">CDOViewSet</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getDefaultCollectionLimit()" class="member-name-link">getDefaultCollectionLimit()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the effective default number of values emitted for each collection.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/client/LMImporter.DropCreator.html#getDefaultDropType(org.eclipse.emf.cdo.lm.client.ISystemDescriptor)" class="member-name-link">getDefaultDropType(ISystemDescriptor)</a> - Static method in interface org.eclipse.emf.cdo.lm.client.<a href="org/eclipse/emf/cdo/lm/client/LMImporter.DropCreator.html" title="interface in org.eclipse.emf.cdo.lm.client">LMImporter.DropCreator</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/transfer/spi/workspace/WorkspaceTransferSystem.html#getDefaultEncoding()" class="member-name-link">getDefaultEncoding()</a> - Method in class org.eclipse.emf.cdo.transfer.spi.workspace.<a href="org/eclipse/emf/cdo/transfer/spi/workspace/WorkspaceTransferSystem.html" title="class in org.eclipse.emf.cdo.transfer.spi.workspace">WorkspaceTransferSystem</a></dt>
@@ -20906,6 +21053,14 @@ depth-first traversal order.</div>
 <div class="block">Returns the floating <i>end point</i> of this branch, a pair of this branch and the fixed special time stamp <i>
 <a href="org/eclipse/emf/cdo/common/branch/CDOBranchPoint.html#UNSPECIFIED_DATE"><code>unspecified</code></a></i>.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getHeaders()" class="member-name-link">getHeaders()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns an immutable copy of all supplied HTTP headers.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getHeaderValues(java.lang.String)" class="member-name-link">getHeaderValues(String)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the values of one supplied HTTP header, matching its name without regard to case.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/ui/widgets/SelectTimeStampComposite.html#getHeadRadio()" class="member-name-link">getHeadRadio()</a> - Method in class org.eclipse.emf.cdo.ui.widgets.<a href="org/eclipse/emf/cdo/ui/widgets/SelectTimeStampComposite.html" title="class in org.eclipse.emf.cdo.ui.widgets">SelectTimeStampComposite</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/branch/CDOBranchRef.html#getHeadRef()" class="member-name-link">getHeadRef()</a> - Method in class org.eclipse.emf.cdo.common.branch.<a href="org/eclipse/emf/cdo/common/branch/CDOBranchRef.html" title="class in org.eclipse.emf.cdo.common.branch">CDOBranchRef</a></dt>
@@ -21966,6 +22121,10 @@ the active savepoint chain, or <code>null</code> if no revision was captured.</d
 <dd>
 <div class="block">Returns the local ID mapper used by this handler, if any.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#getLocalPort()" class="member-name-link">getLocalPort()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Returns the port assigned by the operating system after startup.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html#getLocalRepository()" class="member-name-link">getLocalRepository()</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html" title="interface in org.eclipse.emf.cdo.server">IRepositorySynchronizer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/InternalRepositorySynchronizer.html#getLocalRepository()" class="member-name-link">getLocalRepository()</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalRepositorySynchronizer.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalRepositorySynchronizer</a></dt>
@@ -22377,10 +22536,58 @@ sequence baseline represented by that snapshot.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/db/IIDHandler.html#getMaxCDOID()" class="member-name-link">getMaxCDOID()</a> - Method in interface org.eclipse.emf.cdo.server.db.<a href="org/eclipse/emf/cdo/server/db/IIDHandler.html" title="interface in org.eclipse.emf.cdo.server.db">IIDHandler</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxCollectionLimit()" class="member-name-link">getMaxCollectionLimit()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum requested collection output size, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxCollectionOffset()" class="member-name-link">getMaxCollectionOffset()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum collection offset, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxContainmentDepth()" class="member-name-link">getMaxContainmentDepth()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum containment traversal depth, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxGraphObjects()" class="member-name-link">getMaxGraphObjects()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum graph objects prepared for one response, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxGraphValues()" class="member-name-link">getMaxGraphValues()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum graph values prepared for one response, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxJsonDepth()" class="member-name-link">getMaxJsonDepth()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum JSON nesting depth accepted in a commit request, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxOperations()" class="member-name-link">getMaxOperations()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum number of operations accepted in one commit request, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxPathLength()" class="member-name-link">getMaxPathLength()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum request path length, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxQueryLength()" class="member-name-link">getMaxQueryLength()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum encoded query-string length, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxQueryParameters()" class="member-name-link">getMaxQueryParameters()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum number of query parameters, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html#getMaxRecommits()" class="member-name-link">getMaxRecommits()</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html" title="interface in org.eclipse.emf.cdo.server">IRepositorySynchronizer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/net4j/ReconnectingCDOSessionConfiguration.html#getMaxReconnectAttempts()" class="member-name-link">getMaxReconnectAttempts()</a> - Method in interface org.eclipse.emf.cdo.net4j.<a href="org/eclipse/emf/cdo/net4j/ReconnectingCDOSessionConfiguration.html" title="interface in org.eclipse.emf.cdo.net4j">ReconnectingCDOSessionConfiguration</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxReferenceDepth()" class="member-name-link">getMaxReferenceDepth()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum non-containment reference traversal depth, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getMaxRequestBytes()" class="member-name-link">getMaxRequestBytes()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the maximum number of bytes accepted for a commit request body, or <a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED"><code>CDORestConfiguration.UNLIMITED</code></a>.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html#getMaxResults()" class="member-name-link">getMaxResults()</a> - Method in interface org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html" title="interface in org.eclipse.emf.cdo.common.util">CDOQueryInfo</a></dt>
 <dd>
 <div class="block">Returns the maximum number of results to retrieve or <a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html#UNLIMITED_RESULTS"><code>CDOQueryInfo.UNLIMITED_RESULTS</code></a> for no limitation.</div>
@@ -22473,6 +22680,10 @@ of this event.</div>
 <dt><a href="org/eclipse/emf/cdo/server/db/IMetaDataManager.html#getMetaURI(org.eclipse.emf.cdo.common.id.CDOID)" class="member-name-link">getMetaURI(CDOID)</a> - Method in interface org.eclipse.emf.cdo.server.db.<a href="org/eclipse/emf/cdo/server/db/IMetaDataManager.html" title="interface in org.eclipse.emf.cdo.server.db">IMetaDataManager</a></dt>
 <dd>
 <div class="block">Returns the URI of the <a href="https://download.eclipse.org/modeling/emf/emf/javadoc/2.11/org/eclipse/emf/ecore/EModelElement.html" title="class or interface in org.eclipse.emf.ecore" class="external-link"><code>EModelElement</code></a> referred to by the given ID.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getMethod()" class="member-name-link">getMethod()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the normalized HTTP method used for route selection.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/db/IIDHandler.html#getMinCDOID()" class="member-name-link">getMinCDOID()</a> - Method in interface org.eclipse.emf.cdo.server.db.<a href="org/eclipse/emf/cdo/server/db/IIDHandler.html" title="interface in org.eclipse.emf.cdo.server.db">IIDHandler</a></dt>
 <dd>&nbsp;</dd>
@@ -23535,6 +23746,10 @@ when <a href="org/eclipse/emf/cdo/transaction/CDOUserTransaction.html#commit()">
 <dd>
 <div class="block">Returns the value of the '<em><b>Outline Number</b></em>' attribute.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html#getOutputStream()" class="member-name-link">getOutputStream()</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></dt>
+<dd>
+<div class="block">Returns the response body stream.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/session/remote/CDORemoteSessionMessage.html#getOutputStream()" class="member-name-link">getOutputStream()</a> - Method in class org.eclipse.emf.cdo.session.remote.<a href="org/eclipse/emf/cdo/session/remote/CDORemoteSessionMessage.html" title="class in org.eclipse.emf.cdo.session.remote">CDORemoteSessionMessage</a></dt>
 <dd>
 <div class="block">Sets the data of this message as an extended output stream.</div>
@@ -23866,6 +24081,10 @@ package info.</div>
 <dt><a href="org/eclipse/emf/cdo/security/ResourceFilter.html#getPath()" class="member-name-link">getPath()</a> - Method in interface org.eclipse.emf.cdo.security.<a href="org/eclipse/emf/cdo/security/ResourceFilter.html" title="interface in org.eclipse.emf.cdo.security">ResourceFilter</a></dt>
 <dd>
 <div class="block">Returns the value of the '<em><b>Path</b></em>' attribute.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getPath()" class="member-name-link">getPath()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the raw encoded path relative to the configured mount point.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/transfer/CDOTransferElement.html#getPath()" class="member-name-link">getPath()</a> - Method in class org.eclipse.emf.cdo.transfer.<a href="org/eclipse/emf/cdo/transfer/CDOTransferElement.html" title="class in org.eclipse.emf.cdo.transfer">CDOTransferElement</a></dt>
 <dd>&nbsp;</dd>
@@ -24741,6 +24960,10 @@ representing the given annotation.</div>
 <dd>
 <div class="block">Returns the query string of this query or <code>null</code> if no query string has been set.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getQueryString()" class="member-name-link">getQueryString()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the raw encoded query string so the REST service can apply consistent validation and decoding.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/AbstractQueryResult.html#getQueue()" class="member-name-link">getQueue()</a> - Method in class org.eclipse.emf.cdo.spi.common.<a href="org/eclipse/emf/cdo/spi/common/AbstractQueryResult.html" title="class in org.eclipse.emf.cdo.spi.common">AbstractQueryResult</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/InternalQueryResult.html#getQueue()" class="member-name-link">getQueue()</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalQueryResult.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalQueryResult</a></dt>
@@ -25049,10 +25272,14 @@ sessions served by the repository of this local session.</div>
 <dt><a href="org/eclipse/emf/cdo/server/CDOServerUtil.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Static method in class org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/CDOServerUtil.html" title="class in org.eclipse.emf.cdo.server">CDOServerUtil</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></dt>
-<dd>&nbsp;</dd>
+<dd>
+<div class="block">Resolves a repository by a name understood by this provider.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/admin/AbstractCDOAdmin.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Method in class org.eclipse.emf.cdo.spi.common.admin.<a href="org/eclipse/emf/cdo/spi/common/admin/AbstractCDOAdmin.html" title="class in org.eclipse.emf.cdo.spi.common.admin">AbstractCDOAdmin</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/ContainerRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/ContainerRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">ContainerRepositoryProvider</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html#getRepository(java.lang.String)" class="member-name-link">getRepository(String)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryConfigurator</a></dt>
 <dd>&nbsp;</dd>
@@ -25118,8 +25345,22 @@ sessions served by the repository of this local session.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html#getRepositoryNames()" class="member-name-link">getRepositoryNames()</a> - Method in class org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html" title="class in org.eclipse.emf.cdo.server">CDOServerBrowser</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/IRepositoryProvider.html#getRepositoryNames()" class="member-name-link">getRepositoryNames()</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a></dt>
+<dd>
+<div class="block">Returns a snapshot of the names that this provider can currently use to resolve repositories.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/ContainerRepositoryProvider.html#getRepositoryNames()" class="member-name-link">getRepositoryNames()</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/ContainerRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">ContainerRepositoryProvider</a></dt>
+<dd>
+<div class="block">Returns a sorted snapshot of the descriptions used for default repository elements in the managed container.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html#getRepositoryNames()" class="member-name-link">getRepositoryNames()</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositoryProtector.Element.html#getRepositoryProtector()" class="member-name-link">getRepositoryProtector()</a> - Method in class org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositoryProtector.Element.html" title="class in org.eclipse.emf.cdo.server">IRepositoryProtector.Element</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#getRepositoryProvider()" class="member-name-link">getRepositoryProvider()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Returns the repository provider used for REST lookup and optional name enumeration.</div>
+</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.OpenSessionResult.html#getRepositoryState()" class="member-name-link">getRepositoryState()</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.OpenSessionResult.html" title="class in org.eclipse.emf.spi.cdo">CDOSessionProtocol.OpenSessionResult</a></dt>
 <dd>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
@@ -25458,6 +25699,11 @@ client-visible lock change.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.RepositoryTimeResult.html#getResponded()" class="member-name-link">getResponded()</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.RepositoryTimeResult.html" title="class in org.eclipse.emf.spi.cdo">CDOSessionProtocol.RepositoryTimeResult</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#getRestService()" class="member-name-link">getRestService()</a> - Method in class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>
+<div class="block">Returns the service bound at initialization, primarily for containers that inspect servlet instances after
+registration.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.Available.Normal.html#getResult()" class="member-name-link">getResult()</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.Available.Normal.html" title="class in org.eclipse.emf.cdo.spi.common.revision">RevisionInfo.Available.Normal</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.html#getResult()" class="member-name-link">getResult()</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.html" title="class in org.eclipse.emf.cdo.spi.common.revision">RevisionInfo</a></dt>
@@ -25813,6 +26059,10 @@ repository of this session.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html#getRevisionProvider(org.eclipse.emf.cdo.security.Realm,java.util.Map)" class="member-name-link">getRevisionProvider(Realm, Map)</a> - Method in class org.eclipse.emf.cdo.security.util.<a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html" title="class in org.eclipse.emf.cdo.security.util">SecurityValidator</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#getRevisionReferenceChunk()" class="member-name-link">getRevisionReferenceChunk()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns the reference chunk used by the legacy revision-loading path.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/CDORevisionManager.Request.html#getRevisions(java.util.List,org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">getRevisions(List, CDOBranchPoint)</a> - Method in interface org.eclipse.emf.cdo.common.revision.<a href="org/eclipse/emf/cdo/common/revision/CDORevisionManager.Request.html" title="interface in org.eclipse.emf.cdo.common.revision">CDORevisionManager.Request</a></dt>
 <dd>
 <div class="block">Executes a multi-revision request at a branch point.</div>
@@ -26638,6 +26888,10 @@ remote changes on invalidation.</div>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/Topic.html#getStatus()" class="member-name-link">getStatus()</a> - Method in interface org.eclipse.emf.cdo.lm.reviews.<a href="org/eclipse/emf/cdo/lm/reviews/Topic.html" title="interface in org.eclipse.emf.cdo.lm.reviews">Topic</a></dt>
 <dd>
 <div class="block">Returns the value of the '<em><b>Status</b></em>' attribute.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestException.html#getStatus()" class="member-name-link">getStatus()</a> - Method in exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestException</a></dt>
+<dd>
+<div class="block">Returns the HTTP status code associated with this problem.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/transfer/CDOTransferMapping.html#getStatus()" class="member-name-link">getStatus()</a> - Method in interface org.eclipse.emf.cdo.transfer.<a href="org/eclipse/emf/cdo/transfer/CDOTransferMapping.html" title="interface in org.eclipse.emf.cdo.transfer">CDOTransferMapping</a></dt>
 <dd>&nbsp;</dd>
@@ -29033,6 +29287,8 @@ the given session.</div>
 <dl class="index">
 <dt><a href="org/eclipse/emf/spi/cdo/InternalCDOXATransaction.InternalCDOXACommitContext.CDOXAState.html#handle(org.eclipse.emf.spi.cdo.InternalCDOXATransaction.InternalCDOXACommitContext,org.eclipse.core.runtime.IProgressMonitor)" class="member-name-link">handle(InternalCDOXATransaction.InternalCDOXACommitContext, IProgressMonitor)</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/InternalCDOXATransaction.InternalCDOXACommitContext.CDOXAState.html" title="class in org.eclipse.emf.spi.cdo">InternalCDOXATransaction.InternalCDOXACommitContext.CDOXAState</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html#handle(org.eclipse.jetty.server.Request,org.eclipse.jetty.server.Response,org.eclipse.jetty.util.Callback)" class="member-name-link">handle(Request, Response, Callback)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyHandler</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/CDORevisionCrawler.FeatureStrategy.Decision.html#Handle" class="member-name-link">Handle</a> - Enum constant in enum class org.eclipse.emf.cdo.common.revision.<a href="org/eclipse/emf/cdo/common/revision/CDORevisionCrawler.FeatureStrategy.Decision.html" title="enum class in org.eclipse.emf.cdo.common.revision">CDORevisionCrawler.FeatureStrategy.Decision</a></dt>
 <dd>
 <div class="block">Handle the feature only.</div>
@@ -29524,6 +29780,10 @@ modifications, <code>false</code> otherwise.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/ocl/CDOExtentMap.html#hashCode()" class="member-name-link">hashCode()</a> - Method in class org.eclipse.emf.cdo.server.ocl.<a href="org/eclipse/emf/cdo/server/ocl/CDOExtentMap.html" title="class in org.eclipse.emf.cdo.server.ocl">CDOExtentMap</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#hashCode()" class="member-name-link">hashCode()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Returns a hash code based on all 14 configured values.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/id/AbstractCDOID.html#hashCode()" class="member-name-link">hashCode()</a> - Method in class org.eclipse.emf.cdo.spi.common.id.<a href="org/eclipse/emf/cdo/spi/common/id/AbstractCDOID.html" title="class in org.eclipse.emf.cdo.spi.common.id">AbstractCDOID</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/lock/AbstractCDOLockState.html#hashCode()" class="member-name-link">hashCode()</a> - Method in class org.eclipse.emf.cdo.spi.common.lock.<a href="org/eclipse/emf/cdo/spi/common/lock/AbstractCDOLockState.html" title="class in org.eclipse.emf.cdo.spi.common.lock">AbstractCDOLockState</a></dt>
@@ -30146,6 +30406,8 @@ hierarchy.</div>
 <dd>
 <div class="block">Creates, registers, and initializes the <b>Package</b> for this model, and for any others upon which it depends.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#init()" class="member-name-link">init()</a> - Method in class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/db/evolution/phased/Phase.html#init(org.eclipse.emf.cdo.server.db.evolution.phased.Context)" class="member-name-link">init(Context)</a> - Method in enum class org.eclipse.emf.cdo.server.db.evolution.phased.<a href="org/eclipse/emf/cdo/server/db/evolution/phased/Phase.html" title="enum class in org.eclipse.emf.cdo.server.db.evolution.phased">Phase</a></dt>
 <dd>
 <div class="block">Called before executing a phase handler.</div>
@@ -31194,7 +31456,7 @@ was rejected because one or more semantic validation checks reported errors.</di
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositoryProvider.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server">IRepositoryProvider</a> - Interface in <a href="org/eclipse/emf/cdo/server/package-summary.html">org.eclipse.emf.cdo.server</a></dt>
 <dd>
-<div class="block">Provides the consumer with CDO <a href="org/eclipse/emf/cdo/server/IRepository.html" title="interface in org.eclipse.emf.cdo.server"><code>repositories</code></a> specified by their name.</div>
+<div class="block">Provides CDO <a href="org/eclipse/emf/cdo/server/IRepository.html" title="interface in org.eclipse.emf.cdo.server"><code>repositories</code></a> through names understood by the provider.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server">IRepositorySynchronizer</a> - Interface in <a href="org/eclipse/emf/cdo/server/package-summary.html">org.eclipse.emf.cdo.server</a></dt>
 <dd>
@@ -31415,6 +31677,10 @@ was rejected because one or more semantic validation checks reported errors.</di
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/commit/CDOCommitInfo.html#isCommitDataLoaded()" class="member-name-link">isCommitDataLoaded()</a> - Method in interface org.eclipse.emf.cdo.common.commit.<a href="org/eclipse/emf/cdo/common/commit/CDOCommitInfo.html" title="interface in org.eclipse.emf.cdo.common.commit">CDOCommitInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html#isCommitted()" class="member-name-link">isCommitted()</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></dt>
+<dd>
+<div class="block">Indicates whether the transport has committed any response bytes.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/edit/CDOItemProviderAdapter.CDOPropertyDescriptor.html#isCompatibleWith(java.lang.Object,java.lang.Object,org.eclipse.emf.edit.provider.IItemPropertyDescriptor)" class="member-name-link">isCompatibleWith(Object, Object, IItemPropertyDescriptor)</a> - Method in class org.eclipse.emf.cdo.edit.<a href="org/eclipse/emf/cdo/edit/CDOItemProviderAdapter.CDOPropertyDescriptor.html" title="class in org.eclipse.emf.cdo.edit">CDOItemProviderAdapter.CDOPropertyDescriptor</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/CDOMergingConflictResolver.html#isConflict()" class="member-name-link">isConflict()</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/CDOMergingConflictResolver.html" title="class in org.eclipse.emf.spi.cdo">CDOMergingConflictResolver</a></dt>
@@ -32453,6 +32719,10 @@ should show the <a href="org/eclipse/emf/cdo/etypes/util/BasicAnnotationValidato
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/util/CDOUtil.html#isStaleObject(java.lang.Object)" class="member-name-link">isStaleObject(Object)</a> - Static method in class org.eclipse.emf.cdo.util.<a href="org/eclipse/emf/cdo/util/CDOUtil.html" title="class in org.eclipse.emf.cdo.util">CDOUtil</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#isStarted()" class="member-name-link">isStarted()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Indicates whether the owned Jetty listener is currently running.</div>
+</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/InternalCDOSession.html#isSticky()" class="member-name-link">isSticky()</a> - Method in interface org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/InternalCDOSession.html" title="interface in org.eclipse.emf.spi.cdo">InternalCDOSession</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/delta/CDOFeatureDelta.html#isStructurallyEqual(java.lang.Object)" class="member-name-link">isStructurallyEqual(Object)</a> - Method in interface org.eclipse.emf.cdo.common.revision.delta.<a href="org/eclipse/emf/cdo/common/revision/delta/CDOFeatureDelta.html" title="interface in org.eclipse.emf.cdo.common.revision.delta">CDOFeatureDelta</a></dt>
@@ -34028,6 +34298,14 @@ Branch</em></code></a>' attribute.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/transfer/CDOTransfer.ChildrenChangedEvent.Kind.html#MAPPED" class="member-name-link">MAPPED</a> - Enum constant in enum class org.eclipse.emf.cdo.transfer.<a href="org/eclipse/emf/cdo/transfer/CDOTransfer.ChildrenChangedEvent.Kind.html" title="enum class in org.eclipse.emf.cdo.transfer">CDOTransfer.ChildrenChangedEvent.Kind</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a> - Class in <a href="org/eclipse/emf/cdo/spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a></dt>
+<dd>
+<div class="block">Provides an immutable, explicitly selected set of repositories by configured names or aliases.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html#%3Cinit%3E(java.util.Map)" class="member-name-link">MapRepositoryProvider(Map)</a> - Constructor for class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/MapRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a></dt>
+<dd>
+<div class="block">Creates a provider from an explicit mapping of lookup names to repositories.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/MapRevisionProvider.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.common.revision">MapRevisionProvider</a> - Class in <a href="org/eclipse/emf/cdo/spi/common/revision/package-summary.html">org.eclipse.emf.cdo.spi.common.revision</a></dt>
 <dd>
 <div class="block">A revision providing <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/HashMap.html" title="class or interface in java.util" class="external-link"><code>HashMap</code></a>.</div>
@@ -36546,6 +36824,10 @@ resuming a transaction that has previously been made durable by calling
 <dd>
 <div class="block">Opens and returns a new <a href="org/eclipse/emf/cdo/transaction/CDOTransaction.html" title="interface in org.eclipse.emf.cdo.transaction"><code>transaction</code></a> on a new EMF <a href="https://download.eclipse.org/modeling/emf/emf/javadoc/2.11/org/eclipse/emf/ecore/resource/ResourceSet.html" title="class or interface in org.eclipse.emf.ecore.resource" class="external-link"><code>resource set</code></a>.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/PooledViews.html#openTransaction(org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">openTransaction(CDOBranchPoint)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/PooledViews.html" title="class in org.eclipse.emf.cdo.spi.server">PooledViews</a></dt>
+<dd>
+<div class="block">Opens a new server-side transaction at the supplied branch point with a reusable ID.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/transaction/CDOTransactionContainer.html#openTransaction(org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">openTransaction(CDOBranchPoint)</a> - Method in interface org.eclipse.emf.cdo.transaction.<a href="org/eclipse/emf/cdo/transaction/CDOTransactionContainer.html" title="interface in org.eclipse.emf.cdo.transaction">CDOTransactionContainer</a></dt>
 <dd>
 <div class="block">Opens and returns a new <a href="org/eclipse/emf/cdo/transaction/CDOTransaction.html" title="interface in org.eclipse.emf.cdo.transaction"><code>transaction</code></a> on a new EMF <a href="https://download.eclipse.org/modeling/emf/emf/javadoc/2.11/org/eclipse/emf/ecore/resource/ResourceSet.html" title="class or interface in org.eclipse.emf.ecore.resource" class="external-link"><code>resource set</code></a>.</div>
@@ -36631,6 +36913,10 @@ has previously been made durable by calling <a href="org/eclipse/emf/cdo/view/CD
 <dt><a href="org/eclipse/emf/cdo/view/CDOViewContainer.html#openView(org.eclipse.emf.cdo.common.branch.CDOBranch,long,org.eclipse.emf.ecore.resource.ResourceSet)" class="member-name-link">openView(CDOBranch, long, ResourceSet)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOViewContainer.html" title="interface in org.eclipse.emf.cdo.view">CDOViewContainer</a></dt>
 <dd>
 <div class="block">Opens and returns a new <a href="org/eclipse/emf/cdo/view/CDOView.html" title="interface in org.eclipse.emf.cdo.view"><code>view</code></a> on the given EMF <a href="https://download.eclipse.org/modeling/emf/emf/javadoc/2.11/org/eclipse/emf/ecore/resource/ResourceSet.html" title="class or interface in org.eclipse.emf.ecore.resource" class="external-link"><code>resource set</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/PooledViews.html#openView(org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">openView(CDOBranchPoint)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/PooledViews.html" title="class in org.eclipse.emf.cdo.spi.server">PooledViews</a></dt>
+<dd>
+<div class="block">Opens a new server-side read view at the supplied branch point with a reusable ID.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/view/CDOViewContainer.html#openView(org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">openView(CDOBranchPoint)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOViewContainer.html" title="interface in org.eclipse.emf.cdo.view">CDOViewContainer</a></dt>
 <dd>
@@ -37081,6 +37367,21 @@ and <a href="org/eclipse/emf/cdo/explorer/checkouts/CDOCheckout.html" title="int
 <dt><a href="org/eclipse/emf/cdo/server/ocl/package-summary.html">org.eclipse.emf.cdo.server.ocl</a> - package org.eclipse.emf.cdo.server.ocl</dt>
 <dd>
 <div class="block">Server implementation of a generic OCL query handler.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a> - package org.eclipse.emf.cdo.server.rest</dt>
+<dd>
+<div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
+graphs.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/package-summary.html">org.eclipse.emf.cdo.server.rest.jetty</a> - package org.eclipse.emf.cdo.server.rest.jetty</dt>
+<dd>
+<div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
+graphs.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/package-summary.html">org.eclipse.emf.cdo.server.rest.servlet.jakarta</a> - package org.eclipse.emf.cdo.server.rest.servlet.jakarta</dt>
+<dd>
+<div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
+graphs.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/security/package-summary.html">org.eclipse.emf.cdo.server.security</a> - package org.eclipse.emf.cdo.server.security</dt>
 <dd>
@@ -37730,6 +38031,14 @@ the impact of this commit on the configured <a href="org/eclipse/emf/cdo/securit
 </dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOQueryQueue.html#poll(long,java.util.concurrent.TimeUnit)" class="member-name-link">poll(long, TimeUnit)</a> - Method in class org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOQueryQueue.html" title="class in org.eclipse.emf.cdo.common.util">CDOQueryQueue</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/PooledViews.html" class="type-name-link" title="class in org.eclipse.emf.cdo.spi.server">PooledViews</a> - Class in <a href="org/eclipse/emf/cdo/spi/server/package-summary.html">org.eclipse.emf.cdo.spi.server</a></dt>
+<dd>
+<div class="block">Allocates reusable IDs for genuine server-side views and transactions associated with one session.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/PooledViews.html#%3Cinit%3E(org.eclipse.emf.cdo.spi.server.InternalSession)" class="member-name-link">PooledViews(InternalSession)</a> - Constructor for class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/PooledViews.html" title="class in org.eclipse.emf.cdo.spi.server">PooledViews</a></dt>
+<dd>
+<div class="block">Creates an ID allocator for an active internal session.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html#populate(org.eclipse.emf.cdo.common.model.CDOPackageRegistry)" class="member-name-link">populate(CDOPackageRegistry)</a> - Static method in class org.eclipse.emf.cdo.common.model.<a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html" title="class in org.eclipse.emf.cdo.common.model">CDOPackageRegistryPopulator</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html#populate(org.eclipse.emf.ecore.EPackage.Registry,org.eclipse.emf.cdo.common.model.CDOPackageRegistry)" class="member-name-link">populate(EPackage.Registry, CDOPackageRegistry)</a> - Static method in class org.eclipse.emf.cdo.common.model.<a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html" title="class in org.eclipse.emf.cdo.common.model">CDOPackageRegistryPopulator</a></dt>
@@ -38231,6 +38540,10 @@ infrastructure obtains repositories and other dependencies.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverMonitor</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a></dt>
+<dd>
+<div class="block">Product group used to discover transport implementations through the Net4j managed-container factory registry.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/spi/admin/CDOAdminHandler.Factory.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.spi.admin.<a href="org/eclipse/emf/cdo/server/spi/admin/CDOAdminHandler.Factory.html" title="class in org.eclipse.emf.cdo.server.spi.admin">CDOAdminHandler.Factory</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/spi/security/InternalSecurityManager.CommitHandler.Factory.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.spi.security.<a href="org/eclipse/emf/cdo/server/spi/security/InternalSecurityManager.CommitHandler.Factory.html" title="class in org.eclipse.emf.cdo.server.spi.security">InternalSecurityManager.CommitHandler.Factory</a></dt>
@@ -41879,6 +42192,16 @@ change for the receiving session.</div>
 <dd>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span></div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#service(jakarta.servlet.http.HttpServletRequest,jakarta.servlet.http.HttpServletResponse)" class="member-name-link">service(HttpServletRequest, HttpServletResponse)</a> - Method in class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestService.html#service(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.rest.CDORestResponse)" class="member-name-link">service(CDORestRequest, CDORestResponse)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></dt>
+<dd>
+<div class="block">Handles one request synchronously.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#SERVICE_ATTRIBUTE" class="member-name-link">SERVICE_ATTRIBUTE</a> - Static variable in class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
+<dd>
+<div class="block">Servlet context attribute used by the no-argument constructor to find the programmatically configured service.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.html#sessionClosed(org.eclipse.emf.cdo.server.ISession,int)" class="member-name-link">sessionClosed(ISession, int)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryActivityLog</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/InternalSessionManager.html#sessionClosed(org.eclipse.emf.cdo.spi.server.InternalSession)" class="member-name-link">sessionClosed(InternalSession)</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalSessionManager.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalSessionManager</a></dt>
@@ -42425,6 +42748,10 @@ branchPoint.getTimeStamp())</code></a>.</div>
 <dd>
 <div class="block">Sets the context manager used to create, load, and save evolution contexts.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#setContextPath(java.lang.String)" class="member-name-link">setContextPath(String)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Sets the path handled by the owned Jetty context.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportBinary.html#setCopyPath(java.lang.String)" class="member-name-link">setCopyPath(String)</a> - Method in class org.eclipse.emf.cdo.lm.client.<a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportBinary.html" title="class in org.eclipse.emf.cdo.lm.client">LMImporter.ImportElement.ImportBinary</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportLeaf.html#setCopyPath(java.lang.String)" class="member-name-link">setCopyPath(String)</a> - Method in class org.eclipse.emf.cdo.lm.client.<a href="org/eclipse/emf/cdo/lm/client/LMImporter.ImportElement.ImportLeaf.html" title="class in org.eclipse.emf.cdo.lm.client">LMImporter.ImportElement.ImportLeaf</a></dt>
@@ -42489,6 +42816,10 @@ branchPoint.getTimeStamp())</code></a>.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/view/CDOViewSet.html#setDefaultClearAdapterPolicy(org.eclipse.emf.cdo.view.CDOAdapterPolicy)" class="member-name-link">setDefaultClearAdapterPolicy(CDOAdapterPolicy)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOViewSet.html" title="interface in org.eclipse.emf.cdo.view">CDOViewSet</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setDefaultCollectionLimit(int)" class="member-name-link">setDefaultCollectionLimit(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the default number of values emitted for each collection.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/session/remote/CDORemoteSessionRequest.html#setDefaultExceptionHandler(java.util.function.BiConsumer)" class="member-name-link">setDefaultExceptionHandler(BiConsumer)</a> - Static method in class org.eclipse.emf.cdo.session.remote.<a href="org/eclipse/emf/cdo/session/remote/CDORemoteSessionRequest.html" title="class in org.eclipse.emf.cdo.session.remote">CDORemoteSessionRequest</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/security/impl/RealmImpl.html#setDefaultGroupDirectory(org.eclipse.emf.cdo.security.Directory)" class="member-name-link">setDefaultGroupDirectory(Directory)</a> - Method in class org.eclipse.emf.cdo.security.impl.<a href="org/eclipse/emf/cdo/security/impl/RealmImpl.html" title="class in org.eclipse.emf.cdo.security.impl">RealmImpl</a></dt>
@@ -42752,6 +43083,10 @@ registered and no <a href="org/eclipse/emf/cdo/session/remote/CDORemoteTopic.htm
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html#setGroup(java.lang.String)" class="member-name-link">setGroup(String)</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverMonitor</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/etypes/impl/StringToStringMapEntryImpl.html#setHash(int)" class="member-name-link">setHash(int)</a> - Method in class org.eclipse.emf.cdo.etypes.impl.<a href="org/eclipse/emf/cdo/etypes/impl/StringToStringMapEntryImpl.html" title="class in org.eclipse.emf.cdo.etypes.impl">StringToStringMapEntryImpl</a></dt>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html#setHeader(java.lang.String,java.lang.String)" class="member-name-link">setHeader(String, String)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></dt>
+<dd>
+<div class="block">Sets a response header before response bytes are written.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/impl/TopicImpl.html#setHeading(boolean)" class="member-name-link">setHeading(boolean)</a> - Method in class org.eclipse.emf.cdo.lm.reviews.impl.<a href="org/eclipse/emf/cdo/lm/reviews/impl/TopicImpl.html" title="class in org.eclipse.emf.cdo.lm.reviews.impl">TopicImpl</a></dt>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/Topic.html#setHeading(boolean)" class="member-name-link">setHeading(boolean)</a> - Method in interface org.eclipse.emf.cdo.lm.reviews.<a href="org/eclipse/emf/cdo/lm/reviews/Topic.html" title="interface in org.eclipse.emf.cdo.lm.reviews">Topic</a></dt>
 <dd>
@@ -42763,6 +43098,10 @@ registered and no <a href="org/eclipse/emf/cdo/session/remote/CDORemoteTopic.htm
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/net4j/RecoveringCDOSessionConfiguration.html#setHeartBeatTimeout(long)" class="member-name-link">setHeartBeatTimeout(long)</a> - Method in interface org.eclipse.emf.cdo.net4j.<a href="org/eclipse/emf/cdo/net4j/RecoveringCDOSessionConfiguration.html" title="interface in org.eclipse.emf.cdo.net4j">RecoveringCDOSessionConfiguration</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#setHost(java.lang.String)" class="member-name-link">setHost(String)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Sets the network interface address before the listener is activated.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/Authorable.html#setId(int)" class="member-name-link">setId(int)</a> - Method in interface org.eclipse.emf.cdo.lm.reviews.<a href="org/eclipse/emf/cdo/lm/reviews/Authorable.html" title="interface in org.eclipse.emf.cdo.lm.reviews">Authorable</a></dt>
 <dd>
 <div class="block">Sets the value of the '<a href="org/eclipse/emf/cdo/lm/reviews/Authorable.html#getId()"><code><em>Id</em></code></a>' attribute.</div>
@@ -43123,10 +43462,58 @@ notification.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html#setMaster()" class="member-name-link">setMaster()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverAgent</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxCollectionLimit(int)" class="member-name-link">setMaxCollectionLimit(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum requested collection output size.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxCollectionOffset(int)" class="member-name-link">setMaxCollectionOffset(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum collection offset.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxContainmentDepth(int)" class="member-name-link">setMaxContainmentDepth(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum containment traversal depth.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxGraphObjects(int)" class="member-name-link">setMaxGraphObjects(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum graph objects prepared for one response.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxGraphValues(int)" class="member-name-link">setMaxGraphValues(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum graph values prepared for one response.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxJsonDepth(int)" class="member-name-link">setMaxJsonDepth(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum JSON nesting depth accepted in a commit request.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxOperations(int)" class="member-name-link">setMaxOperations(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum number of operations accepted in one commit request.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxPathLength(int)" class="member-name-link">setMaxPathLength(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum request path length.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxQueryLength(int)" class="member-name-link">setMaxQueryLength(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum encoded query-string length.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxQueryParameters(int)" class="member-name-link">setMaxQueryParameters(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum number of query parameters.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html#setMaxRecommits(int)" class="member-name-link">setMaxRecommits(int)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositorySynchronizer.html" title="interface in org.eclipse.emf.cdo.server">IRepositorySynchronizer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/net4j/ReconnectingCDOSessionConfiguration.html#setMaxReconnectAttempts(int)" class="member-name-link">setMaxReconnectAttempts(int)</a> - Method in interface org.eclipse.emf.cdo.net4j.<a href="org/eclipse/emf/cdo/net4j/ReconnectingCDOSessionConfiguration.html" title="interface in org.eclipse.emf.cdo.net4j">ReconnectingCDOSessionConfiguration</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxReferenceDepth(int)" class="member-name-link">setMaxReferenceDepth(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum non-containment reference traversal depth.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setMaxRequestBytes(int)" class="member-name-link">setMaxRequestBytes(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the maximum number of bytes accepted for a commit request body.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/view/CDOQuery.html#setMaxResults(int)" class="member-name-link">setMaxResults(int)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOQuery.html" title="interface in org.eclipse.emf.cdo.view">CDOQuery</a></dt>
 <dd>
 <div class="block">Sets the maximum number of results to retrieve from the server.</div>
@@ -43530,6 +43917,10 @@ when <a href="org/eclipse/emf/cdo/transaction/CDOUserTransaction.html#commit()">
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html#setPort(int)" class="member-name-link">setPort(int)</a> - Method in class org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html" title="class in org.eclipse.emf.cdo.server">CDOServerBrowser</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#setPort(int)" class="member-name-link">setPort(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Sets the TCP port before the listener is activated.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/explorer/checkouts/CDOCheckout.html#setPrefetch(boolean)" class="member-name-link">setPrefetch(boolean)</a> - Method in interface org.eclipse.emf.cdo.explorer.checkouts.<a href="org/eclipse/emf/cdo/explorer/checkouts/CDOCheckout.html" title="interface in org.eclipse.emf.cdo.explorer.checkouts">CDOCheckout</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/view/CDOUnitManager.html#setPrefetchLockStates(boolean)" class="member-name-link">setPrefetchLockStates(boolean)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOUnitManager.html" title="interface in org.eclipse.emf.cdo.view">CDOUnitManager</a></dt>
@@ -43716,6 +44107,12 @@ when <a href="org/eclipse/emf/cdo/transaction/CDOUserTransaction.html#commit()">
 <dt><a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceImpl.html#setResourceSet(org.eclipse.emf.ecore.resource.ResourceSet)" class="member-name-link">setResourceSet(ResourceSet)</a> - Method in class org.eclipse.emf.cdo.eresource.impl.<a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceImpl.html" title="class in org.eclipse.emf.cdo.eresource.impl">CDOResourceImpl</a></dt>
 <dt><a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.RepositoryTimeResult.html#setResponded(long)" class="member-name-link">setResponded(long)</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.RepositoryTimeResult.html" title="class in org.eclipse.emf.spi.cdo">CDOSessionProtocol.RepositoryTimeResult</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html#setRestService(org.eclipse.emf.cdo.server.rest.CDORestService)" class="member-name-link">setRestService(CDORestService)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a></dt>
+<dd>
+<div class="block">Supplies the service that receives requests from this transport.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#setRestService(org.eclipse.emf.cdo.server.rest.CDORestService)" class="member-name-link">setRestService(CDORestService)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.html#setResult(org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision)" class="member-name-link">setResult(InternalCDORevision)</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/RevisionInfo.html" title="class in org.eclipse.emf.cdo.spi.common.revision">RevisionInfo</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/InternalCDOXATransaction.InternalCDOXACommitContext.html#setResult(org.eclipse.emf.spi.cdo.CDOSessionProtocol.CommitTransactionResult)" class="member-name-link">setResult(CDOSessionProtocol.CommitTransactionResult)</a> - Method in interface org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/InternalCDOXATransaction.InternalCDOXACommitContext.html" title="interface in org.eclipse.emf.spi.cdo">InternalCDOXATransaction.InternalCDOXACommitContext</a></dt>
@@ -43776,6 +44173,10 @@ when <a href="org/eclipse/emf/cdo/transaction/CDOUserTransaction.html#commit()">
 </dd>
 <dt><a href="org/eclipse/emf/cdo/common/protocol/CDOProtocol.CommitNotificationInfo.html#setRevisionProvider(org.eclipse.emf.cdo.common.revision.CDORevisionProvider)" class="member-name-link">setRevisionProvider(CDORevisionProvider)</a> - Method in class org.eclipse.emf.cdo.common.protocol.<a href="org/eclipse/emf/cdo/common/protocol/CDOProtocol.CommitNotificationInfo.html" title="class in org.eclipse.emf.cdo.common.protocol">CDOProtocol.CommitNotificationInfo</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#setRevisionReferenceChunk(int)" class="member-name-link">setRevisionReferenceChunk(int)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sets the reference chunk used by the legacy revision-loading path.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/InternalStore.html#setRevisionTemporality(org.eclipse.emf.cdo.server.IStore.RevisionTemporality)" class="member-name-link">setRevisionTemporality(IStore.RevisionTemporality)</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalStore.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalStore</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/Store.html#setRevisionTemporality(org.eclipse.emf.cdo.server.IStore.RevisionTemporality)" class="member-name-link">setRevisionTemporality(IStore.RevisionTemporality)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/Store.html" title="class in org.eclipse.emf.cdo.spi.server">Store</a></dt>
@@ -43936,6 +44337,10 @@ remote changes on invalidation.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/impl/ReviewStatemachine.html#setState(REVIEW,org.eclipse.emf.cdo.lm.reviews.ReviewStatus)" class="member-name-link">setState(REVIEW, ReviewStatus)</a> - Method in class org.eclipse.emf.cdo.lm.reviews.impl.<a href="org/eclipse/emf/cdo/lm/reviews/impl/ReviewStatemachine.html" title="class in org.eclipse.emf.cdo.lm.reviews.impl">ReviewStatemachine</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html#setStatus(int)" class="member-name-link">setStatus(int)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></dt>
+<dd>
+<div class="block">Sets the HTTP status before response bytes are written.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/impl/ReviewImpl.html#setStatus(org.eclipse.emf.cdo.lm.reviews.ReviewStatus)" class="member-name-link">setStatus(ReviewStatus)</a> - Method in class org.eclipse.emf.cdo.lm.reviews.impl.<a href="org/eclipse/emf/cdo/lm/reviews/impl/ReviewImpl.html" title="class in org.eclipse.emf.cdo.lm.reviews.impl">ReviewImpl</a></dt>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/Review.html#setStatus(org.eclipse.emf.cdo.lm.reviews.ReviewStatus)" class="member-name-link">setStatus(ReviewStatus)</a> - Method in interface org.eclipse.emf.cdo.lm.reviews.<a href="org/eclipse/emf/cdo/lm/reviews/Review.html" title="interface in org.eclipse.emf.cdo.lm.reviews">Review</a></dt>
 <dd>
@@ -44131,6 +44536,10 @@ are supposed to be protected against garbage collection.</div>
 <dt><a href="org/eclipse/emf/cdo/view/CDOView.html#setTimeStamp(long,org.eclipse.core.runtime.IProgressMonitor)" class="member-name-link">setTimeStamp(long, IProgressMonitor)</a> - Method in interface org.eclipse.emf.cdo.view.<a href="org/eclipse/emf/cdo/view/CDOView.html" title="interface in org.eclipse.emf.cdo.view">CDOView</a></dt>
 <dd>
 <div class="block">Same as <a href="org/eclipse/emf/cdo/view/CDOView.html#setTimeStamp(long)"><code>CDOView.setTimeStamp(long)</code></a> with <a href="https://help.eclipse.org/latest/topic/org.eclipse.platform.doc.isv/reference/api/org/eclipse/core/runtime/IProgressMonitor.html" title="class or interface in org.eclipse.core.runtime" class="external-link"><code>IProgressMonitor</code></a>.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#setTLSEnabled(boolean)" class="member-name-link">setTLSEnabled(boolean)</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Enables TLS for the owned listener using the configured JSSE key store.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/ui/DefaultTopicProvider.html#setTopics(java.util.Collection)" class="member-name-link">setTopics(Collection)</a> - Method in class org.eclipse.emf.cdo.ui.<a href="org/eclipse/emf/cdo/ui/DefaultTopicProvider.html" title="class in org.eclipse.emf.cdo.ui">DefaultTopicProvider</a></dt>
 <dd>&nbsp;</dd>
@@ -44793,6 +45202,10 @@ sequence baseline.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/util/StaleRevisionLockException.html#%3Cinit%3E(org.eclipse.emf.cdo.common.revision.CDORevisionKey%5B%5D)" class="member-name-link">StaleRevisionLockException(CDORevisionKey[])</a> - Constructor for exception class org.eclipse.emf.cdo.util.<a href="org/eclipse/emf/cdo/util/StaleRevisionLockException.html" title="class in org.eclipse.emf.cdo.util">StaleRevisionLockException</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#start()" class="member-name-link">start()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
+<dd>
+<div class="block">Starts the listener.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/AppExtension.html#start(java.io.File)" class="member-name-link">start(File)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/AppExtension.html" title="class in org.eclipse.emf.cdo.spi.server">AppExtension</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/IAppExtension.html#start(java.io.File)" class="member-name-link">start(File)</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/IAppExtension.html" title="interface in org.eclipse.emf.cdo.spi.server">IAppExtension</a></dt>
@@ -46714,6 +47127,10 @@ if no such transition exists.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/mem/IMEMStore.html#UNLIMITED" class="member-name-link">UNLIMITED</a> - Static variable in interface org.eclipse.emf.cdo.server.mem.<a href="org/eclipse/emf/cdo/server/mem/IMEMStore.html" title="interface in org.eclipse.emf.cdo.server.mem">IMEMStore</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html#UNLIMITED" class="member-name-link">UNLIMITED</a> - Static variable in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></dt>
+<dd>
+<div class="block">Sentinel for a configurable resource limit that is disabled.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html#UNLIMITED_RESULTS" class="member-name-link">UNLIMITED_RESULTS</a> - Static variable in interface org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOQueryInfo.html" title="interface in org.eclipse.emf.cdo.common.util">CDOQueryInfo</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceImpl.html#unload()" class="member-name-link">unload()</a> - Method in class org.eclipse.emf.cdo.eresource.impl.<a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceImpl.html" title="class in org.eclipse.emf.cdo.eresource.impl">CDOResourceImpl</a></dt>

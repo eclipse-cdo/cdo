@@ -81,7 +81,7 @@ loadScripts(document, 'script');</script>
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Superinterfaces:</dt>
-<dd><code><a href="../../net4j/buffer/IBufferProvider.html" title="interface in org.eclipse.net4j.buffer">IBufferProvider</a>, <a href="../../net4j/channel/IChannelMultiplexer.html" title="interface in org.eclipse.net4j.channel">IChannelMultiplexer</a>, org.eclipse.net4j.util.container.IContainer&lt;<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&gt;, <a href="../../net4j/ILocationAware.html" title="interface in org.eclipse.net4j">ILocationAware</a>, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.properties.IPropertiesContainer, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a></code></dd>
+<dd><code><a href="../../net4j/buffer/IBufferProvider.html" title="interface in org.eclipse.net4j.buffer">IBufferProvider</a>, <a href="../../net4j/channel/IChannelMultiplexer.html" title="interface in org.eclipse.net4j.channel">IChannelMultiplexer</a>, org.eclipse.net4j.util.container.IContainer&lt;<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&gt;, <a href="../../net4j/ILocationAware.html" title="interface in org.eclipse.net4j">ILocationAware</a>, org.eclipse.net4j.util.container.IManagedContainer.ContainerAware, org.eclipse.net4j.util.container.IManagedContainerProvider, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.properties.IPropertiesContainer, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a></code></dd>
 </dl>
 <dl class="notes">
 <dt>All Known Subinterfaces:</dt>
@@ -94,7 +94,7 @@ loadScripts(document, 'script');</script>
 <hr>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public interface </span><span class="element-name type-name-label">InternalChannelMultiplexer</span><span class="extends-implements">
-extends <a href="../../net4j/channel/IChannelMultiplexer.html" title="interface in org.eclipse.net4j.channel">IChannelMultiplexer</a>, <a href="../../net4j/buffer/IBufferProvider.html" title="interface in org.eclipse.net4j.buffer">IBufferProvider</a>, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a></span></div>
+extends <a href="../../net4j/channel/IChannelMultiplexer.html" title="interface in org.eclipse.net4j.channel">IChannelMultiplexer</a>, <a href="../../net4j/buffer/IBufferProvider.html" title="interface in org.eclipse.net4j.buffer">IBufferProvider</a>, org.eclipse.net4j.util.container.IManagedContainerProvider, org.eclipse.net4j.util.container.IManagedContainer.ContainerAware, <a href="../../net4j/ITransportConfigAware.html" title="interface in org.eclipse.net4j">ITransportConfigAware</a></span></div>
 <div class="block">Internal contract for a transport that multiplexes logical channels over a connection and supplies their buffers. It also provides the
 hooks used by channels to submit buffers and by the transport to close channels.</div>
 <dl class="notes">
@@ -196,6 +196,12 @@ hooks used by channels to submit buffers and by the transport to close channels.
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-org.eclipse.net4j.ILocationAware">Methods inherited from interface&nbsp;<a href="../../net4j/ILocationAware.html#method-summary" title="interface in org.eclipse.net4j">ILocationAware</a></h3>
 <code><a href="../../net4j/ILocationAware.html#getLocation()" title="getLocation()">getLocation</a>, <a href="../../net4j/ILocationAware.html#isClient()" title="isClient()">isClient</a>, <a href="../../net4j/ILocationAware.html#isServer()" title="isServer()">isServer</a></code></div>
+<div class="inherited-list">
+<h3 id="methods-inherited-from-class-org.eclipse.net4j.util.container.IManagedContainer.ContainerAware">Methods inherited from interface&nbsp;org.eclipse.net4j.util.container.IManagedContainer.ContainerAware</h3>
+<code>setManagedContainer</code></div>
+<div class="inherited-list">
+<h3 id="methods-inherited-from-class-org.eclipse.net4j.util.container.IManagedContainerProvider">Methods inherited from interface&nbsp;org.eclipse.net4j.util.container.IManagedContainerProvider</h3>
+<code>getContainer</code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-org.eclipse.net4j.util.event.INotifier">Methods inherited from interface&nbsp;org.eclipse.net4j.util.event.INotifier</h3>
 <code>addListener, getListeners, hasListeners, removeListener</code></div>

@@ -181,6 +181,9 @@
 				<include name="org.eclipse.emf.cdo.server.mongodb/src/org/eclipse/emf/cdo/server/mongodb/*.java" />
 				<include name="org.eclipse.emf.cdo.server.net4j/src/org/eclipse/emf/cdo/server/net4j/*.java" />
 				<include name="org.eclipse.emf.cdo.server.ocl/src/org/eclipse/emf/cdo/server/ocl/*.java" />
+				<include name="org.eclipse.emf.cdo.server.rest.jetty/src/org/eclipse/emf/cdo/server/rest/jetty/*.java" />
+				<include name="org.eclipse.emf.cdo.server.rest.servlet.jakarta/src/org/eclipse/emf/cdo/server/rest/servlet/jakarta/*.java" />
+				<include name="org.eclipse.emf.cdo.server.rest/src/org/eclipse/emf/cdo/server/rest/*.java" />
 				<include name="org.eclipse.emf.cdo.server.security/src/org/eclipse/emf/cdo/server/security/*.java" />
 				<include name="org.eclipse.emf.cdo.server.security/src/org/eclipse/emf/cdo/server/spi/security/*.java" />
 				<include name="org.eclipse.emf.cdo.server/src/org/eclipse/emf/cdo/server/*.java" />
@@ -385,6 +388,15 @@
 			<group title="CDO Model Repository Server OCL Support">
 				<package name="org.eclipse.emf.cdo.server.ocl" />
 			</group>
+			<group title="CDO Model Repository Server REST API">
+				<package name="org.eclipse.emf.cdo.server.rest" />
+			</group>
+			<group title="CDO Model Repository Server REST API (Jakarta Servlet Support)">
+				<package name="org.eclipse.emf.cdo.server.rest.servlet.jakarta" />
+			</group>
+			<group title="CDO Model Repository Server REST API (Jetty Support)">
+				<package name="org.eclipse.emf.cdo.server.rest.jetty" />
+			</group>
 			<group title="CDO Model Repository Server Security Support">
 				<package name="org.eclipse.emf.cdo.server.security" />
 				<package name="org.eclipse.emf.cdo.server.spi.security" />
@@ -566,6 +578,7 @@
 			<package name="org.eclipse.emf.cdo.doc.reference" />
 			<package name="org.eclipse.emf.cdo.doc.reference.api" />
 			<package name="org.eclipse.emf.cdo.doc.reference.product" />
+			<package name="org.eclipse.emf.cdo.doc.reference.rest" />
 			<package name="org.eclipse.emf.cdo.doc.reference.schema" />
 			<package name="org.eclipse.emf.cdo.doc.users" />
     </javadoc>

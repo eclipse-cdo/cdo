@@ -60,6 +60,7 @@ import java.io.IOException;
 import java.lang.reflect.Array;
 import java.text.MessageFormat;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Standard mutable revision representation used by CDO's revision factory. It stores object identity and branch
@@ -591,6 +592,12 @@ public abstract class BaseCDORevision extends AbstractCDORevision
   public InternalCDORevisionDelta compare(CDORevision origin)
   {
     return new CDORevisionDeltaImpl(origin, this);
+  }
+
+  @Override
+  public InternalCDORevisionDelta compare(CDORevision origin, Set<EStructuralFeature> features)
+  {
+    return new CDORevisionDeltaImpl(origin, this, features);
   }
 
   @Override

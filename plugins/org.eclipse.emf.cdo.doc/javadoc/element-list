@@ -73,6 +73,9 @@ org.eclipse.emf.cdo.server.mem
 org.eclipse.emf.cdo.server.mongodb
 org.eclipse.emf.cdo.server.net4j
 org.eclipse.emf.cdo.server.ocl
+org.eclipse.emf.cdo.server.rest
+org.eclipse.emf.cdo.server.rest.jetty
+org.eclipse.emf.cdo.server.rest.servlet.jakarta
 org.eclipse.emf.cdo.server.security
 org.eclipse.emf.cdo.server.spi.admin
 org.eclipse.emf.cdo.server.spi.security

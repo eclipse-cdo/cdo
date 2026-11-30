@@ -1,0 +1,15 @@
+Manifest-Version: 1.0
+Bundle-ManifestVersion: 2
+Bundle-SymbolicName: org.eclipse.emf.cdo.server.rest.servlet.jakarta;singleton:=true
+Bundle-Version: 1.0.0.qualifier
+Bundle-Name: %pluginName
+Bundle-Vendor: %providerName
+Bundle-Localization: plugin
+Bundle-ActivationPolicy: lazy
+Bundle-RequiredExecutionEnvironment: JavaSE-11
+Bundle-ClassPath: .
+Require-Bundle: org.eclipse.emf.cdo.server.rest;bundle-version="[1.0.0,2.0.0)";visibility:=reexport
+Import-Package: jakarta.servlet;version="[6.0,7.0)",
+ jakarta.servlet.http;version="[6.0,7.0)"
+Export-Package: org.eclipse.emf.cdo.server.rest.servlet.jakarta;version="1.0.0"
+Automatic-Module-Name: org.eclipse.emf.cdo.server.rest.servlet.jakarta

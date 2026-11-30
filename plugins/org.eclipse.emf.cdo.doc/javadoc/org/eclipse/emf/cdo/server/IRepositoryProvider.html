@@ -59,6 +59,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
 <li><a href="#getRepository(java.lang.String)" tabindex="0">getRepository(String)</a></li>
+<li><a href="#getRepositoryNames()" tabindex="0">getRepositoryNames()</a></li>
 </ol>
 </li>
 </ol>
@@ -71,12 +72,18 @@ loadScripts(document, 'script');</script>
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Known Implementing Classes:</dt>
-<dd><code><a href="../spi/server/ContainerRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">ContainerRepositoryProvider</a>, <a href="../spi/server/PluginRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">PluginRepositoryProvider</a></code></dd>
+<dd><code><a href="../spi/server/ContainerRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">ContainerRepositoryProvider</a>, <a href="../spi/server/MapRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">MapRepositoryProvider</a>, <a href="../spi/server/PluginRepositoryProvider.html" title="class in org.eclipse.emf.cdo.spi.server">PluginRepositoryProvider</a></code></dd>
+</dl>
+<dl class="notes">
+<dt>Functional Interface:</dt>
+<dd>This is a functional interface and can therefore be used as the assignment target for a lambda expression or method reference.</dd>
 </dl>
 <hr>
 <div class="horizontal-scroll">
-<div class="type-signature"><span class="modifiers">public interface </span><span class="element-name type-name-label">IRepositoryProvider</span></div>
-<div class="block">Provides the consumer with CDO <a href="IRepository.html" title="interface in org.eclipse.emf.cdo.server"><code>repositories</code></a> specified by their name.</div>
+<div class="type-signature"><span class="annotations"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/FunctionalInterface.html" title="class or interface in java.lang" class="external-link">@FunctionalInterface</a>
+</span><span class="modifiers">public interface </span><span class="element-name type-name-label">IRepositoryProvider</span></div>
+<div class="block">Provides CDO <a href="IRepository.html" title="interface in org.eclipse.emf.cdo.server"><code>repositories</code></a> through names understood by the provider. A name may be the
+repository's own name or an alias selected by the provider.</div>
 <dl class="notes">
 <dt>Author:</dt>
 <dd>Eike Stepper</dd>
@@ -90,7 +97,7 @@ loadScripts(document, 'script');</script>
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab5" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab5', 3)" class="table-tab">Default Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -98,7 +105,14 @@ loadScripts(document, 'script');</script>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#getRepository(java.lang.String)" class="member-name-link">getRepository</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Resolves a repository by a name understood by this provider.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#getRepositoryNames()" class="member-name-link">getRepositoryNames</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Returns a snapshot of the names that this provider can currently use to resolve repositories.</div>
+</div>
 </div>
 </div>
 </div>
@@ -118,6 +132,33 @@ loadScripts(document, 'script');</script>
 <h3>getRepository</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="return-type"><a href="IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span>&nbsp;<span class="element-name">getRepository</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;name)</span></div>
+<div class="block">Resolves a repository by a name understood by this provider.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>name</code> - the repository lookup name or alias</dd>
+<dt>Returns:</dt>
+<dd>the repository associated with the name, or <code>null</code> if the provider has no such repository</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getRepositoryNames()">
+<h3>getRepositoryNames</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;</span>&nbsp;<span class="element-name">getRepositoryNames</span>()</div>
+<div class="block">Returns a snapshot of the names that this provider can currently use to resolve repositories. The names are
+provider lookup names and may be aliases; they are not required to equal <a href="../common/CDOCommonRepository.html#getName()"><code>CDOCommonRepository.getName()</code></a>. A name in
+the returned snapshot resolves through <a href="#getRepository(java.lang.String)"><code>getRepository(String)</code></a> when it is returned, but a dynamic provider
+may be changed immediately afterwards. The returned set must not change after this method returns.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>an immutable snapshot, which may be empty when enumeration is supported but no repositories are available</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/UnsupportedOperationException.html" title="class or interface in java.lang" class="external-link">UnsupportedOperationException</a></code> - if this provider cannot enumerate its lookup names</dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
 </div>
 </section>
 </li>

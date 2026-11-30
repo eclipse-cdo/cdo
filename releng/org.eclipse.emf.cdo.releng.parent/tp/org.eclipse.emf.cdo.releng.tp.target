@@ -17,6 +17,7 @@
       <unit id="com.google.guava" version="0.0.0"/>
       <unit id="com.google.guava.failureaccess" version="0.0.0"/>
       <unit id="com.h2database" version="0.0.0"/>
+      <unit id="com.fasterxml.jackson.core.jackson-core" version="0.0.0"/>
       <unit id="com.ibm.icu" version="0.0.0"/>
       <unit id="com.jcraft.jsch" version="0.0.0"/>
       <unit id="com.mysql.jdbc" version="0.0.0"/>
@@ -24,6 +25,7 @@
       <unit id="jakarta.activation-api" version="0.0.0"/>
       <unit id="jakarta.annotation-api" version="0.0.0"/>
       <unit id="jakarta.inject.jakarta.inject-api" version="0.0.0"/>
+      <unit id="jakarta.servlet-api" version="0.0.0"/>
       <unit id="jakarta.xml.bind-api" version="0.0.0"/>
       <unit id="net.bytebuddy.byte-buddy-agent" version="0.0.0"/>
       <unit id="oracle.database.driver" version="0.0.0"/>
@@ -71,6 +73,7 @@
       <unit id="org.eclipse.jetty.ee8.servlet" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.websocket.client" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.websocket.server" version="0.0.0"/>
+      <unit id="org.eclipse.jetty.ee11.servlet" version="0.0.0"/>
       <unit id="org.eclipse.jetty.http" version="0.0.0"/>
       <unit id="org.eclipse.jetty.io" version="0.0.0"/>
       <unit id="org.eclipse.jetty.security" version="0.0.0"/>
@@ -111,6 +114,7 @@
       <repository location="https://download.eclipse.org/releases/2026-12"/>
       <repository location="https://download.eclipse.org/eclipse/updates/latest"/>
       <repository location="https://download.eclipse.org/tools/orbit/simrel/orbit-aggregation/nightly/latest"/>
+      <repository location="https://download.eclipse.org/tools/orbit/simrel/maven-osgi/release/latest"/>
       <repository location="https://download.eclipse.org/tools/orbit/simrel/maven-jetty/release/latest"/>
       <repository location="https://download.eclipse.org/nebula/archive/releases/3.1.1"/>
       <repository location="https://download.eclipse.org/ecp/releases/releases_116/1160/ecp"/>

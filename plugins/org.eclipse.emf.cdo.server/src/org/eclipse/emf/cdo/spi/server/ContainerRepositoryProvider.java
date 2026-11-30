@@ -17,6 +17,10 @@ import org.eclipse.emf.cdo.server.IRepositoryProvider;
 import org.eclipse.net4j.util.container.IManagedContainer;
 import org.eclipse.net4j.util.container.IManagedContainerProvider;
 
+import java.util.Collections;
+import java.util.Set;
+import java.util.TreeSet;
+
 /**
  * Resolves named repository instances from a managed container through {@link RepositoryFactory}. It lets server
  * clients locate repositories that were configured as container elements.
@@ -50,5 +54,29 @@ public class ContainerRepositoryProvider implements IRepositoryProvider, IManage
     {
       return null;
     }
+  }
+
+  /**
+   * Returns a sorted snapshot of the descriptions used for default repository elements in the managed container. These
+   * descriptions are the names accepted by {@link #getRepository(String)} and can therefore preserve container aliases
+   * that differ from {@link IRepository#getName()}.
+   *
+   * @return an immutable snapshot of the current default repository lookup names
+   */
+  @Override
+  public Set<String> getRepositoryNames()
+  {
+    Set<String> names = new TreeSet<>();
+
+    for (Object element : container.getElements(RepositoryFactory.PRODUCT_GROUP, RepositoryFactory.TYPE))
+    {
+      String[] key = container.getElementKey(element);
+      if (key != null)
+      {
+        names.add(key[2]);
+      }
+    }
+
+    return Collections.unmodifiableSet(names);
   }
 }

@@ -34,6 +34,7 @@ import org.eclipse.emf.ecore.util.DelegatingEcoreEList;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Internal mutable form of a {@link CDORevision}, used by revision managers and transaction code to load, edit,
@@ -224,6 +225,19 @@ public interface InternalCDORevision extends CDORevision, CDORevisionData, CDORe
    */
   @Override
   public InternalCDORevisionDelta compare(CDORevision origin);
+
+  /**
+   * Compares this revision with an origin revision while restricting feature comparison to the supplied set. Container
+   * metadata is compared regardless of the set because it is stored outside the EClass's structural features.
+   *
+   * @param origin
+   *          the revision to compare against
+   * @param features
+   *          the structural features to compare, or {@code null} to compare all persistent features
+   * @return the changes required to transform the origin revision into this revision
+   * @since 4.29
+   */
+  public InternalCDORevisionDelta compare(CDORevision origin, Set<EStructuralFeature> features);
 
   /**
    * @since 3.0

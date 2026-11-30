@@ -71,7 +71,6 @@ loadScripts(document, 'script');</script>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
-<li><a href="#scheduleAtFixedRate(java.lang.Runnable,long,long)" tabindex="0">scheduleAtFixedRate(Runnable, long, long)</a></li>
 <li><a href="#cancel()" tabindex="0">cancel()</a></li>
 <li><a href="#cancel(java.lang.RuntimeException)" tabindex="0">cancel(RuntimeException)</a></li>
 <li><a href="#isCanceled()" tabindex="0">isCanceled()</a></li>
@@ -80,6 +79,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#getAsyncSchedulePeriod()" tabindex="0">getAsyncSchedulePeriod()</a></li>
 <li><a href="#scheduleAtFixedRate(java.util.TimerTask,long,long)" tabindex="0">scheduleAtFixedRate(TimerTask, long, long)</a></li>
 <li><a href="#getTimer()" tabindex="0">getTimer()</a></li>
+<li><a href="#scheduleAtFixedRate(java.lang.Runnable,long,long)" tabindex="0">scheduleAtFixedRate(Runnable, long, long)</a></li>
 </ol>
 </li>
 </ol>
@@ -270,31 +270,6 @@ loadScripts(document, 'script');</script>
 <h2>Method Details</h2>
 <ul class="member-list">
 <li>
-<section class="detail" id="scheduleAtFixedRate(java.lang.Runnable,long,long)">
-<h3>scheduleAtFixedRate</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/TimerTask.html" title="class or interface in java.util" class="external-link">TimerTask</a></span>&nbsp;<span class="element-name">scheduleAtFixedRate</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;task,
- long&nbsp;delay,
- long&nbsp;period)</span></div>
-<div class="block">Schedules a periodic task on the shared daemon timer used by monitors. Task failures are logged and do not terminate the timer
-thread. Scheduling failures are logged and leave the returned task unscheduled. Canceled tasks remain in the timer queue until
-their scheduled time is reached.</div>
-<dl class="notes">
-<dt>Parameters:</dt>
-<dd><code>task</code> - the task to run</dd>
-<dd><code>delay</code> - the delay before the first execution in milliseconds</dd>
-<dd><code>period</code> - the period between executions in milliseconds</dd>
-<dt>Returns:</dt>
-<dd>the scheduled task, which can be canceled to stop further executions</dd>
-<dt>Throws:</dt>
-<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if <code>task</code> is <code>null</code></dd>
-<dt>Since:</dt>
-<dd>3.31</dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
 <section class="detail" id="cancel()">
 <h3>cancel</h3>
 <div class="horizontal-scroll">
@@ -380,6 +355,31 @@ their scheduled time is reached.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="AbstractMonitor.html#getTimer()">getTimer</a></code>&nbsp;in class&nbsp;<code><a href="AbstractMonitor.html" title="class in org.eclipse.net4j.util.om.monitor">AbstractMonitor</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="scheduleAtFixedRate(java.lang.Runnable,long,long)">
+<h3>scheduleAtFixedRate</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public static</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/TimerTask.html" title="class or interface in java.util" class="external-link">TimerTask</a></span>&nbsp;<span class="element-name">scheduleAtFixedRate</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Runnable.html" title="class or interface in java.lang" class="external-link">Runnable</a>&nbsp;task,
+ long&nbsp;delay,
+ long&nbsp;period)</span></div>
+<div class="block">Schedules a periodic task on the shared daemon timer used by monitors. Task failures are logged and do not terminate the timer
+thread. Scheduling failures are logged and leave the returned task unscheduled. Canceled tasks remain in the timer queue until
+their scheduled time is reached.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>task</code> - the task to run</dd>
+<dd><code>delay</code> - the delay before the first execution in milliseconds</dd>
+<dd><code>period</code> - the period between executions in milliseconds</dd>
+<dt>Returns:</dt>
+<dd>the scheduled task, which can be canceled to stop further executions</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if <code>task</code> is <code>null</code></dd>
+<dt>Since:</dt>
+<dd>3.31</dd>
 </dl>
 </div>
 </section>

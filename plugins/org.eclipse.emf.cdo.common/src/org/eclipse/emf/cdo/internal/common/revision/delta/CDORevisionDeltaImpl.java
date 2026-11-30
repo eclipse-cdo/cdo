@@ -524,8 +524,28 @@ public class CDORevisionDeltaImpl implements InternalCDORevisionDelta, ListCompa
   private static void compareLists(final InternalCDORevision originRevision, final InternalCDORevision dirtyRevision, final EStructuralFeature feature,
       ListComparisonHandler handler)
   {
-    final int originSize = originRevision.size(feature);
-    if (originSize > 0 && dirtyRevision.size(feature) == 0)
+    CDOList originListForState = originRevision.getListOrNull(feature);
+    CDOList dirtyListForState = dirtyRevision.getListOrNull(feature);
+
+    int originSize = originRevision.size(feature);
+    int dirtySize = dirtyRevision.size(feature);
+
+    // Size comparison alone cannot distinguish an unset list feature from an explicitly set empty list.
+    boolean emptyUnsettableStateChanged = feature.isUnsettable() //
+        && originSize == 0 //
+        && dirtySize == 0 //
+        && originListForState == null != (dirtyListForState == null);
+
+    boolean listWasCleared = originSize > 0 && dirtySize == 0;
+    boolean listWasUnset = feature.isUnsettable() && dirtyListForState == null && (emptyUnsettableStateChanged || listWasCleared);
+
+    if (listWasUnset)
+    {
+      CDOListFeatureDeltaImpl unsetDelta = new CDOListFeatureDeltaImpl(feature, originSize);
+      unsetDelta.getListChanges().add(new CDOUnsetFeatureDeltaImpl(feature));
+      handler.addDelta(unsetDelta);
+    }
+    else if (emptyUnsettableStateChanged || listWasCleared)
     {
       handler.addClearDelta(new CDOClearFeatureDeltaImpl(feature), new CDOOriginSizeProvider()
       {
@@ -539,7 +559,7 @@ public class CDORevisionDeltaImpl implements InternalCDORevisionDelta, ListCompa
     else
     {
       CDOListFeatureDelta listFeatureDelta = new CDOListFeatureDeltaImpl(feature, originSize);
-      final List<CDOFeatureDelta> changes = listFeatureDelta.getListChanges();
+      List<CDOFeatureDelta> changes = listFeatureDelta.getListChanges();
 
       ListDifferenceAnalyzer analyzer = new ListDifferenceAnalyzer()
       {

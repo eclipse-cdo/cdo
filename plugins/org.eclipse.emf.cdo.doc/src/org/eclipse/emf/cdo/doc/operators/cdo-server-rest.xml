@@ -1,0 +1,19 @@
+<cdoServer>
+
+  <repository name="repo1">
+    <store type="db"/>
+    <rest service="company-api" alias="company"
+        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000">
+      <transport type="jetty" host="127.0.0.1" port="8080" path="/cdo" tls="false"/>
+    </rest>
+  </repository>
+
+  <repository name="repo2">
+    <store type="db"/>
+    <rest service="company-api" alias="catalog"
+        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000">
+      <transport type="jetty" host="127.0.0.1" port="8080" path="/cdo" tls="false"/>
+    </rest>
+  </repository>
+
+</cdoServer>

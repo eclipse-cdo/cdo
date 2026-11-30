@@ -17,7 +17,15 @@
     <property name="supportingAudits" value="false"/>
     <property name="supportingBranches" value="false"/>
     <property name="idGenerationLocation" value="STORE"/>
+    
     <initialPackage nsURI="http://www.eclipse.org/emf/CDO/examples/company/1.0.0"/>
+    
+    <rest enabled="$$$system_property(cdo.rest.enabled,false)$$$" service="company-api" alias="company">
+      <transport type="jetty" host="$$$system_property(cdo.rest.host,127.0.0.1)$$$"
+        port="$$$system_property(cdo.rest.port,8081)$$$" path="$$$system_property(cdo.rest.path,/cdo)$$$"
+        tls="$$$system_property(cdo.rest.tls,false)$$$"/>
+    </rest>
+    
     <store type="db">
       <mappingStrategy type="horizontal">
         <property name="qualifiedNames" value="true"/>
@@ -40,5 +48,6 @@
         password="$$$system_property(cdo.db.password)$$$"/>
     </store>
   </repository>
+
   
 </cdoServer>

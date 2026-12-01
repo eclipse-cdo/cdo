@@ -139,6 +139,8 @@ public class TransactionCommitContext implements InternalCommitContext
 
   private final InternalTransaction transaction;
 
+  private final String userID;
+
   private final CDOBranch branch;
 
   private InternalRepository repository;
@@ -207,6 +209,8 @@ public class TransactionCommitContext implements InternalCommitContext
 
   private String rollbackMessage;
 
+  private Throwable failure;
+
   private List<CDOIDReference> xRefs;
 
   private boolean hasChanges;
@@ -269,13 +273,12 @@ public class TransactionCommitContext implements InternalCommitContext
   public TransactionCommitContext(InternalTransaction transaction)
   {
     this.transaction = transaction;
-
+    userID = transaction.getSession().getUserID();
     branch = transaction.getBranch();
     repository = transaction.getRepository();
     lockManager = repository.getLockingManager();
     serializingCommits = repository.isSerializingCommits();
     ensuringReferentialIntegrity = repository.isEnsuringReferentialIntegrity();
-
     repositoryPackageRegistry = repository.getPackageRegistry(false);
   }
 
@@ -294,7 +297,7 @@ public class TransactionCommitContext implements InternalCommitContext
   @Override
   public String getUserID()
   {
-    return transaction.getSession().getUserID();
+    return userID;
   }
 
   public int getCommitNumber()
@@ -936,6 +939,11 @@ public class TransactionCommitContext implements InternalCommitContext
 
   protected void handleException(Throwable throwable)
   {
+    if (failure == null)
+    {
+      failure = throwable;
+    }
+
     try
     {
       if (throwable instanceof IRepository.WriteAccessHandler.TransactionValidationException)
@@ -1080,6 +1088,12 @@ public class TransactionCommitContext implements InternalCommitContext
     }
   }
 
+  @Override
+  public Throwable getFailure()
+  {
+    return failure;
+  }
+
   protected void sendCommitNotifications(boolean success)
   {
     commitNotificationInfo.setSender(transaction.getSession());
@@ -1102,7 +1116,7 @@ public class TransactionCommitContext implements InternalCommitContext
   @Override
   public CDOCommitInfo createCommitInfo()
   {
-    String userID = transaction.getSession().getUserID();
+    String userID = getUserID();
     CDOCommitData commitData = createCommitData();
 
     InternalCDOCommitInfoManager commitInfoManager = repository.getCommitInfoManager();

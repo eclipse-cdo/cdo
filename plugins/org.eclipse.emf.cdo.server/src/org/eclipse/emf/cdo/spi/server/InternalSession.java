@@ -35,7 +35,9 @@ import org.eclipse.net4j.util.collection.Entity;
 import org.eclipse.net4j.util.concurrent.IExecutorServiceProvider;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Server representation of one connected client session. It owns that client's views and protocol, supplies ID and
@@ -52,6 +54,51 @@ public interface InternalSession
 {
   public static final int TEMP_VIEW_ID = 0;
 
+  /**
+   * Selects a thread-local user ID holder for protocol-free sessions constructed synchronously inside the current
+   * lexical scope. The flag is intended for infrastructure that deliberately shares one protocol-free session across
+   * concurrent request threads; ordinary sessions continue to use their existing session-wide user ID.
+   *
+   * @since 4.27
+   */
+  public static final ThreadLocal<Boolean> CREATE_THREAD_LOCAL_USER_ID_HOLDER = new ThreadLocal<>();
+
+  /**
+   * Executes an operation while marking protocol-free session construction on the current thread to use a
+   * thread-local user ID holder.
+   * <p>
+   * The previous flag value is restored even if the operation fails. Nested scopes are supported and restore the
+   * enclosing scope's value.
+   *
+   * @param <T> the operation's result type
+   * @param supplier the operation to execute synchronously
+   * @return the operation's result
+   * @throws NullPointerException if {@code supplier} is {@code null}
+   * @since 4.27
+   */
+  public static <T> T withThreadLocalUserIDHolder(Supplier<T> supplier)
+  {
+    Objects.requireNonNull(supplier, "supplier"); //$NON-NLS-1$
+    Boolean previous = CREATE_THREAD_LOCAL_USER_ID_HOLDER.get();
+    CREATE_THREAD_LOCAL_USER_ID_HOLDER.set(Boolean.TRUE);
+
+    try
+    {
+      return supplier.get();
+    }
+    finally
+    {
+      if (previous == null)
+      {
+        CREATE_THREAD_LOCAL_USER_ID_HOLDER.remove();
+      }
+      else
+      {
+        CREATE_THREAD_LOCAL_USER_ID_HOLDER.set(previous);
+      }
+    }
+  }
+
   @Override
   public InternalSessionManager getManager();
 
@@ -65,6 +112,22 @@ public interface InternalSession
    * @since 4.2
    */
   public void setUserID(String userID);
+
+  /**
+   * Executes an operation with a temporary user ID visible through this session on the current thread. The session's
+   * configured user ID is not changed, and the temporary identity is not inherited by other threads.
+   * <p>
+   * Nested scopes restore the enclosing identity, and the configured identity is restored even if the operation fails.
+   * A {@code null} user ID is a valid scoped identity.
+   *
+   * @param <T> the operation's result type
+   * @param userID the temporary user ID, or {@code null}
+   * @param supplier the operation to execute synchronously
+   * @return the operation's result
+   * @throws NullPointerException if {@code supplier} is {@code null}
+   * @since 4.27
+   */
+  public <T> T withUserID(String userID, Supplier<T> supplier);
 
   /**
    * Returns the complete modern collection-loading configuration snapshot.

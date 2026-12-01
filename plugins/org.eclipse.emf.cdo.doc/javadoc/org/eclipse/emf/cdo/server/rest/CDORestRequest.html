@@ -61,6 +61,7 @@ loadScripts(document, 'script');</script>
 <ol class="toc-list">
 <li><a href="#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream)" tabindex="0">CDORestRequest(String, String, String, String, InputStream)</a></li>
 <li><a href="#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map)" tabindex="0">CDORestRequest(String, String, String, String, InputStream, Map)</a></li>
+<li><a href="#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map,java.security.Principal)" tabindex="0">CDORestRequest(String, String, String, String, InputStream, Map, Principal)</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
@@ -70,6 +71,7 @@ loadScripts(document, 'script');</script>
 <li><a href="#getQueryString()" tabindex="0">getQueryString()</a></li>
 <li><a href="#getContentType()" tabindex="0">getContentType()</a></li>
 <li><a href="#getHeaders()" tabindex="0">getHeaders()</a></li>
+<li><a href="#getPrincipal()" tabindex="0">getPrincipal()</a></li>
 <li><a href="#getHeaderValues(java.lang.String)" tabindex="0">getHeaderValues(String)</a></li>
 <li><a href="#getBody()" tabindex="0">getBody()</a></li>
 </ol>
@@ -126,6 +128,16 @@ transport-neutral extensions can inspect the original HTTP request metadata.</di
 <div class="col-last odd-row-color">
 <div class="block">Creates a request description including its HTTP headers.</div>
 </div>
+<div class="col-constructor-name even-row-color"><code><a href="#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map,java.security.Principal)" class="member-name-link">CDORestRequest</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;method,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;path,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;queryString,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;contentType,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/io/InputStream.html" title="class or interface in java.io" class="external-link">InputStream</a>&nbsp;body,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, ? extends <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&gt;&nbsp;headers,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</code></div>
+<div class="col-last even-row-color">
+<div class="block">Creates a request description including headers and a principal asserted by a trusted transport integration.</div>
+</div>
 </div>
 </section>
 </li>
@@ -170,9 +182,14 @@ transport-neutral extensions can inspect the original HTTP request metadata.</di
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the raw encoded path relative to the configured mount point.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getQueryString()" class="member-name-link">getQueryString</a>()</code></div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getPrincipal()" class="member-name-link">getPrincipal</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the optional principal supplied by a trusted transport integration.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getQueryString()" class="member-name-link">getQueryString</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Returns the raw encoded query string so the REST service can apply consistent validation and decoding.</div>
 </div>
 </div>
@@ -226,8 +243,8 @@ transport-neutral extensions can inspect the original HTTP request metadata.</di
 <div class="block">Creates a request description including its HTTP headers.
 <p>
 Header names are matched without regard to case, and both the map and its value lists are copied and made
-immutable. Header values are retained in their supplied order. This request metadata does not imply that the REST
-service authenticates callers or applies authorization.</div>
+immutable. Header values are retained in their supplied order. Header metadata is untrusted unless an authenticator
+validates it.</div>
 <dl class="notes">
 <dt>Parameters:</dt>
 <dd><code>method</code> - the HTTP method, such as <code>GET</code> or <code>POST</code>; it is normalized to upper case</dd>
@@ -236,6 +253,36 @@ service authenticates callers or applies authorization.</div>
 <dd><code>contentType</code> - the request media type, or <code>null</code> when the request has no body</dd>
 <dd><code>body</code> - the body stream, or <code>null</code> when the request has no body</dd>
 <dd><code>headers</code> - the HTTP header names and values supplied by the transport</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if a required request field, header name, or header value list is <code>null</code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="&lt;init&gt;(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map,java.security.Principal)">
+<h3>CDORestRequest</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="element-name">CDORestRequest</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;method,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;path,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;queryString,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;contentType,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/io/InputStream.html" title="class or interface in java.io" class="external-link">InputStream</a>&nbsp;body,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>, ? extends <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/List.html" title="class or interface in java.util" class="external-link">List</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&gt;&gt;&nbsp;headers,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a>&nbsp;principal)</span></div>
+<div class="block">Creates a request description including headers and a principal asserted by a trusted transport integration.
+<p>
+The principal must come from a transport's standard authenticated-principal mechanism, such as a Jakarta Servlet
+container. A header that merely names a user must never be supplied as this value.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>method</code> - the HTTP method, such as <code>GET</code> or <code>POST</code>; it is normalized to upper case</dd>
+<dd><code>path</code> - the raw encoded path relative to the service mount, beginning with a slash</dd>
+<dd><code>queryString</code> - the raw query string, or <code>null</code> when no query was supplied</dd>
+<dd><code>contentType</code> - the request media type, or <code>null</code> when the request has no body</dd>
+<dd><code>body</code> - the body stream, or <code>null</code> when the request has no body</dd>
+<dd><code>headers</code> - the HTTP header names and values supplied by the transport</dd>
+<dd><code>principal</code> - an optional principal supplied by a trusted transport, or <code>null</code></dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if a required request field, header name, or header value list is <code>null</code></dd>
 </dl>
@@ -311,6 +358,19 @@ service authenticates callers or applies authorization.</div>
 <dl class="notes">
 <dt>Returns:</dt>
 <dd>an immutable map from header names to their ordered values</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getPrincipal()">
+<h3>getPrincipal</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/security/Principal.html" title="class or interface in java.security" class="external-link">Principal</a></span>&nbsp;<span class="element-name">getPrincipal</span>()</div>
+<div class="block">Returns the optional principal supplied by a trusted transport integration.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the trusted principal, or <code>null</code> when the transport has not asserted one</dd>
 </dl>
 </div>
 </section>

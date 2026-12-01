@@ -12,6 +12,7 @@
 package org.eclipse.emf.cdo.server.rest;
 
 import java.io.InputStream;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -42,6 +43,8 @@ public final class CDORestRequest
 
   private final Map<String, List<String>> headers;
 
+  private final Principal principal;
+
   /**
    * Creates a request description for a single service invocation.
    *
@@ -53,15 +56,15 @@ public final class CDORestRequest
    */
   public CDORestRequest(String method, String path, String queryString, String contentType, InputStream body)
   {
-    this(method, path, queryString, contentType, body, Collections.emptyMap());
+    this(method, path, queryString, contentType, body, Collections.emptyMap(), null);
   }
 
   /**
    * Creates a request description including its HTTP headers.
    * <p>
    * Header names are matched without regard to case, and both the map and its value lists are copied and made
-   * immutable. Header values are retained in their supplied order. This request metadata does not imply that the REST
-   * service authenticates callers or applies authorization.
+   * immutable. Header values are retained in their supplied order. Header metadata is untrusted unless an authenticator
+   * validates it.
    *
    * @param method the HTTP method, such as {@code GET} or {@code POST}; it is normalized to upper case
    * @param path the raw encoded path relative to the service mount, beginning with a slash
@@ -73,12 +76,34 @@ public final class CDORestRequest
    */
   public CDORestRequest(String method, String path, String queryString, String contentType, InputStream body, Map<String, ? extends List<String>> headers)
   {
+    this(method, path, queryString, contentType, body, headers, null);
+  }
+
+  /**
+   * Creates a request description including headers and a principal asserted by a trusted transport integration.
+   * <p>
+   * The principal must come from a transport's standard authenticated-principal mechanism, such as a Jakarta Servlet
+   * container. A header that merely names a user must never be supplied as this value.
+   *
+   * @param method the HTTP method, such as {@code GET} or {@code POST}; it is normalized to upper case
+   * @param path the raw encoded path relative to the service mount, beginning with a slash
+   * @param queryString the raw query string, or {@code null} when no query was supplied
+   * @param contentType the request media type, or {@code null} when the request has no body
+   * @param body the body stream, or {@code null} when the request has no body
+   * @param headers the HTTP header names and values supplied by the transport
+   * @param principal an optional principal supplied by a trusted transport, or {@code null}
+   * @throws NullPointerException if a required request field, header name, or header value list is {@code null}
+   */
+  public CDORestRequest(String method, String path, String queryString, String contentType, InputStream body, Map<String, ? extends List<String>> headers,
+      Principal principal)
+  {
     this.method = Objects.requireNonNull(method, "method").toUpperCase(Locale.ROOT);
     this.path = Objects.requireNonNull(path, "path");
     this.queryString = queryString;
     this.contentType = contentType;
     this.body = body;
     this.headers = copyHeaders(headers);
+    this.principal = principal;
   }
 
   /**
@@ -129,6 +154,16 @@ public final class CDORestRequest
   public Map<String, List<String>> getHeaders()
   {
     return headers;
+  }
+
+  /**
+   * Returns the optional principal supplied by a trusted transport integration.
+   *
+   * @return the trusted principal, or {@code null} when the transport has not asserted one
+   */
+  public Principal getPrincipal()
+  {
+    return principal;
   }
 
   /**

@@ -103,6 +103,18 @@ public interface InternalCommitContext extends IStoreAccessor.CommitContext, CDO
   public void postCommit(boolean success);
 
   /**
+   * Returns the exception that caused this commit context to roll back, when the failure originated during commit
+   * processing.
+   *
+   * @return the originating failure, or {@code null} when no failure was recorded
+   * @since 4.27
+   */
+  public default Throwable getFailure()
+  {
+    return null;
+  }
+
+  /**
    * @since 4.0
    */
   public InternalCDORevision[] getDetachedRevisions();

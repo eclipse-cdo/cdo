@@ -4,7 +4,7 @@
     "title": "Eclipse CDO Graph REST API",
     "version": "1.0.0",
     "summary": "Revision-based graph access for CDO repositories.",
-    "description": "The API is model independent and uses logical package/type identities and opaque CDO Object IDs. The REST service does not authenticate HTTP callers or enforce CDO authorization. Operators are responsible for appropriate network and HTTP access protection."
+    "description": "The API is model independent and uses logical package/type identities and opaque CDO Object IDs. Repository operations may require authentication according to each repository exposure, and revision reads and writes use the repository's CDO permission manager when configured. Discovery operations remain public. Static OpenAPI cannot express whether a specific runtime repository alias is protected; consult the x-cdo-authentication extension. Operators are responsible for credential generation and secure deployment."
   },
   "servers": [
     {
@@ -184,6 +184,8 @@
             }
           },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
           "404": { "$ref": "#/components/responses/Problem" },
           "413": { "$ref": "#/components/responses/Problem" },
           "501": { "$ref": "#/components/responses/Problem" }
@@ -230,6 +232,8 @@
             }
           },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
           "404": { "$ref": "#/components/responses/Problem" },
           "413": { "$ref": "#/components/responses/Problem" },
           "501": { "$ref": "#/components/responses/Problem" }
@@ -263,6 +267,8 @@
             }
           },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
           "404": { "$ref": "#/components/responses/Problem" },
           "413": { "$ref": "#/components/responses/Problem" },
           "501": { "$ref": "#/components/responses/Problem" }
@@ -316,6 +322,8 @@
             }
           },
           "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
           "404": { "$ref": "#/components/responses/Problem" },
           "409": { "$ref": "#/components/responses/Problem" },
           "413": { "$ref": "#/components/responses/Problem" },
@@ -326,7 +334,21 @@
       }
     }
   },
+  "x-cdo-authentication": {
+    "scope": "repository",
+    "description": "Authentication requirements are selected by the runtime repository alias. Discovery and OpenAPI operations remain public. Static OpenAPI therefore does not apply a global security requirement; runtime configured authenticators may advertise a scheme name and public schema metadata here.",
+    "configuredAliases": "The runtime may add an x-cdo-repository-authentication object when it can enumerate repository aliases.",
+    "builtInAuthenticators": ["static bearer token", "trusted servlet principal"],
+    "limitations": "The static document cannot describe whether a particular alias requires credentials or represent custom runtime authenticator configuration. Never place credentials or secrets in OpenAPI metadata."
+  },
   "components": {
+    "securitySchemes": {
+      "BearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A static bearer-token authenticator may be configured for an individual repository alias. This scheme is not a global requirement."
+      }
+    },
     "parameters": {
       "Repository": {
         "name": "repository",
@@ -396,7 +418,7 @@
         "in": "query",
         "required": false,
         "schema": { "type": "string", "default": "version" },
-        "description": "Comma-separated metadata fields, `all`, or `none`. Supported fields: version, branch, created, revised, resource, container, containerFeature."
+        "description": "Comma-separated metadata fields, `all`, or `none`. Supported fields: version, branch, created, revised, resource, container, containerFeature, permission. Permission is the effective CDO permission at the selected branch point."
       },
       "Features": {
         "name": "features",
@@ -407,6 +429,28 @@
       }
     },
     "responses": {
+      "AuthenticationRequired": {
+        "description": "Authentication is missing or invalid for this repository alias.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": { "type": "string" },
+            "description": "Optional challenge supplied by the configured authenticator."
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" }
+          }
+        }
+      },
+      "AccessDenied": {
+        "description": "The authenticated identity is not authorized for the repository or requested operation.",
+        "content": {
+          "application/problem+json": {
+            "schema": { "$ref": "#/components/schemas/Problem" }
+          }
+        }
+      },
       "Problem": {
         "description": "RFC 9457 Problem Details response.",
         "content": {
@@ -476,7 +520,7 @@
           "$features": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Feature names map to JSON data values, nulls, or {$ref: objectId} references. Unsettable values that are explicitly null remain null and are omitted from $unset. CDO Long, BigInteger, and BigDecimal values are strings to preserve precision."
+            "description": "Feature names map to JSON data values, nulls, or {$ref: objectId} references. Features denied by the effective read permission are omitted; with permission NONE only CDO resource path features remain visible. Unsettable values that are explicitly null remain null and are omitted from $unset. CDO Long, BigInteger, and BigDecimal values are strings to preserve precision."
           }
         },
         "additionalProperties": false
@@ -490,7 +534,8 @@
           "revised": { "type": "integer", "format": "int64", "description": "End timestamp of this CDO revision, when known." },
             "resource": { "oneOf": [{ "$ref": "#/components/schemas/ObjectId" }, { "type": "null" }], "description": "The CDO resource directly containing this revision, or null. The REST Architecture article explains EMF containment proxy behavior." },
           "container": { "$ref": "#/components/schemas/ObjectId" },
-          "containerFeature": { "type": "string", "description": "Name of the logical containing reference." }
+          "containerFeature": { "type": "string", "description": "Name of the logical containing reference." },
+          "permission": { "type": "string", "enum": ["NONE", "READ", "WRITE"], "description": "Effective permission for this revision at the selected branch point. The value does not grant more access than the projected representation." }
         },
         "additionalProperties": false
       },
@@ -578,8 +623,9 @@
               "historicalRead": { "type": ["boolean", "null"], "description": "Null when the provider cannot enumerate repositories to determine audit support." },
               "repositoryEnumeration": { "type": "boolean", "description": "Whether the repository-list endpoint can enumerate provider lookup names." },
               "effectiveLimits": { "type": "string", "description": "Path to the capabilities response containing the effective limits for this service." },
-              "authentication": { "type": "boolean", "const": false, "description": "The REST service does not authenticate HTTP callers." },
-              "authorization": { "type": "boolean", "const": false, "description": "The REST service does not enforce CDO authorization for HTTP callers." }
+              "authentication": { "type": "boolean", "const": true, "description": "Repository-specific authentication is supported; whether an alias requires it is configured at runtime." },
+              "authorization": { "type": "boolean", "const": true, "description": "The repository's CDO permission manager governs revision reads and native commits when configured." },
+              "authenticationScope": { "type": "string", "const": "repository", "description": "Authentication requirements are configured per repository exposure, not globally." }
             },
             "additionalProperties": true
           }
@@ -600,8 +646,9 @@
           "containedSubgraphDeletion": { "type": "boolean", "description": "Detaching an object recursively detaches its containment descendants." },
           "schemaRegistry": { "type": "boolean" },
           "serverSentEvents": { "type": "boolean" },
-          "authentication": { "type": "boolean", "const": false, "description": "The REST service does not authenticate HTTP callers." },
-          "authorization": { "type": "boolean", "const": false, "description": "The REST service does not enforce CDO authorization for HTTP callers." },
+          "authentication": { "type": "boolean", "const": true, "description": "Repository-specific authentication is supported; whether an alias requires it is configured at runtime." },
+          "authorization": { "type": "boolean", "const": true, "description": "The repository's CDO permission manager governs revision reads and native commits when configured." },
+          "authenticationScope": { "type": "string", "const": "repository", "description": "Authentication requirements are configured per repository exposure, not globally." },
           "limits": { "$ref": "#/components/schemas/RestLimits" }
         },
         "additionalProperties": true

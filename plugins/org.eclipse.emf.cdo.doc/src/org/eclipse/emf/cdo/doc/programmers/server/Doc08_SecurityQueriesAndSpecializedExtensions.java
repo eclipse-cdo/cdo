@@ -5,10 +5,10 @@
  */
 package org.eclipse.emf.cdo.doc.programmers.server;
 
-import org.eclipse.emf.cdo.common.util.CDOQueryInfo;
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.util.CDOQueryInfo;
 import org.eclipse.emf.cdo.doc.operators.Doc01_ConfiguringRepositories;
-import org.eclipse.emf.cdo.doc.operators.Doc03_ManagingSecurity;
+import org.eclipse.emf.cdo.doc.operators.Doc04_ManagingSecurity;
 import org.eclipse.emf.cdo.server.IPermissionManager;
 import org.eclipse.emf.cdo.server.IQueryContext;
 import org.eclipse.emf.cdo.server.IQueryHandler;
@@ -30,7 +30,7 @@ import java.util.function.Function;
  * separate extension domain with a language/factory contract. Use these supported seams instead of general handlers
  * for authentication, authorization, or a custom query language. Deployment
  * credentials, password files, TLS, and directory-server configuration remain
- * {@link Doc03_ManagingSecurity Operator's Guide topics}.
+ * {@link Doc04_ManagingSecurity Operator's Guide topics}.
  * {@toc}
  *
  * @author Eike Stepper

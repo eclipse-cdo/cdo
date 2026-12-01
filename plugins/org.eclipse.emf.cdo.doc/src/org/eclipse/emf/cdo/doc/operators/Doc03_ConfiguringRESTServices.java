@@ -12,7 +12,7 @@
 package org.eclipse.emf.cdo.doc.operators;
 
 /**
- * CDO Graph REST API
+ * Configuring REST Services
  * <p>
  * CDO Graph REST exposes selected repositories as typed, revision-based object graphs over HTTP. The transport-neutral
  * service reads native CDO revisions and submits modifications through the ordinary repository commit path. Its REST
@@ -23,7 +23,7 @@ package org.eclipse.emf.cdo.doc.operators;
  * Implementation concepts and lifecycle are described in the
  * {@link org.eclipse.emf.cdo.doc.reference.rest.RESTArchitecture REST Architecture} article. The endpoint and schema
  * contract is available from the generated
- * {@link org.eclipse.emf.cdo.doc.reference.rest.RESTAPIReference REST API Reference} and from the service's static
+ * {@link org.eclipse.emf.cdo.doc.reference.rest.RESTAPI REST API Reference} and from the service's static
  * OpenAPI document.
  * <p>
  * <b>Table of Contents</b> {@toc}
@@ -31,7 +31,7 @@ package org.eclipse.emf.cdo.doc.operators;
  * @number 4
  * @author Eike Stepper
  */
-public class Doc04_CDO_REST
+public class Doc03_ConfiguringRESTServices
 {
   /**
    * Installing and selecting REST components
@@ -65,11 +65,18 @@ public class Doc04_CDO_REST
    * <p>
    * Add a {@code rest} contribution inside each repository that should be exposed. The service name groups contributions
    * into one service and listener; the alias is the REST route name. Repositories without an explicit contribution are
-   * not exposed through that service. Contributions to one service must use the same transport and limit settings.
+   * not exposed through that service. Contributions to one service must use the same transport and limit settings. An
+   * authenticator is configured separately for each repository alias. An alias without an authenticator remains
+   * anonymous only when no CDO permission manager protects its repository; exposing a protected repository without an
+   * authenticator is rejected.
    * {@link #restConfigurationXML() The following XML example} exposes two repository aliases through one loopback listener.
    * <p>
    * A repository provider may also be supplied programmatically. Enumerable providers make their configured aliases
-   * available at {@code GET /api/cdo/v1/repositories}; lookup-only providers still support direct routes.
+   * available at {@code GET /api/cdo/v1/repositories}; lookup-only providers still support direct routes. The
+   * {@code userIDRetentionTimeout} attribute controls permission-manager identity state in milliseconds: {@code -1}
+   * retains it until the REST session is deactivated, {@code 0} releases it when the last concurrent request completes,
+   * and a positive value releases it after that much inactivity. The default is {@code -1}; values below {@code -1}
+   * are invalid.
    *
    * @see Doc01_ConfiguringRepositories
    */
@@ -133,12 +140,33 @@ public class Doc04_CDO_REST
    * reverse proxy or network boundary. The Jakarta Servlet adapter is mounted by its host and uses the host's listener,
    * TLS, and lifecycle configuration.
    * <p>
-   * The REST service does not authenticate HTTP callers or enforce CDO repository authorization. Operators must protect
-   * exposed routes using suitable network and HTTP controls. Use the repository provider and XML contributions to limit
-   * which repository aliases are reachable. TLS protects transport confidentiality and integrity but does not provide
-   * caller authentication or CDO authorization.
+   * The service supports repository-specific authentication. The built-in {@code bearer} authenticator checks each
+   * request's bearer token against configured token mappings and maps it to an opaque CDO user ID. Configure token
+   * values through trusted deployment properties or a secret store; REST does not issue, rotate, or refresh tokens.
+   * Static bearer credentials must be sent only over TLS because anyone who can observe a token can replay it. JWT
+   * validation is not built in; applications can integrate an external identity provider through a custom
+   * {@code CDORestAuthenticator}. Such an implementation can be registered with an {@code AnnotationFactory} in the
+   * {@code org.eclipse.emf.cdo.server.rest.authenticators} product group and selected by its factory type in XML.
+   * <p>
+   * Authentication maps a request credential or a trusted transport principal to a CDO user ID. Authorization is a
+   * separate decision made by the repository's existing permission manager. The built-in {@code principal}
+   * authenticator uses the exact name from {@code CDORestRequest.getPrincipal()}; the Jakarta Servlet adapter supplies
+   * the host container's {@code HttpServletRequest.getUserPrincipal()}, while arbitrary identity headers are never
+   * trusted. Use it only when the host transport actually supplies an authenticated principal.
+   * <p>
+   * The authenticator runs for every repository-specific request. Identity retention only reuses permission-manager
+   * user information and caches; it does not cache successful authentication or extend credential validity. Reads
+   * evaluate the effective permission at the selected branch point. A revision with permission {@code NONE} is still
+   * returned with its object identity and type, but protected features and ordinary metadata are omitted; CDO resource
+   * path features remain available for namespace navigation. The optional {@code metadata=permission} selection
+   * reports the effective {@code NONE}, {@code READ}, or {@code WRITE} permission. Denied writes return HTTP 403 and
+   * continue to use native CDO commit authorization. Missing or invalid credentials return HTTP 401 and may include
+   * {@code WWW-Authenticate}. Public discovery and OpenAPI remain accessible.
+   * <p>
+   * Use the repository provider and XML contributions to limit which aliases are reachable. TLS protects transport
+   * confidentiality and integrity; it does not decide which caller may access a CDO object.
    *
-   * @see Doc03_ManagingSecurity
+   * @see Doc04_ManagingSecurity
    */
   public class Doc_TransportAndAccessProtection
   {
@@ -152,7 +180,9 @@ public class Doc04_CDO_REST
    * OpenAPI specification is served from the REST core bundle and the generated HTML reference is packaged by the CDO
    * documentation bundle.
    * <p>
-   * Graph reads use a captured branch point for repositories with auditing. Non-auditing repositories provide current
+   * Graph reads use a captured branch point for repositories with auditing. A reduced read remains HTTP 200 and omits
+   * features the caller cannot read; it does not mutate the shared cached CDO revision. Clients can request effective
+   * permission metadata with {@code metadata=permission}. Non-auditing repositories provide current
    * snapshot reads but cannot guarantee that separately loaded revisions all reflect the same instant during concurrent
    * commits. Historical reads require auditing. REST modification batches use ordinary CDO commit validation,
    * notifications, and optimistic conflict handling. Once the repository commit succeeds, a later HTTP response-stream

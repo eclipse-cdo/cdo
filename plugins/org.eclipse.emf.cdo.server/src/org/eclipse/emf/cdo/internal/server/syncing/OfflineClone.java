@@ -14,9 +14,11 @@ package org.eclipse.emf.cdo.internal.server.syncing;
 import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.internal.server.TransactionCommitContext;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
+import org.eclipse.emf.cdo.session.CDORepositoryInfo;
 import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranch;
 import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranchManager;
 import org.eclipse.emf.cdo.spi.server.InternalCommitContext;
+import org.eclipse.emf.cdo.spi.server.InternalSession;
 import org.eclipse.emf.cdo.spi.server.InternalTransaction;
 
 import org.eclipse.net4j.util.om.monitor.Monitor;
@@ -55,6 +57,17 @@ public class OfflineClone extends SynchronizableRepository
     if (getState() != ONLINE)
     {
       return createBranchingCommitContext(transaction, branch);
+    }
+
+    InternalSession session = transaction.getSession();
+    CDORepositoryInfo remoteRepositoryInfo = getSynchronizer().getRemoteSession().getRepositoryInfo();
+
+    if (session.getProtocol() != null //
+        && session.getManager().getAuthenticator() == null //
+        && getSynchronizer().getRemoteSession().getUserID() != null //
+        && (remoteRepositoryInfo.isAuthenticating() || remoteRepositoryInfo.isAuthorizing()))
+    {
+      throw new SecurityException("Access denied"); //$NON-NLS-1$
     }
 
     return createWriteThroughCommitContext(transaction);

@@ -115,6 +115,19 @@ public class CommitTransactionIndication extends CDOServerIndicationWithMonitori
   {
     // Create commit context
     initializeCommitContext(in);
+    indicatingReadAfterInitialization(in, monitor);
+  }
+
+  /**
+   * Reads the commit payload after the commit context has been initialized. Subclasses may scope this processing
+   * under a request-specific identity; the default implementation performs the complete commit payload read.
+   *
+   * @param in the input stream containing the commit payload
+   * @param monitor the progress monitor for reading the payload
+   * @throws Exception if reading or preparing the commit payload fails
+   */
+  protected void indicatingReadAfterInitialization(CDODataInput in, OMMonitor monitor) throws Exception
+  {
     commitContext.preWrite();
 
     long lastUpdateTime = in.readXLong();

@@ -1,19 +1,34 @@
 <cdoServer>
 
+  <!-- An unprotected repository with no authenticator is accessible anonymously. -->
   <repository name="repo1">
     <store type="db"/>
     <rest service="company-api" alias="company"
-        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000">
+        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000" userIDRetentionTimeout="-1">
       <transport type="jetty" host="127.0.0.1" port="8080" path="/cdo" tls="false"/>
     </rest>
   </repository>
 
+  <!-- This repository has CDO authorization; each REST request is mapped to a CDO user ID by its bearer token. -->
   <repository name="repo2">
     <store type="db"/>
+    <securityManager type="default" description="/security:annotation:home(/home)">
+      <permissionCache type="default"/>
+    </securityManager>
     <rest service="company-api" alias="catalog"
-        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000">
+        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000" userIDRetentionTimeout="0">
+      <authenticator type="bearer">
+        <token value="$$$system_property(cdo.rest.token)$$$" userID="$$$system_property(cdo.rest.userID)$$$"/>
+        <token value="$$$system_property(cdo.rest.backupToken)$$$" userID="$$$system_property(cdo.rest.userID)$$$"/>
+      </authenticator>
       <transport type="jetty" host="127.0.0.1" port="8080" path="/cdo" tls="false"/>
     </rest>
   </repository>
+
+  <!--
+    For a host transport that supplies an authenticated Servlet principal, select:
+    <authenticator type="principal"/>
+    The standalone Jetty transport does not create a principal by itself.
+  -->
 
 </cdoServer>

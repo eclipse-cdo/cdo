@@ -11,7 +11,7 @@
  */
 
 /**
- * REST
+ * REST Reference
  *
  * @number 4
  */

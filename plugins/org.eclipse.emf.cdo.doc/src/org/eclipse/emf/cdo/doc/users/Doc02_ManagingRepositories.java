@@ -13,7 +13,7 @@ package org.eclipse.emf.cdo.doc.users;
 
 import org.eclipse.emf.cdo.doc.operators.Doc01_ConfiguringRepositories.Element_repository;
 import org.eclipse.emf.cdo.doc.operators.Doc02_ConfiguringAcceptors;
-import org.eclipse.emf.cdo.doc.operators.Doc03_ManagingSecurity;
+import org.eclipse.emf.cdo.doc.operators.Doc04_ManagingSecurity;
 import org.eclipse.emf.cdo.doc.users.Doc01_UserInterface.Doc_HistoryIntegration;
 import org.eclipse.emf.cdo.doc.users.Doc01_UserInterface.Doc_PreferencePages;
 import org.eclipse.emf.cdo.doc.users.Doc01_UserInterface.Doc_ProjectExplorerIntegration;
@@ -95,7 +95,7 @@ public class Doc02_ManagingRepositories
      * See {@link Element_repository} on how to configure repository names on a CDO server.
      * <p>
      * The <b>user name</b> and <b>password</b> fields are only enabled if the targeted repository supports authentication.
-     * See {@link Doc03_ManagingSecurity} on how to configure authentication and authorization in CDO repositories.
+     * See {@link Doc04_ManagingSecurity} on how to configure authentication and authorization in CDO repositories.
      */
     public class Doc_RemoteRepositories
     {

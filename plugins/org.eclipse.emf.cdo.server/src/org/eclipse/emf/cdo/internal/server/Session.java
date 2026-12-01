@@ -88,9 +88,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 /**
  * @author Eike Stepper
@@ -103,7 +106,7 @@ public class Session extends Container<IView> implements InternalSession
 
   private int sessionID;
 
-  private String userID;
+  private volatile UserIDHolder userIDHolder;
 
   private boolean passiveUpdateEnabled = true;
 
@@ -152,7 +155,17 @@ public class Session extends Container<IView> implements InternalSession
     this.manager = manager;
     this.protocol = protocol;
     this.sessionID = sessionID;
-    this.userID = userID;
+
+    if (protocol == null && Boolean.TRUE.equals(InternalSession.CREATE_THREAD_LOCAL_USER_ID_HOLDER.get()))
+    {
+      userIDHolder = new UserIDHolder.PerThread();
+    }
+    else
+    {
+      userIDHolder = new UserIDHolder.Default();
+    }
+
+    userIDHolder.set(userID);
 
     EventUtil.addListener(protocol, protocolListener);
     activate();
@@ -236,13 +249,36 @@ public class Session extends Container<IView> implements InternalSession
   @Override
   public String getUserID()
   {
-    return userID;
+    return userIDHolder.get();
   }
 
   @Override
   public void setUserID(String userID)
   {
-    this.userID = userID;
+    synchronized (this)
+    {
+      userIDHolder.set(userID);
+    }
+  }
+
+  @Override
+  public <T> T withUserID(String userID, Supplier<T> supplier)
+  {
+    UserIDHolder holder = userIDHolder;
+    if (holder instanceof UserIDHolder.Default)
+    {
+      synchronized (this)
+      {
+        holder = userIDHolder;
+        if (holder instanceof UserIDHolder.Default)
+        {
+          holder = new UserIDHolder.Scoped(((UserIDHolder.Default)holder).get());
+          userIDHolder = holder;
+        }
+      }
+    }
+
+    return holder.withUserID(userID, supplier);
   }
 
   @Override
@@ -373,16 +409,6 @@ public class Session extends Container<IView> implements InternalSession
   {
     checkState(this.openingTime == 0, "Opening time is already set"); //$NON-NLS-1$
     this.openingTime = openingTime;
-  }
-
-  @Override
-  @Deprecated
-  public long getLastUpdateTime()
-  {
-    synchronized (lastUpdateTimeLock)
-    {
-      return lastUpdateTime;
-    }
   }
 
   @Override
@@ -527,17 +553,6 @@ public class Session extends Container<IView> implements InternalSession
     fireElementAddedEvent(view);
   }
 
-  /**
-   * @since 2.0
-   * @deprecated
-   */
-  @Override
-  @Deprecated
-  public void viewClosed(InternalView view)
-  {
-    viewClosed(view, false);
-  }
-
   @Override
   public void viewClosed(InternalView view, boolean inverse)
   {
@@ -667,33 +682,12 @@ public class Session extends Container<IView> implements InternalSession
   }
 
   @Override
-  @Deprecated
-  public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState) throws Exception
-  {
-    sendRepositoryStateNotification(oldState, newState, null);
-  }
-
-  @Override
   public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState, CDOID rootResourceID) throws Exception
   {
     if (protocol != null)
     {
       protocol.sendRepositoryStateNotification(oldState, newState, rootResourceID);
     }
-  }
-
-  @Override
-  @Deprecated
-  public void sendBranchNotification(InternalCDOBranch branch) throws Exception
-  {
-    sendBranchNotification(branch, ChangeKind.CREATED);
-  }
-
-  @Deprecated
-  @Override
-  public void sendBranchNotification(InternalCDOBranch branch, ChangeKind changeKind) throws Exception
-  {
-    sendBranchNotification(changeKind, branch);
   }
 
   @Override
@@ -712,20 +706,6 @@ public class Session extends Container<IView> implements InternalSession
     {
       protocol.sendTagNotification(modCount, oldName, newName, branchPoint);
     }
-  }
-
-  @Override
-  @Deprecated
-  public void sendCommitNotification(CDOCommitInfo commitInfo) throws Exception
-  {
-    throw new UnsupportedOperationException();
-  }
-
-  @Override
-  @Deprecated
-  public void sendCommitNotification(CDOCommitInfo commitInfo, boolean clearResourcePathCache) throws Exception
-  {
-    throw new UnsupportedOperationException();
   }
 
   @Override
@@ -957,165 +937,6 @@ public class Session extends Container<IView> implements InternalSession
     lockChangeDispatcher.awaitQuiescence();
   }
 
-  /**
-   * @author Eike Stepper
-   */
-  private final class SessionLockChangeReservation implements InternalSession.LockChangeReservation
-  {
-    private final LockChangeDispatcher.Ticket<LockNotificationContext, CDOLockChangeInfo> ticket;
-
-    public SessionLockChangeReservation(LockChangeDispatcher.Ticket<LockNotificationContext, CDOLockChangeInfo> ticket)
-    {
-      this.ticket = ticket;
-    }
-
-    @Override
-    public void complete(CDOLockChangeInfo info)
-    {
-      ticket.ready(info, LockNotificationContext::project);
-    }
-
-    @Override
-    public void cancel()
-    {
-      ticket.cancel();
-    }
-
-    @Override
-    public InternalSession.LockChangeResult awaitResult()
-    {
-      LockChangeDispatcher.TicketResult<CDOLockChangeInfo> result = ticket.awaitResult();
-      LockChangeDispatcher.Projection<CDOLockChangeInfo> projection = result.getProjection();
-
-      return new InternalSession.LockChangeResult()
-      {
-        @Override
-        public long getLockModCount()
-        {
-          return result.getLockModCount();
-        }
-
-        @Override
-        public CDOLockChangeInfo getLockChangeInfo()
-        {
-          return projection == null ? null : projection.getValue();
-        }
-
-        @Override
-        @SuppressWarnings("unchecked")
-        public Set<CDOID> getFilteredIDs()
-        {
-          return projection == null || projection.getFilteredIDs() == null ? null : (Set<CDOID>)projection.getFilteredIDs();
-        }
-      };
-    }
-  }
-
-  /**
-   * @author Eike Stepper
-   */
-  private static final class ViewLockNotificationContext
-  {
-    public final CDOBranch branch;
-
-    public final boolean enabled;
-
-    public ViewLockNotificationContext(CDOBranch branch, boolean enabled)
-    {
-      this.branch = branch;
-      this.enabled = enabled;
-    }
-  }
-
-  /**
-   * @author Eike Stepper
-   */
-  static final class LockNotificationContext
-  {
-    private final LockNotificationMode mode;
-
-    private final List<ViewLockNotificationContext> views;
-
-    private final Set<CDOLockOwner> owners;
-
-    private final boolean forceFull;
-
-    public LockNotificationContext(LockNotificationMode mode, List<ViewLockNotificationContext> views, Set<CDOLockOwner> owners, boolean forceFull)
-    {
-      this.mode = mode;
-      this.views = Collections.unmodifiableList(views);
-      this.owners = Collections.unmodifiableSet(owners);
-      this.forceFull = forceFull;
-    }
-
-    private LockChangeDispatcher.Projection<CDOLockChangeInfo> project(CDOLockChangeInfo info)
-    {
-      if (forceFull || mode == LockNotificationMode.ALWAYS)
-      {
-        return new LockChangeDispatcher.Projection<>(true, info);
-      }
-
-      CDOBranch affectedBranch = info.getBranch();
-      if (mode == LockNotificationMode.IF_REQUIRED_BY_VIEWS)
-      {
-        for (ViewLockNotificationContext view : views)
-        {
-          if (view.enabled && (affectedBranch == null || affectedBranch == view.branch))
-          {
-            return new LockChangeDispatcher.Projection<>(true, info);
-          }
-        }
-      }
-
-      Set<CDOID> lockedIDs = new HashSet<>();
-      for (CDOLockDelta delta : info.getLockDeltas())
-      {
-        if (affectedBranch != null && delta.getBranch() != null && delta.getBranch() != affectedBranch)
-        {
-          continue;
-        }
-
-        CDOID id = delta.getID();
-        boolean owned = owners.contains(delta.getOldOwner()) && delta.getOldOwner() != null;
-        for (CDOLockState state : info.getLockStates())
-        {
-          if (state.getID().equals(id) && state.getBranch() == delta.getBranch() && isOwnedBySession(state))
-          {
-            owned = true;
-            break;
-          }
-        }
-
-        if (owned)
-        {
-          lockedIDs.add(id);
-        }
-      }
-
-      return lockedIDs.isEmpty() //
-          ? new LockChangeDispatcher.Projection<>(false, null) //
-          : new LockChangeDispatcher.Projection<>(true, info, lockedIDs);
-    }
-
-    private boolean isOwnedBySession(CDOLockState state)
-    {
-      if (state == null)
-      {
-        return false;
-      }
-
-      for (CDOLockOwner owner : state.getReadLockOwners())
-      {
-        if (owners.contains(owner))
-        {
-          return true;
-        }
-      }
-
-      return owners.contains(state.getWriteLockOwner()) || owners.contains(state.getWriteOptionOwner());
-    }
-  }
-
   private Object isLockNotificationRequired(CDOLockChangeInfo lockChangeInfo)
   {
     LockChangeDispatcher.Projection<CDOLockChangeInfo> projection = captureLockNotificationContext().project(lockChangeInfo);
@@ -1159,26 +980,12 @@ public class Session extends Container<IView> implements InternalSession
   }
 
   @Override
-  @Deprecated
-  public void sendRemoteSessionNotification(InternalSession sender, byte opcode) throws Exception
-  {
-    sendRemoteSessionNotification(sender, null, opcode);
-  }
-
-  @Override
   public void sendRemoteSessionNotification(InternalSession sender, InternalTopic topic, byte opcode) throws Exception
   {
     if (protocol != null)
     {
       protocol.sendRemoteSessionNotification(sender, topic, opcode);
     }
-  }
-
-  @Override
-  @Deprecated
-  public void sendRemoteMessageNotification(InternalSession sender, CDORemoteSessionMessage message) throws Exception
-  {
-    sendRemoteMessageNotification(sender, null, message);
   }
 
   @Override
@@ -1210,6 +1017,7 @@ public class Session extends Container<IView> implements InternalSession
       }
     }
 
+    String userID = userIDHolder.get();
     if (userID != null && userID.length() != 0)
     {
       name = userID + "@" + name;
@@ -1403,5 +1211,427 @@ public class Session extends Container<IView> implements InternalSession
         }
       };
     }
+  }
+
+  /**
+   * @author Eike Stepper
+   */
+  private final class SessionLockChangeReservation implements InternalSession.LockChangeReservation
+  {
+    private final LockChangeDispatcher.Ticket<LockNotificationContext, CDOLockChangeInfo> ticket;
+
+    public SessionLockChangeReservation(LockChangeDispatcher.Ticket<LockNotificationContext, CDOLockChangeInfo> ticket)
+    {
+      this.ticket = ticket;
+    }
+
+    @Override
+    public void complete(CDOLockChangeInfo info)
+    {
+      ticket.ready(info, LockNotificationContext::project);
+    }
+
+    @Override
+    public void cancel()
+    {
+      ticket.cancel();
+    }
+
+    @Override
+    public InternalSession.LockChangeResult awaitResult()
+    {
+      LockChangeDispatcher.TicketResult<CDOLockChangeInfo> result = ticket.awaitResult();
+      LockChangeDispatcher.Projection<CDOLockChangeInfo> projection = result.getProjection();
+
+      return new InternalSession.LockChangeResult()
+      {
+        @Override
+        public long getLockModCount()
+        {
+          return result.getLockModCount();
+        }
+
+        @Override
+        public CDOLockChangeInfo getLockChangeInfo()
+        {
+          return projection == null ? null : projection.getValue();
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public Set<CDOID> getFilteredIDs()
+        {
+          return projection == null || projection.getFilteredIDs() == null ? null : (Set<CDOID>)projection.getFilteredIDs();
+        }
+      };
+    }
+  }
+
+  /**
+   * @author Eike Stepper
+   */
+  private static final class ViewLockNotificationContext
+  {
+    public final CDOBranch branch;
+
+    public final boolean enabled;
+
+    public ViewLockNotificationContext(CDOBranch branch, boolean enabled)
+    {
+      this.branch = branch;
+      this.enabled = enabled;
+    }
+  }
+
+  /**
+   * @author Eike Stepper
+   */
+  private static final class LockNotificationContext
+  {
+    private final LockNotificationMode mode;
+
+    private final List<ViewLockNotificationContext> views;
+
+    private final Set<CDOLockOwner> owners;
+
+    private final boolean forceFull;
+
+    public LockNotificationContext(LockNotificationMode mode, List<ViewLockNotificationContext> views, Set<CDOLockOwner> owners, boolean forceFull)
+    {
+      this.mode = mode;
+      this.views = Collections.unmodifiableList(views);
+      this.owners = Collections.unmodifiableSet(owners);
+      this.forceFull = forceFull;
+    }
+
+    public LockChangeDispatcher.Projection<CDOLockChangeInfo> project(CDOLockChangeInfo info)
+    {
+      if (forceFull || mode == LockNotificationMode.ALWAYS)
+      {
+        return new LockChangeDispatcher.Projection<>(true, info);
+      }
+
+      CDOBranch affectedBranch = info.getBranch();
+      if (mode == LockNotificationMode.IF_REQUIRED_BY_VIEWS)
+      {
+        for (ViewLockNotificationContext view : views)
+        {
+          if (view.enabled && (affectedBranch == null || affectedBranch == view.branch))
+          {
+            return new LockChangeDispatcher.Projection<>(true, info);
+          }
+        }
+      }
+
+      Set<CDOID> lockedIDs = new HashSet<>();
+      for (CDOLockDelta delta : info.getLockDeltas())
+      {
+        if (affectedBranch != null && delta.getBranch() != null && delta.getBranch() != affectedBranch)
+        {
+          continue;
+        }
+
+        CDOID id = delta.getID();
+        boolean owned = owners.contains(delta.getOldOwner()) && delta.getOldOwner() != null;
+        for (CDOLockState state : info.getLockStates())
+        {
+          if (state.getID().equals(id) && state.getBranch() == delta.getBranch() && isOwnedBySession(state))
+          {
+            owned = true;
+            break;
+          }
+        }
+
+        if (owned)
+        {
+          lockedIDs.add(id);
+        }
+      }
+
+      return lockedIDs.isEmpty() //
+          ? new LockChangeDispatcher.Projection<>(false, null) //
+          : new LockChangeDispatcher.Projection<>(true, info, lockedIDs);
+    }
+
+    private boolean isOwnedBySession(CDOLockState state)
+    {
+      if (state == null)
+      {
+        return false;
+      }
+
+      for (CDOLockOwner owner : state.getReadLockOwners())
+      {
+        if (owners.contains(owner))
+        {
+          return true;
+        }
+      }
+
+      return owners.contains(state.getWriteLockOwner()) || owners.contains(state.getWriteOptionOwner());
+    }
+  }
+
+  /**
+   * Stores the user ID associated with this server session.
+   *
+   * @author Eike Stepper
+   */
+  private interface UserIDHolder
+  {
+    public String get();
+
+    public void set(String userID);
+
+    public <T> T withUserID(String userID, Supplier<T> supplier);
+
+    /**
+     * Stores a session-wide user ID for ordinary CDO sessions.
+     *
+     * @author Eike Stepper
+     */
+    public static final class Default implements UserIDHolder
+    {
+      private String userID;
+
+      public Default()
+      {
+      }
+
+      @Override
+      public String get()
+      {
+        return userID;
+      }
+
+      @Override
+      public void set(String userID)
+      {
+        this.userID = userID;
+      }
+
+      @Override
+      public <T> T withUserID(String userID, Supplier<T> supplier)
+      {
+        throw new IllegalStateException("Scoped user ID holder was not selected"); //$NON-NLS-1$
+      }
+    }
+
+    /**
+     * Stores a configured session identity and temporary per-thread delegated identities.
+     *
+     * @author Eike Stepper
+     */
+    public static final class Scoped implements UserIDHolder
+    {
+      private final ThreadLocal<Optional<String>> scopedUserID = new ThreadLocal<>();
+
+      private volatile String userID;
+
+      public Scoped(String userID)
+      {
+        this.userID = userID;
+      }
+
+      @Override
+      public String get()
+      {
+        Optional<String> scopedUserID = this.scopedUserID.get();
+        return scopedUserID == null ? userID : scopedUserID.orElse(null);
+      }
+
+      @Override
+      public void set(String userID)
+      {
+        this.userID = userID;
+      }
+
+      @Override
+      public <T> T withUserID(String userID, Supplier<T> supplier)
+      {
+        Objects.requireNonNull(supplier, "supplier"); //$NON-NLS-1$
+        Optional<String> previous = scopedUserID.get();
+        scopedUserID.set(Optional.ofNullable(userID));
+
+        try
+        {
+          return supplier.get();
+        }
+        finally
+        {
+          if (previous == null)
+          {
+            scopedUserID.remove();
+          }
+          else
+          {
+            scopedUserID.set(previous);
+          }
+        }
+      }
+    }
+
+    /**
+     * Stores a user ID independently for each thread using a shared protocol-free session.
+     *
+     * @author Eike Stepper
+     */
+    public static final class PerThread implements UserIDHolder
+    {
+      private final ThreadLocal<UserIDState> stateHolder = new ThreadLocal<>();
+
+      public PerThread()
+      {
+      }
+
+      @Override
+      public String get()
+      {
+        UserIDState state = stateHolder.get();
+        return state == null ? null : state.get();
+      }
+
+      @Override
+      public void set(String userID)
+      {
+        UserIDState state = stateHolder.get();
+        if (state == null)
+        {
+          if (userID != null)
+          {
+            state = new UserIDState();
+            stateHolder.set(state);
+          }
+        }
+
+        if (state != null)
+        {
+          state.userID = userID;
+          if (userID == null && state.scopedUserID == null)
+          {
+            stateHolder.remove();
+          }
+        }
+      }
+
+      @Override
+      public <T> T withUserID(String userID, Supplier<T> supplier)
+      {
+        Objects.requireNonNull(supplier, "supplier"); //$NON-NLS-1$
+        UserIDState state = stateHolder.get();
+        if (state == null)
+        {
+          state = new UserIDState();
+          stateHolder.set(state);
+        }
+
+        Optional<String> previous = state.scopedUserID;
+        state.scopedUserID = Optional.ofNullable(userID);
+
+        try
+        {
+          return supplier.get();
+        }
+        finally
+        {
+          state.scopedUserID = previous;
+          if (state.userID == null && previous == null)
+          {
+            stateHolder.remove();
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Keeps the configured identity and the current scoped identity for one thread-local session.
+   *
+   * @author Eike Stepper
+   */
+  private static final class UserIDState
+  {
+    public String userID;
+
+    public Optional<String> scopedUserID;
+
+    public UserIDState()
+    {
+    }
+
+    public String get()
+    {
+      return scopedUserID == null ? userID : scopedUserID.orElse(null);
+    }
+  }
+
+  @Override
+  @Deprecated
+  public long getLastUpdateTime()
+  {
+    synchronized (lastUpdateTimeLock)
+    {
+      return lastUpdateTime;
+    }
+  }
+
+  /**
+   * @since 2.0
+   * @deprecated
+   */
+  @Override
+  @Deprecated
+  public void viewClosed(InternalView view)
+  {
+    viewClosed(view, false);
+  }
+
+  @Override
+  @Deprecated
+  public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState) throws Exception
+  {
+    sendRepositoryStateNotification(oldState, newState, null);
+  }
+
+  @Override
+  @Deprecated
+  public void sendBranchNotification(InternalCDOBranch branch) throws Exception
+  {
+    sendBranchNotification(branch, ChangeKind.CREATED);
+  }
+
+  @Deprecated
+  @Override
+  public void sendBranchNotification(InternalCDOBranch branch, ChangeKind changeKind) throws Exception
+  {
+    sendBranchNotification(changeKind, branch);
+  }
+
+  @Override
+  @Deprecated
+  public void sendCommitNotification(CDOCommitInfo commitInfo) throws Exception
+  {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  @Deprecated
+  public void sendCommitNotification(CDOCommitInfo commitInfo, boolean clearResourcePathCache) throws Exception
+  {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  @Deprecated
+  public void sendRemoteSessionNotification(InternalSession sender, byte opcode) throws Exception
+  {
+    sendRemoteSessionNotification(sender, null, opcode);
+  }
+
+  @Override
+  @Deprecated
+  public void sendRemoteMessageNotification(InternalSession sender, CDORemoteSessionMessage message) throws Exception
+  {
+    sendRemoteMessageNotification(sender, null, message);
   }
 }

@@ -12,10 +12,16 @@
     Eike Stepper - initial API and implementation
 -->
 <plugin>
+
   <extension point="org.eclipse.net4j.util.productGroups">
     <productGroup id="org.eclipse.emf.cdo.server.rest.transports" name="%productGroup.name"/>
+    <productGroup id="org.eclipse.emf.cdo.server.rest.authenticators" name="REST authenticators"/>
   </extension>
+
   <extension point="org.eclipse.net4j.util.factories">
     <simpleFactory productGroup="org.eclipse.emf.cdo.server.repositoryConfiguratorExtensions" type="rest" productClass="org.eclipse.emf.cdo.server.internal.rest.bundle.RestRepositoryConfiguratorExtension"/>
+    <annotationFactory productGroup="org.eclipse.emf.cdo.server.rest.authenticators" type="bearer" productClass="org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator"/>
+    <annotationFactory productGroup="org.eclipse.emf.cdo.server.rest.authenticators" type="principal" productClass="org.eclipse.emf.cdo.server.spi.rest.ServletPrincipalAuthenticator"/>
   </extension>
+
 </plugin>

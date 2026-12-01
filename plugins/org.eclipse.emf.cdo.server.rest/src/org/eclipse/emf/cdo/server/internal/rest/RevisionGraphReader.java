@@ -13,10 +13,12 @@ package org.eclipse.emf.cdo.server.internal.rest;
 
 import org.eclipse.emf.cdo.common.id.CDOID;
 import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.model.CDOModelUtil;
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionData;
 import org.eclipse.emf.cdo.common.revision.CDORevisionUtil;
+import org.eclipse.emf.cdo.common.security.CDOPermission;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
 import org.eclipse.emf.cdo.server.rest.CDORestException;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
@@ -211,9 +213,15 @@ final class RevisionGraphReader
 
   private void prepareRevision(InternalCDORevision revision, int containmentDepth, int referenceDepth)
   {
+    CDOPermission permission = context.getPermission(revision);
+
     for (EStructuralFeature feature : revision.getEClass().getEAllStructuralFeatures())
     {
-      if (feature.isTransient() || feature.isVolatile() || feature.isDerived() || !options.includesFeature(feature.getName()))
+      if (feature.isTransient() //
+          || feature.isVolatile() //
+          || feature.isDerived() //
+          || !options.includesFeature(feature.getName()) //
+          || !isReadable(permission, feature))
       {
         continue;
       }
@@ -306,6 +314,7 @@ final class RevisionGraphReader
   {
     EClass eClass = revision.getEClass();
     EPackage ePackage = eClass.getEPackage();
+    CDOPermission permission = context.getPermission(revision);
     json.writeStartObject();
     json.writeStringField("$id", idString(revision.getID()));
     json.writeObjectFieldStart("$type");
@@ -315,17 +324,21 @@ final class RevisionGraphReader
 
     if (!options.getMetadata().isEmpty())
     {
-      writeMetadata(json, revision);
+      writeMetadata(json, revision, permission);
     }
 
-    writeUnsetFeatures(json, revision);
+    writeUnsetFeatures(json, revision, permission);
 
     json.writeObjectFieldStart("$features");
     CDORevisionData data = revision;
 
     for (EStructuralFeature feature : eClass.getEAllStructuralFeatures())
     {
-      if (!feature.isTransient() && !feature.isVolatile() && !feature.isDerived() && options.includesFeature(feature.getName()))
+      if (!feature.isTransient() //
+          && !feature.isVolatile() //
+          && !feature.isDerived() //
+          && options.includesFeature(feature.getName()) //
+          && isReadable(permission, feature))
       {
         writeFeature(json, revision, data, feature, containmentDepth, referenceDepth);
       }
@@ -335,7 +348,7 @@ final class RevisionGraphReader
     json.writeEndObject();
   }
 
-  private void writeMetadata(JsonGenerator json, InternalCDORevision revision) throws IOException
+  private void writeMetadata(JsonGenerator json, InternalCDORevision revision, CDOPermission permission) throws IOException
   {
     json.writeObjectFieldStart("$meta");
 
@@ -369,13 +382,13 @@ final class RevisionGraphReader
       json.writeStringField("container", idString((CDOID)revision.getContainerID()));
     }
 
-    if (options.includesMetadata("containerFeature"))
+    if (permission.isReadable() && options.includesMetadata("containerFeature"))
     {
       Object containerID = revision.getContainerID();
       if (containerID instanceof CDOID && !CDOIDUtil.isNull((CDOID)containerID))
       {
         InternalCDORevision container = context.getRevision((CDOID)containerID);
-        if (container != null)
+        if (container != null && context.getPermission(container).isReadable())
         {
           EReference containingReference = revision.getContainingReference(container.getEClass());
           if (containingReference != null)
@@ -386,10 +399,15 @@ final class RevisionGraphReader
       }
     }
 
+    if (options.includesMetadata("permission"))
+    {
+      json.writeStringField("permission", permission.name());
+    }
+
     json.writeEndObject();
   }
 
-  private void writeUnsetFeatures(JsonGenerator json, InternalCDORevision revision) throws IOException
+  private void writeUnsetFeatures(JsonGenerator json, InternalCDORevision revision, CDOPermission permission) throws IOException
   {
     boolean started = false;
 
@@ -400,6 +418,7 @@ final class RevisionGraphReader
           && !feature.isVolatile() //
           && !feature.isDerived() //
           && options.includesFeature(feature.getName()) //
+          && isReadable(permission, feature) //
           && revision.getValue(feature) == null)
       {
         if (!started)
@@ -416,6 +435,11 @@ final class RevisionGraphReader
     {
       json.writeEndArray();
     }
+  }
+
+  private boolean isReadable(CDOPermission permission, EStructuralFeature feature)
+  {
+    return permission.isReadable() || CDOModelUtil.isResourcePathFeature(feature);
   }
 
   private void writeFeature(JsonGenerator json, InternalCDORevision revision, CDORevisionData data, EStructuralFeature feature, int containmentDepth,
@@ -555,6 +579,8 @@ final class RevisionGraphReader
       return null;
     }
 
+    context.getPermission(node);
+
     if (path.isEmpty() || "/".equals(path))
     {
       return node;
@@ -612,10 +638,15 @@ final class RevisionGraphReader
           if (value instanceof CDOID)
           {
             InternalCDORevision candidate = context.getRevision((CDOID)value);
-            if (candidate != null && segment.equals(candidate.getResourceNodeName()))
+            if (candidate != null)
             {
-              child = candidate;
-              break;
+              context.getPermission(candidate);
+
+              if (segment.equals(candidate.getResourceNodeName()))
+              {
+                child = candidate;
+                break;
+              }
             }
           }
         }
@@ -670,6 +701,7 @@ final class RevisionGraphReader
           InternalCDORevision child = context.getRevision((CDOID)value);
           if (child != null)
           {
+            context.getPermission(child);
             entries.add(new FolderEntry(child));
           }
         }
@@ -684,6 +716,12 @@ final class RevisionGraphReader
     json.writeStringField("kind", "folder");
     json.writeStringField("id", idString(folder.getID()));
     json.writeStringField("path", path);
+
+    if (options.includesMetadata("permission"))
+    {
+      json.writeStringField("permission", context.getPermission(folder).name());
+    }
+
     json.writeObjectFieldStart("page");
     json.writeNumberField("offset", start);
     json.writeNumberField("returned", entries.size());

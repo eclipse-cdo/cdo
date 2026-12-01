@@ -42,4 +42,84 @@ public interface IPermissionManager
    * @since 4.3
    */
   public boolean hasAnyRule(ISession session, Set<? extends Object> rules);
+
+  /**
+   * Validates a user ID that has already been authenticated by the caller. This check is independent of any retained
+   * permission state and may be invoked for every authenticated request.
+   * <p>
+   * The default implementation does nothing so existing permission managers remain compatible. Implementations may
+   * reject unknown, locked, or otherwise unacceptable users by throwing a {@link SecurityException}.
+   *
+   * @param userID the opaque user ID to validate
+   * @throws SecurityException if the user ID is not currently acceptable
+   * @since 4.27
+   */
+  public default void validateUserID(String userID)
+  {
+  }
+
+  /**
+   * Authorizes a CDO session to execute a delegated commit under a user ID.
+   * <p>
+   * The default implementation accepts delegation only to the authenticated session identity. A user ID is not
+   * considered authenticated merely because it is present on a session; the repository must have a session
+   * authenticator configured. The built-in security manager allows its administrators to delegate to another
+   * validated user. Other permission managers can override this method when they have an equivalent trusted
+   * service-identity policy.
+   *
+   * @param session the session that sent the delegated commit
+   * @param userID the user ID under which the commit is requested
+   * @throws SecurityException if the session is not authenticated or is not authorized to delegate as the user ID
+   * @since 4.27
+   */
+  public default void authorizeCommitDelegation(ISession session, String userID)
+  {
+    if (!session.getRepository().isAuthenticating() && !session.getRepository().isAuthorizing())
+    {
+      return;
+    }
+
+    String sessionUserID = session.getUserID();
+    if (sessionUserID == null //
+        || !sessionUserID.equals(userID) //
+        || IRepository.SYSTEM_USER_ID.equals(sessionUserID) //
+        || userID == null //
+        || IRepository.SYSTEM_USER_ID.equals(userID) //
+        || session.getRepository().getSessionManager().getAuthenticator() == null)
+    {
+      throw new SecurityException("Access denied"); //$NON-NLS-1$
+    }
+
+    validateUserID(sessionUserID);
+    validateUserID(userID);
+  }
+
+  /**
+   * Retains resource-associated security state for a user ID used by a session without a corresponding authenticated
+   * CDO protocol session. Implementations that associate permission state with session lifecycle should acquire the
+   * same state here that they acquire when a normal CDO session is opened. Identity acceptance is handled separately
+   * by {@link #validateUserID(String)}.
+   * <p>
+   * The default implementation does nothing so existing permission managers that derive all state directly from the
+   * supplied session remain compatible.
+   *
+   * @param userID the opaque user ID to retain
+   * @since 4.27
+   */
+  public default void retainUserID(String userID)
+  {
+  }
+
+  /**
+   * Releases security state previously acquired through {@link #retainUserID(String)}. Each successful retain call is
+   * paired with exactly one release call when the user is no longer active.
+   * <p>
+   * The default implementation does nothing so existing permission managers remain compatible.
+   *
+   * @param userID the opaque user ID to release
+   * @since 4.27
+   */
+  public default void releaseUserID(String userID)
+  {
+  }
 }

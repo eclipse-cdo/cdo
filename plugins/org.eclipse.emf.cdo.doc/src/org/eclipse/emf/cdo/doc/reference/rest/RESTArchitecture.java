@@ -16,8 +16,8 @@ package org.eclipse.emf.cdo.doc.reference.rest;
  * <p>
  * This article describes how the CDO REST service is divided into bundles, how requests use repository sessions, and
  * how graph reads, commits, and transports fit into the existing CDO server lifecycle. Deployment choices are covered
- * in the {@link org.eclipse.emf.cdo.doc.operators.Doc04_CDO_REST Operator's Guide}; endpoint paths and JSON schemas are
- * documented by the {@link RESTAPIReference REST API Reference}.
+ * in the {@link org.eclipse.emf.cdo.doc.operators.Doc03_ConfiguringRESTServices Operator's Guide}; endpoint paths and JSON schemas are
+ * documented by the {@link RESTAPI REST API Reference}.
  *
  * @number 1
  * @author Eike Stepper
@@ -52,9 +52,11 @@ public class RESTArchitecture
    * <p>
    * A request lease prevents the REST context itself from disposing its session while that request is using it. The
    * repository has independent ownership of its {@code SessionManager}; repository shutdown can deactivate that manager
-   * and invalidate a leased session. Shutdown does not wait for HTTP requests to finish. The Operator's Guide explains
-   * repository exposure and the network controls required because REST does not authenticate callers or enforce CDO
-   * repository authorization.
+   * and invalidate a leased session. Shutdown does not wait for HTTP requests to finish. REST-created protocol-less
+   * sessions use a per-thread user ID holder, so concurrent HTTP worker threads do not overwrite one another's
+   * authenticated identities. Each request restores its previous thread-local identity while releasing its
+   * {@code StoreThreadLocal} scope. The Operator's Guide explains repository exposure, per-alias authentication, and
+   * additional network controls.
    *
    * @number 1
    */
@@ -70,6 +72,14 @@ public class RESTArchitecture
    * revision values and CDO IDs directly; it does not create client sessions, views, EObjects, ResourceSets, or EMF
    * resources. Requested list ranges are loaded through the repository's chunk-loading methods before they are emitted,
    * so {@code CDORevisionUtil.UNLOADED} and other partial-list state do not appear in the response.
+   * <p>
+   * Each revision is checked through the shared session's permission manager at the selected branch point before its
+   * features are loaded or traversed. A {@code NONE} permission yields a reduced representation: denied features and
+   * ordinary metadata are omitted, while CDO resource path features remain available for namespace navigation. The
+   * effective permission can be requested as optional metadata. Permission decisions are request-scoped and are never
+   * stored on shared canonical revisions, so different users can receive different projections of one cached revision.
+   * Identity retention reuses security state but does not cache authentication decisions or bypass permission-cache
+   * invalidation.
    * <p>
    * For a revision that uses EMF containment proxies for cross-resource containment, the direct resource association
    * and the logical containing object are independent: both resource and container metadata can be present. This
@@ -95,7 +105,8 @@ public class RESTArchitecture
    * REST modifications operate on private copies of affected revisions; canonical revisions in the repository cache
    * are never edited. Revision comparison produces the ordinary CDO deltas. New objects are created by the repository
    * revision factory with temporary CDO IDs, and the service prepares an {@code InternalCommitContext} for submission
-   * through {@code InternalRepository.commit}. The normal commit path remains responsible for timestamps, store
+   * through {@code InternalRepository.commit}. The request's effective user ID is captured by the ordinary commit
+   * context before asynchronous store work begins. The normal commit path remains responsible for timestamps, store
    * transactions, ID allocation and mapping, conflict detection, write handlers, structural checks, auditing, branching,
    * and commit notifications. REST does not write through a store accessor directly.
    * <p>
@@ -133,8 +144,10 @@ public class RESTArchitecture
    * handling, and revision graph behavior remain in the REST core. The Jakarta Servlet adapter is mounted by its host
    * and owns no listener, connector, thread pool, TLS, authentication, or container lifecycle. It uses the
    * {@code HttpServlet} request and response APIs available in Servlet 6.0; the bundle imports the
-   * {@code jakarta.servlet} packages in the {@code [6.0,7.0)} range. The workspace integration suite has sent real HTTP
-   * requests through Jetty EE 11 with Servlet 6.1 and compared its responses with the native Jetty handler.
+   * {@code jakarta.servlet} packages in the {@code [6.0,7.0)} range. It copies the host request's authenticated
+   * {@code Principal} into the transport-neutral request so the built-in principal authenticator can use a trusted
+   * identity without trusting arbitrary headers. The workspace integration suite has sent real HTTP requests through
+   * Jetty EE 11 with Servlet 6.1 and compared its responses with the native Jetty handler.
    * <p>
    * {@code CDORestJettyHandler} is a blocking Jetty Core handler and does not own its server. It can be placed beneath a
    * customer-selected {@code ContextHandler} alongside other handlers. The standalone {@code CDORestJettyServer} owns

@@ -23,7 +23,7 @@ import java.util.Objects;
  *
  * @author Eike Stepper
  */
-public final class CDORestException extends RuntimeException
+public class CDORestException extends RuntimeException
 {
   private static final long serialVersionUID = 1L;
 

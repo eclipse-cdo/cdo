@@ -26,8 +26,8 @@ import java.util.Set;
  */
 final class GraphOptions
 {
-  private static final Set<String> METADATA_NAMES = Collections
-      .unmodifiableSet(new LinkedHashSet<>(Arrays.asList("version", "branch", "created", "revised", "resource", "container", "containerFeature")));
+  private static final Set<String> METADATA_NAMES = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList( //
+      "version", "branch", "created", "revised", "resource", "container", "containerFeature", "permission")));
 
   private final int containmentDepth;
 
@@ -41,7 +41,8 @@ final class GraphOptions
 
   private final Set<String> features;
 
-  private GraphOptions(int containmentDepth, int referenceDepth, int collectionLimit, int collectionOffset, Set<String> metadata, Set<String> features)
+  private GraphOptions(int containmentDepth, int referenceDepth, int collectionLimit, int collectionOffset, //
+      Set<String> metadata, Set<String> features)
   {
     this.containmentDepth = containmentDepth;
     this.referenceDepth = referenceDepth;

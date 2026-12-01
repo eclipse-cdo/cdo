@@ -11,18 +11,35 @@
  */
 package org.eclipse.emf.cdo.tests.general;
 
+import org.eclipse.emf.cdo.common.branch.CDOBranch;
+import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
 import org.eclipse.emf.cdo.common.id.CDOID;
 import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.revision.CDORevision;
+import org.eclipse.emf.cdo.common.security.CDOPermission;
 import org.eclipse.emf.cdo.eresource.CDOResource;
 import org.eclipse.emf.cdo.eresource.CDOResourceFolder;
 import org.eclipse.emf.cdo.eresource.EresourcePackage;
+import org.eclipse.emf.cdo.security.SecurityFactory;
+import org.eclipse.emf.cdo.security.User;
+import org.eclipse.emf.cdo.security.UserPassword;
+import org.eclipse.emf.cdo.server.IPermissionManager;
 import org.eclipse.emf.cdo.server.IRepository;
+import org.eclipse.emf.cdo.server.ISession;
+import org.eclipse.emf.cdo.server.IStoreAccessor;
+import org.eclipse.emf.cdo.server.ITransaction;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticationException;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
+import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestRequest;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.session.CDOSession;
 import org.eclipse.emf.cdo.session.CDOSessionInvalidationEvent;
+import org.eclipse.emf.cdo.spi.server.InternalRepository;
+import org.eclipse.emf.cdo.spi.server.InternalSession;
+import org.eclipse.emf.cdo.spi.server.InternalSessionManager;
 import org.eclipse.emf.cdo.tests.AbstractCDOTest;
 import org.eclipse.emf.cdo.tests.config.IRepositoryConfig;
 import org.eclipse.emf.cdo.tests.model1.Customer;
@@ -43,6 +60,7 @@ import org.eclipse.emf.cdo.util.CommitException;
 import org.eclipse.net4j.util.event.IEvent;
 import org.eclipse.net4j.util.event.IListener;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
+import org.eclipse.net4j.util.om.monitor.OMMonitor;
 
 import org.eclipse.emf.ecore.EGenericType;
 import org.eclipse.emf.ecore.EObject;
@@ -61,12 +79,17 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -78,6 +101,821 @@ import java.util.regex.Pattern;
 public class CDORestRevisionTest extends AbstractCDOTest
 {
   private CDORestService restService;
+
+  public void testUserPasswordDataIsProtectedInDirectAndGraphReads() throws Exception
+  {
+    String resourcePath = getResourcePath("/protected-user-password"); //$NON-NLS-1$
+    CDOSession setupSession = openSession();
+    CDOID passwordID;
+    CDORevision passwordRevision;
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(resourcePath);
+      User user = SecurityFactory.eINSTANCE.createUser();
+      user.setId("rest-protected-user"); //$NON-NLS-1$
+      UserPassword password = SecurityFactory.eINSTANCE.createUserPassword();
+      password.setEncrypted("rest-user-password-secret"); //$NON-NLS-1$
+      user.setPassword(password);
+      resource.getContents().add(user);
+      transaction.commit();
+      passwordID = CDOUtil.getCDOObject(password).cdoID();
+      passwordRevision = CDOUtil.getCDOObject(password).cdoRevision();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    InternalRepository repository = getRepository();
+    InternalSessionManager sessionManager = repository.getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+    IPermissionManager permissionManager = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        return passwordID.equals(revision.getID()) ? CDOPermission.NONE : CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession session)
+      {
+        return getPermission(revision, securityContext, session.getUserID());
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession session, Set<? extends Object> rules)
+      {
+        return false;
+      }
+    };
+
+    CDORestAuthenticator authenticator = (request, addressedRepository) -> "password-reader"; //$NON-NLS-1$
+    CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? authenticator : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    sessionManager.setPermissionManager(permissionManager);
+    CDORestService service = new CDORestService(provider);
+    try
+    {
+      LifecycleUtil.activate(service);
+
+      Map<String, List<String>> headers = Map.of("Authorization", List.of("Bearer password-reader")); //$NON-NLS-1$ //$NON-NLS-2$
+      String metadata = "version,branch,created,revised,resource,container,containerFeature,permission"; //$NON-NLS-1$
+      TestResponse direct = invokeWithQueryAndHeaders(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(passwordID), "metadata=" + metadata, //$NON-NLS-1$ //$NON-NLS-2$
+          null, null, headers);
+      assertEquals(direct.body(), 200, direct.status);
+      assertTrue(direct.body().contains("\"permission\":\"NONE\"")); //$NON-NLS-1$
+      assertTrue(direct.body().contains("\"$features\":{}")); //$NON-NLS-1$
+      assertFalse(direct.body().contains("rest-user-password-secret")); //$NON-NLS-1$
+      assertSystemMetadata(direct.body(), passwordRevision);
+      assertFalse(direct.body().contains("\"containerFeature\":")); //$NON-NLS-1$
+
+      TestResponse graph = invokeWithQueryAndHeaders(service, "GET", "/api/cdo/v1/repositories/test/resources", //$NON-NLS-1$
+          "path=" + resourcePath + "&depth=2&referenceDepth=1&metadata=" + metadata, null, null, headers); //$NON-NLS-1$
+      assertEquals(graph.body(), 200, graph.status);
+      assertTrue("The graph should include the protected UserPassword revision: " + graph.body(), //$NON-NLS-1$
+          graph.body().contains("\"name\":\"UserPassword\"")); //$NON-NLS-1$
+      assertTrue(graph.body().contains("\"permission\":\"NONE\"")); //$NON-NLS-1$
+      assertFalse(graph.body().contains("rest-user-password-secret")); //$NON-NLS-1$
+      assertSystemMetadata(graph.body(), passwordRevision);
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(service);
+      sessionManager.setPermissionManager(previousPermissionManager);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
+  public void testConcurrentPermissionProjectionsUsePerRequestUserIDsAndRetainIdentities() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOID customerID;
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/permission-projection")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("rest-secret-customer"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      transaction.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    InternalRepository repository = getRepository();
+    InternalSessionManager sessionManager = repository.getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+    CountDownLatch permissionRequests = new CountDownLatch(3);
+    CountDownLatch allowPermissions = new CountDownLatch(1);
+    CountDownLatch positivePermissionStarted = new CountDownLatch(2);
+    CountDownLatch allowPositivePermission = new CountDownLatch(1);
+    CountDownLatch positiveIdentityReleased = new CountDownLatch(1);
+    CountDownLatch expiringReleaseStarted = new CountDownLatch(1);
+    CountDownLatch allowExpiringRelease = new CountDownLatch(1);
+    CountDownLatch expiringSecondRetained = new CountDownLatch(1);
+    AtomicInteger retainedIdentities = new AtomicInteger();
+    AtomicInteger releasedIdentities = new AtomicInteger();
+    AtomicInteger validatedIdentities = new AtomicInteger();
+    AtomicInteger expiringRetains = new AtomicInteger();
+    AtomicInteger expiringReleases = new AtomicInteger();
+    AtomicBoolean holdFirstExpiringRelease = new AtomicBoolean(true);
+    AtomicLong retentionTimeout = new AtomicLong(-1);
+    IPermissionManager permissionManager = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        return CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession session)
+      {
+        if (customerID.equals(revision.getID()))
+        {
+          if ("positive".equals(session.getUserID())) //$NON-NLS-1$
+          {
+            positivePermissionStarted.countDown();
+            try
+            {
+              if (!allowPositivePermission.await(10, TimeUnit.SECONDS))
+              {
+                throw new IllegalStateException("The positive-timeout request was not released"); //$NON-NLS-1$
+              }
+            }
+            catch (InterruptedException ex)
+            {
+              Thread.currentThread().interrupt();
+              throw new IllegalStateException("The positive-timeout request was interrupted", ex); //$NON-NLS-1$
+            }
+          }
+
+          permissionRequests.countDown();
+          try
+          {
+            if (!allowPermissions.await(10, TimeUnit.SECONDS))
+            {
+              throw new IllegalStateException("Concurrent permission requests were not released"); //$NON-NLS-1$
+            }
+          }
+          catch (InterruptedException ex)
+          {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Concurrent permission request was interrupted", ex); //$NON-NLS-1$
+          }
+
+          return "reader".equals(session.getUserID()) ? CDOPermission.NONE : CDOPermission.WRITE; //$NON-NLS-1$
+        }
+
+        return CDOPermission.WRITE;
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession session, Set<? extends Object> rules)
+      {
+        return false;
+      }
+
+      @Override
+      public void validateUserID(String userID)
+      {
+        validatedIdentities.incrementAndGet();
+      }
+
+      @Override
+      public void retainUserID(String userID)
+      {
+        retainedIdentities.incrementAndGet();
+        if ("expiring".equals(userID)) //$NON-NLS-1$
+        {
+          if (expiringRetains.incrementAndGet() == 2)
+          {
+            expiringSecondRetained.countDown();
+          }
+        }
+      }
+
+      @Override
+      public void releaseUserID(String userID)
+      {
+        if ("expiring".equals(userID)) //$NON-NLS-1$
+        {
+          if (holdFirstExpiringRelease.compareAndSet(true, false))
+          {
+            expiringReleaseStarted.countDown();
+            try
+            {
+              if (!allowExpiringRelease.await(10, TimeUnit.SECONDS))
+              {
+                throw new IllegalStateException("The expiring identity release was not released"); //$NON-NLS-1$
+              }
+            }
+            catch (InterruptedException ex)
+            {
+              Thread.currentThread().interrupt();
+              throw new IllegalStateException("The expiring identity release was interrupted", ex); //$NON-NLS-1$
+            }
+          }
+
+          expiringReleases.incrementAndGet();
+        }
+
+        releasedIdentities.incrementAndGet();
+        if ("positive".equals(userID)) //$NON-NLS-1$
+        {
+          positiveIdentityReleased.countDown();
+        }
+      }
+    };
+
+    CDORestAuthenticator authenticator = (request, addressedRepository) -> {
+      List<String> authorization = request.getHeaderValues("Authorization"); //$NON-NLS-1$
+      if (authorization.size() == 1 && "Bearer reader".equals(authorization.get(0))) //$NON-NLS-1$
+      {
+        return "reader"; //$NON-NLS-1$
+      }
+
+      if (authorization.size() == 1 && "Bearer writer".equals(authorization.get(0))) //$NON-NLS-1$
+      {
+        return "writer"; //$NON-NLS-1$
+      }
+
+      if (authorization.size() == 1 && "Bearer positive".equals(authorization.get(0))) //$NON-NLS-1$
+      {
+        return "positive"; //$NON-NLS-1$
+      }
+
+      if (authorization.size() == 1 && "Bearer expiring".equals(authorization.get(0))) //$NON-NLS-1$
+      {
+        return "expiring"; //$NON-NLS-1$
+      }
+
+      throw new CDORestAuthenticationException("Valid credentials are required."); //$NON-NLS-1$
+    };
+
+    CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String name)
+      {
+        return "test".equals(name) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? authenticator : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return retentionTimeout.get();
+      }
+    };
+
+    CDORestRepositoryProvider anonymousProvider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String name)
+      {
+        return "test".equals(name) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return null;
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    sessionManager.setPermissionManager(null);
+    try
+    {
+      CDORestService anonymousService = new CDORestService(anonymousProvider);
+      LifecycleUtil.activate(anonymousService);
+      try
+      {
+        TestResponse anonymousResponse = invoke(anonymousService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null); //$NON-NLS-1$
+        assertEquals(200, anonymousResponse.status);
+      }
+      finally
+      {
+        Exception failure = LifecycleUtil.deactivate(anonymousService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      CDORestService lateProtectionService = new CDORestService(anonymousProvider);
+      LifecycleUtil.activate(lateProtectionService);
+      try
+      {
+        sessionManager.setPermissionManager(permissionManager);
+        TestResponse deniedAfterProtection = invoke(lateProtectionService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null); //$NON-NLS-1$
+        assertEquals(403, deniedAfterProtection.status);
+      }
+      finally
+      {
+        Exception failure = LifecycleUtil.deactivate(lateProtectionService);
+        sessionManager.setPermissionManager(null);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      CDORestService authenticatedService = new CDORestService(provider);
+      LifecycleUtil.activate(authenticatedService);
+      try
+      {
+        TestResponse authenticatedResponse = invokeWithHeaders(authenticatedService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), //$NON-NLS-1$
+            null, null, Map.of("Authorization", List.of("Bearer reader"))); //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals(200, authenticatedResponse.status);
+      }
+      finally
+      {
+        Exception failure = LifecycleUtil.deactivate(authenticatedService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      sessionManager.setPermissionManager(permissionManager);
+      CDORestService protectedService = new CDORestService(anonymousProvider);
+      LifecycleUtil.activate(protectedService);
+      try
+      {
+        TestResponse denied = invoke(protectedService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null); //$NON-NLS-1$
+        assertEquals(403, denied.status);
+      }
+      finally
+      {
+        Exception failure = LifecycleUtil.deactivate(protectedService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+    }
+    finally
+    {
+      sessionManager.setPermissionManager(previousPermissionManager);
+    }
+
+    sessionManager.setPermissionManager(permissionManager);
+    AtomicReference<String> commitUserID = new AtomicReference<>();
+    AtomicReference<String> commitContextUserID = new AtomicReference<>();
+    AtomicReference<Thread> commitThread = new AtomicReference<>();
+    IRepository.WriteAccessHandler userIDHandler = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        String userID = transaction.getSession().getUserID();
+        commitUserID.set(userID);
+        commitContextUserID.set(commitContext.getUserID());
+        commitThread.set(Thread.currentThread());
+        if ("reader".equals(userID)) //$NON-NLS-1$
+        {
+          throw new SecurityException("The reader identity is not allowed to write"); //$NON-NLS-1$
+        }
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+    repository.addHandler(userIDHandler);
+
+    CDORestService service = new CDORestService(provider);
+    LifecycleUtil.activate(service);
+    ExecutorService executor = Executors.newFixedThreadPool(3);
+    try
+    {
+      TestResponse invalidAuthenticatedRoute = invokeWithHeaders(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null, //$NON-NLS-1$
+          Map.of("Authorization", List.of("Bearer reader"))); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(404, invalidAuthenticatedRoute.status);
+      assertEquals(1, validatedIdentities.get());
+
+      CountDownLatch ready = new CountDownLatch(3);
+      CountDownLatch start = new CountDownLatch(1);
+      Future<TestResponse> reader = executor.submit(() -> invokeAfterStart(service, customerID, "reader", ready, start)); //$NON-NLS-1$
+      Future<TestResponse> writer = executor.submit(() -> invokeAfterStart(service, customerID, "writer", ready, start)); //$NON-NLS-1$
+      Future<TestResponse> secondReader = executor.submit(() -> invokeAfterStart(service, customerID, "reader", ready, start)); //$NON-NLS-1$
+
+      assertTrue(ready.await(10, TimeUnit.SECONDS));
+      start.countDown();
+      assertTrue(permissionRequests.await(10, TimeUnit.SECONDS));
+      allowPermissions.countDown();
+
+      TestResponse readerResponse = reader.get(10, TimeUnit.SECONDS);
+      TestResponse writerResponse = writer.get(10, TimeUnit.SECONDS);
+      TestResponse secondReaderResponse = secondReader.get(10, TimeUnit.SECONDS);
+      assertEquals(200, readerResponse.status);
+      assertEquals(200, writerResponse.status);
+      assertEquals(200, secondReaderResponse.status);
+      assertEquals(4, validatedIdentities.get());
+      assertTrue(readerResponse.body().contains("\"permission\":\"NONE\"")); //$NON-NLS-1$
+      assertFalse(readerResponse.body().contains("rest-secret-customer")); //$NON-NLS-1$
+      assertTrue(readerResponse.body().contains("\"$features\":{}")); //$NON-NLS-1$
+      assertTrue(secondReaderResponse.body().contains("\"permission\":\"NONE\"")); //$NON-NLS-1$
+      assertTrue(writerResponse.body().contains("\"permission\":\"WRITE\"")); //$NON-NLS-1$
+      assertTrue(writerResponse.body().contains("rest-secret-customer")); //$NON-NLS-1$
+
+      String deniedUpdate = batch(List.of(setOperation(idString(customerID), "name", "reader must not write"))); //$NON-NLS-1$ //$NON-NLS-2$
+      Thread deniedCommitThread = Thread.currentThread();
+      TestResponse deniedCommit = invokeWithHeaders(service, "POST", "/api/cdo/v1/repositories/test/commits", deniedUpdate, "application/json", //$NON-NLS-1$ //$NON-NLS-2$
+          Map.of("Authorization", List.of("Bearer reader"))); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(403, deniedCommit.status);
+      assertEquals("reader", commitUserID.get()); //$NON-NLS-1$
+      assertEquals("reader", commitContextUserID.get()); //$NON-NLS-1$
+      assertSame(deniedCommitThread, commitThread.get());
+      assertEquals(5, validatedIdentities.get());
+
+      TestResponse unchanged = invokeWithHeaders(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null, //$NON-NLS-1$
+          Map.of("Authorization", List.of("Bearer writer"))); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(200, unchanged.status);
+      assertTrue(unchanged.body().contains("rest-secret-customer")); //$NON-NLS-1$
+      assertFalse(unchanged.body().contains("reader must not write")); //$NON-NLS-1$
+      assertEquals(6, validatedIdentities.get());
+
+      String update = batch(List.of(setOperation(idString(customerID), "name", "updated by REST writer"))); //$NON-NLS-1$ //$NON-NLS-2$
+      Thread writerCommitThread = Thread.currentThread();
+      TestResponse commitResponse = invokeWithHeaders(service, "POST", "/api/cdo/v1/repositories/test/commits", update, "application/json", //$NON-NLS-1$ //$NON-NLS-2$
+          Map.of("Authorization", List.of("Bearer writer"))); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(commitResponse.body(), 200, commitResponse.status);
+      assertEquals("writer", commitUserID.get()); //$NON-NLS-1$
+      assertEquals("writer", commitContextUserID.get()); //$NON-NLS-1$
+      assertSame(writerCommitThread, commitThread.get());
+      assertEquals(7, validatedIdentities.get());
+
+      assertEquals(2, retainedIdentities.get());
+      assertEquals(0, releasedIdentities.get());
+
+      retentionTimeout.set(0);
+      CDORestService zeroRetentionService = new CDORestService(provider);
+      LifecycleUtil.activate(zeroRetentionService);
+      try
+      {
+        TestResponse zeroRetentionResponse = invokeWithHeaders(zeroRetentionService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), //$NON-NLS-1$
+            null, null, Map.of("Authorization", List.of("Bearer reader"))); //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals(200, zeroRetentionResponse.status);
+        assertEquals(3, retainedIdentities.get());
+        assertEquals(1, releasedIdentities.get());
+        assertEquals(8, validatedIdentities.get());
+
+        ExecutorService expirationExecutor = Executors.newFixedThreadPool(2);
+        try
+        {
+          Future<TestResponse> expiringRequest = expirationExecutor.submit(() -> invokeWithHeaders(zeroRetentionService, "GET",
+              "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null, Map.of("Authorization", List.of("Bearer expiring")))); //$NON-NLS-1$ //$NON-NLS-2$
+          assertTrue(expiringReleaseStarted.await(10, TimeUnit.SECONDS));
+
+          Future<TestResponse> reacquiredRequest = expirationExecutor.submit(() -> invokeWithHeaders(zeroRetentionService, "GET",
+              "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null, Map.of("Authorization", List.of("Bearer expiring")))); //$NON-NLS-1$ //$NON-NLS-2$
+          assertTrue(expiringSecondRetained.await(10, TimeUnit.SECONDS));
+          assertEquals(200, reacquiredRequest.get(10, TimeUnit.SECONDS).status);
+          assertEquals(1, expiringReleases.get());
+
+          allowExpiringRelease.countDown();
+          assertEquals(200, expiringRequest.get(10, TimeUnit.SECONDS).status);
+          assertEquals(2, expiringRetains.get());
+          assertEquals(2, expiringReleases.get());
+          assertEquals(10, validatedIdentities.get());
+        }
+        finally
+        {
+          allowExpiringRelease.countDown();
+          expirationExecutor.shutdownNow();
+        }
+      }
+      finally
+      {
+        Exception failure = LifecycleUtil.deactivate(zeroRetentionService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      retentionTimeout.set(100);
+      CDORestService timedRetentionService = new CDORestService(provider);
+      LifecycleUtil.activate(timedRetentionService);
+      ExecutorService timedExecutor = Executors.newFixedThreadPool(2);
+      try
+      {
+        Future<TestResponse> timedRequest = timedExecutor.submit(() -> invokeWithHeaders(timedRetentionService, "GET",
+            "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null, Map.of("Authorization", List.of("Bearer positive")))); //$NON-NLS-1$ //$NON-NLS-2$
+        Future<TestResponse> secondTimedRequest = timedExecutor.submit(() -> invokeWithHeaders(timedRetentionService, "GET",
+            "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null, Map.of("Authorization", List.of("Bearer positive")))); //$NON-NLS-1$ //$NON-NLS-2$
+        assertTrue(positivePermissionStarted.await(10, TimeUnit.SECONDS));
+        assertEquals(12, validatedIdentities.get());
+        assertEquals(6, retainedIdentities.get());
+        assertEquals(3, releasedIdentities.get());
+        allowPositivePermission.countDown();
+        assertEquals(200, timedRequest.get(10, TimeUnit.SECONDS).status);
+        assertEquals(200, secondTimedRequest.get(10, TimeUnit.SECONDS).status);
+        assertTrue(positiveIdentityReleased.await(10, TimeUnit.SECONDS));
+        assertEquals(4, releasedIdentities.get());
+        assertEquals(12, validatedIdentities.get());
+      }
+      finally
+      {
+        allowPositivePermission.countDown();
+        timedExecutor.shutdownNow();
+        Exception failure = LifecycleUtil.deactivate(timedRetentionService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+    }
+    finally
+    {
+      allowPermissions.countDown();
+      executor.shutdownNow();
+      Exception failure = LifecycleUtil.deactivate(service);
+      repository.removeHandler(userIDHandler);
+      sessionManager.setPermissionManager(previousPermissionManager);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+
+    assertEquals(6, retainedIdentities.get());
+    assertEquals(6, releasedIdentities.get());
+  }
+
+  public void testScopedSessionUserIDHoldersAndProtocolSessions() throws Exception
+  {
+    InternalSessionManager sessionManager = getRepository().getSessionManager();
+    ThreadLocal<Boolean> creationFlag = InternalSession.CREATE_THREAD_LOCAL_USER_ID_HOLDER;
+    assertNull(creationFlag.get());
+
+    creationFlag.set(Boolean.FALSE);
+    try
+    {
+      String result = InternalSession.withThreadLocalUserIDHolder(() -> {
+        assertEquals(Boolean.TRUE, creationFlag.get());
+        return InternalSession.withThreadLocalUserIDHolder(() -> {
+          assertEquals(Boolean.TRUE, creationFlag.get());
+          return "nested"; //$NON-NLS-1$
+        });
+      });
+      assertEquals("nested", result); //$NON-NLS-1$
+      assertEquals(Boolean.FALSE, creationFlag.get());
+
+      try
+      {
+        InternalSession.withThreadLocalUserIDHolder(() -> {
+          throw new IllegalStateException("Expected test failure"); //$NON-NLS-1$
+        });
+        fail("The scoped operation must propagate its exception"); //$NON-NLS-1$
+      }
+      catch (IllegalStateException expected)
+      {
+        assertEquals("Expected test failure", expected.getMessage()); //$NON-NLS-1$
+      }
+
+      assertEquals(Boolean.FALSE, creationFlag.get());
+    }
+    finally
+    {
+      creationFlag.remove();
+    }
+
+    InternalSession ordinarySession = sessionManager.openSession(null);
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try
+    {
+      ordinarySession.setUserID("ordinary-user"); //$NON-NLS-1$
+      assertEquals("ordinary-user", executor.submit(ordinarySession::getUserID).get(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+      assertFalse(ordinarySession.getRepository().isAuthenticating());
+      assertFalse(ordinarySession.getRepository().isAuthorizing());
+
+      IPermissionManager unprotectedPermissionManager = new IPermissionManager()
+      {
+        @Override
+        @Deprecated
+        public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+        {
+          return CDOPermission.WRITE;
+        }
+
+        @Override
+        public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession session)
+        {
+          return CDOPermission.WRITE;
+        }
+
+        @Override
+        public boolean hasAnyRule(ISession session, Set<? extends Object> rules)
+        {
+          return false;
+        }
+      };
+      unprotectedPermissionManager.authorizeCommitDelegation(ordinarySession, "forwarded-user"); //$NON-NLS-1$
+    }
+    finally
+    {
+      executor.shutdownNow();
+      Exception failure = LifecycleUtil.deactivate(ordinarySession);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+
+    List<InternalSession> previousSessions = new ArrayList<>();
+    Collections.addAll(previousSessions, sessionManager.getSessions());
+    CDOSession clientSession = InternalSession.withThreadLocalUserIDHolder(this::openSession);
+    try
+    {
+      InternalSession protocolSession = null;
+      for (InternalSession candidate : sessionManager.getSessions())
+      {
+        if (!previousSessions.contains(candidate) && candidate.getProtocol() != null)
+        {
+          protocolSession = candidate;
+          break;
+        }
+      }
+
+      assertNotNull("The protocol client must have opened a server session", protocolSession); //$NON-NLS-1$
+      InternalSession scopedSession = protocolSession;
+      String previousUserID = scopedSession.getUserID();
+      scopedSession.setUserID("protocol-user"); //$NON-NLS-1$
+      ExecutorService protocolExecutor = Executors.newFixedThreadPool(2);
+      try
+      {
+        Future<String> userID = scopedSession.withUserID("delegated-user", () -> {
+          assertEquals("delegated-user", scopedSession.getUserID()); //$NON-NLS-1$
+          return protocolExecutor.submit(scopedSession::getUserID);
+        });
+
+        assertEquals("protocol-user", userID.get(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+        String nestedUserID = scopedSession.withUserID("outer-user", () -> {
+          assertEquals("outer-user", scopedSession.getUserID()); //$NON-NLS-1$
+          String innerUserID = scopedSession.withUserID("inner-user", scopedSession::getUserID); //$NON-NLS-1$
+          assertEquals("outer-user", scopedSession.getUserID()); //$NON-NLS-1$
+          return innerUserID;
+        });
+        assertEquals("inner-user", nestedUserID); //$NON-NLS-1$
+
+        CountDownLatch concurrentScopesEntered = new CountDownLatch(2);
+        CountDownLatch releaseConcurrentScopes = new CountDownLatch(1);
+        Future<String> firstConcurrentScope = protocolExecutor.submit(() -> scopedSession.withUserID("concurrent-user-1", () -> {
+          concurrentScopesEntered.countDown();
+          try
+          {
+            if (!releaseConcurrentScopes.await(10, TimeUnit.SECONDS))
+            {
+              throw new IllegalStateException("Concurrent identity scopes were not released"); //$NON-NLS-1$
+            }
+          }
+          catch (InterruptedException ex)
+          {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+          }
+
+          return scopedSession.getUserID();
+        }));
+        Future<String> secondConcurrentScope = protocolExecutor.submit(() -> scopedSession.withUserID("concurrent-user-2", () -> {
+          concurrentScopesEntered.countDown();
+          try
+          {
+            if (!releaseConcurrentScopes.await(10, TimeUnit.SECONDS))
+            {
+              throw new IllegalStateException("Concurrent identity scopes were not released"); //$NON-NLS-1$
+            }
+          }
+          catch (InterruptedException ex)
+          {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(ex);
+          }
+
+          return scopedSession.getUserID();
+        }));
+        assertTrue("Both concurrent identity scopes must be active before either finishes", concurrentScopesEntered.await(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+        releaseConcurrentScopes.countDown();
+        assertEquals("concurrent-user-1", firstConcurrentScope.get(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+        assertEquals("concurrent-user-2", secondConcurrentScope.get(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+        assertEquals("protocol-user", scopedSession.getUserID()); //$NON-NLS-1$
+
+        try
+        {
+          scopedSession.withUserID("failing-user", () -> {
+            throw new IllegalStateException("Expected scoped operation failure"); //$NON-NLS-1$
+          });
+          fail("The scoped operation must propagate its exception"); //$NON-NLS-1$
+        }
+        catch (IllegalStateException expected)
+        {
+          // The exception must not leave the temporary identity installed.
+        }
+
+        assertEquals("protocol-user", scopedSession.getUserID()); //$NON-NLS-1$
+      }
+      finally
+      {
+        protocolExecutor.shutdownNow();
+        scopedSession.setUserID(previousUserID);
+      }
+    }
+    finally
+    {
+      closeSession(clientSession);
+    }
+
+    InternalSession threadLocalSession = InternalSession.withThreadLocalUserIDHolder(() -> {
+      assertEquals(Boolean.TRUE, creationFlag.get());
+      return sessionManager.openSession(null);
+    });
+    assertNull(creationFlag.get());
+
+    ExecutorService threadLocalExecutor = Executors.newSingleThreadExecutor();
+    try
+    {
+      threadLocalSession.setUserID("owner-thread"); //$NON-NLS-1$
+      assertNull(threadLocalExecutor.submit(threadLocalSession::getUserID).get(10, TimeUnit.SECONDS));
+      assertEquals("owner-thread", threadLocalSession.getUserID()); //$NON-NLS-1$
+
+      assertNull(threadLocalExecutor.submit(threadLocalSession::getUserID).get(10, TimeUnit.SECONDS));
+      assertEquals("owner-thread", threadLocalSession.getUserID()); //$NON-NLS-1$
+    }
+    finally
+    {
+      threadLocalExecutor.shutdownNow();
+      Exception failure = LifecycleUtil.deactivate(threadLocalSession);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
 
   public void testUnsettableNullAndUnsetStatesAreDistinct() throws Exception
   {
@@ -1104,6 +1942,141 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(historical.body().contains("Historical value")); //$NON-NLS-1$
   }
 
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testPermissionsUseHistoricalAndBranchSecurityContexts() throws Exception
+  {
+    assertTrue(getRepository().isSupportingAudits());
+    assertTrue(getRepository().isSupportingBranches());
+
+    CDOSession setupSession = openSession();
+    CDOID productID;
+    CDOBranch subBranch;
+    long timeStamp;
+    long revisedTimeStamp;
+    int mainBranchID;
+    try
+    {
+      CDOTransaction setup = setupSession.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/branch-permission")); //$NON-NLS-1$
+      Product1 product = getModel1Factory().createProduct1();
+      product.setName("Branch permission value"); //$NON-NLS-1$
+      resource.getContents().add(product);
+      timeStamp = setup.commit().getTimeStamp();
+      productID = CDOUtil.getCDOObject(product).cdoID();
+
+      CDOBranch mainBranch = setupSession.getBranchManager().getMainBranch();
+      mainBranchID = mainBranch.getID();
+      subBranch = mainBranch.createBranch(getBranchName("permission-branch"), timeStamp); //$NON-NLS-1$
+
+      product.setName("Revised branch permission value"); //$NON-NLS-1$
+      revisedTimeStamp = setup.commit().getTimeStamp();
+      assertTrue(revisedTimeStamp > timeStamp);
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    InternalRepository repository = getRepository();
+    InternalSessionManager sessionManager = repository.getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+    int subBranchID = subBranch.getID();
+    IPermissionManager permissionManager = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        return getPermission(revision, securityContext, (ISession)null);
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession session)
+      {
+        if (!productID.equals(revision.getID()))
+        {
+          return CDOPermission.WRITE;
+        }
+
+        if (securityContext.getBranch().getID() == subBranchID)
+        {
+          return CDOPermission.READ;
+        }
+
+        if (securityContext.getBranch().getID() == mainBranchID && securityContext.getTimeStamp() == timeStamp)
+        {
+          return CDOPermission.NONE;
+        }
+
+        return CDOPermission.WRITE;
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession session, Set<? extends Object> rules)
+      {
+        return false;
+      }
+    };
+
+    CDORestAuthenticator authenticator = (request, addressedRepository) -> "branch-reader"; //$NON-NLS-1$
+    CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? authenticator : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    sessionManager.setPermissionManager(permissionManager);
+    CDORestService branchService = new CDORestService(provider);
+    try
+    {
+      LifecycleUtil.activate(branchService);
+      Map<String, List<String>> headers = Map.of("Authorization", List.of("Bearer branch-reader")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse historical = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), //$NON-NLS-1$
+          "metadata=permission,revised&timestamp=" + timeStamp, null, null, headers); //$NON-NLS-1$
+      assertEquals(historical.body(), 200, historical.status);
+      assertTrue(historical.body().contains("\"permission\":\"NONE\"")); //$NON-NLS-1$
+      assertTrue(historical.body().contains("\"revised\":")); //$NON-NLS-1$
+      assertTrue(historical.body().contains("\"$features\":{}")); //$NON-NLS-1$
+      assertFalse(historical.body().contains("Branch permission value")); //$NON-NLS-1$
+
+      TestResponse branch = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), //$NON-NLS-1$
+          "metadata=permission&branch=" + subBranch.getPathName(), null, null, headers); //$NON-NLS-1$
+      assertEquals(branch.body(), 200, branch.status);
+      assertTrue(branch.body().contains("\"permission\":\"READ\"")); //$NON-NLS-1$
+      assertTrue(branch.body().contains("Branch permission value")); //$NON-NLS-1$
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(branchService);
+      sessionManager.setPermissionManager(previousPermissionManager);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
   public void testTemporaryIDsAndBatchValidationAreAtomic() throws Exception
   {
     CDOSession setupSession = openSession();
@@ -1439,6 +2412,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
   private static TestResponse invokeAfterBarrier(CDORestService service, String body, CountDownLatch ready, CountDownLatch start) throws Exception
   {
     ready.countDown();
+
     if (!start.await(10, TimeUnit.SECONDS))
     {
       throw new IllegalStateException("The concurrent REST test was not released"); //$NON-NLS-1$
@@ -1450,6 +2424,24 @@ public class CDORestRevisionTest extends AbstractCDOTest
       throw new AssertionError("The request thread retained its store session after completing the REST call"); //$NON-NLS-1$
     }
 
+    return response;
+  }
+
+  private static TestResponse invokeAfterStart(CDORestService service, CDOID objectID, String userID, CountDownLatch ready, CountDownLatch start)
+      throws Exception
+  {
+    ready.countDown();
+
+    if (!start.await(10, TimeUnit.SECONDS))
+    {
+      throw new IllegalStateException("The concurrent permission test was not released"); //$NON-NLS-1$
+    }
+
+    String path = "/api/cdo/v1/repositories/test/objects/" + idString(objectID); //$NON-NLS-1$
+    CDORestRequest request = new CDORestRequest("GET", path, "metadata=permission", null, null, //$NON-NLS-1$
+        Map.of("Authorization", List.of("Bearer " + userID))); //$NON-NLS-1$
+    TestResponse response = new TestResponse();
+    service.service(request, response);
     return response;
   }
 
@@ -1760,6 +2752,26 @@ public class CDORestRevisionTest extends AbstractCDOTest
     return response;
   }
 
+  private static TestResponse invokeWithHeaders(CDORestService service, String method, String path, String body, String contentType,
+      Map<String, List<String>> headers) throws IOException
+  {
+    byte[] bytes = body == null ? null : body.getBytes(StandardCharsets.UTF_8);
+    CDORestRequest request = new CDORestRequest(method, path, null, contentType, bytes == null ? null : new ByteArrayInputStream(bytes), headers);
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static TestResponse invokeWithQueryAndHeaders(CDORestService service, String method, String path, String query, String body, String contentType,
+      Map<String, List<String>> headers) throws IOException
+  {
+    byte[] bytes = body == null ? null : body.getBytes(StandardCharsets.UTF_8);
+    CDORestRequest request = new CDORestRequest(method, path, query, contentType, bytes == null ? null : new ByteArrayInputStream(bytes), headers);
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
   private static TestResponse invokeWithQuery(CDORestService service, String method, String path, String query, String body, String contentType)
       throws IOException
   {
@@ -1768,6 +2780,30 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse response = new TestResponse();
     service.service(request, response);
     return response;
+  }
+
+  private static void assertSystemMetadata(String body, CDORevision revision)
+  {
+    assertTrue(body.contains("\"version\":" + revision.getVersion())); //$NON-NLS-1$
+    assertTrue(body.contains("\"branch\":" + jsonString(revision.getBranch().getPathName()))); //$NON-NLS-1$
+    assertTrue(body.contains("\"created\":" + revision.getTimeStamp())); //$NON-NLS-1$
+    if (revision.getRevised() == CDORevision.UNSPECIFIED_DATE)
+    {
+      assertFalse(body.contains("\"revised\":")); //$NON-NLS-1$
+    }
+    else
+    {
+      assertTrue(body.contains("\"revised\":" + revision.getRevised())); //$NON-NLS-1$
+    }
+    CDOID resourceID = revision.data().getResourceID();
+    String resourceValue = CDOIDUtil.isNull(resourceID) ? "null" : jsonString(idString(resourceID)); //$NON-NLS-1$
+    assertTrue(body.contains("\"resource\":" + resourceValue)); //$NON-NLS-1$
+
+    Object containerID = revision.data().getContainerID();
+    if (containerID instanceof CDOID)
+    {
+      assertTrue(body.contains("\"container\":" + jsonString(idString((CDOID)containerID)))); //$NON-NLS-1$
+    }
   }
 
   private static String idString(CDOID id)

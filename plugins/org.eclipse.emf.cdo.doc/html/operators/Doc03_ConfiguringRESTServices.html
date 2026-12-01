@@ -2,7 +2,7 @@
 <html>
 
 <head>
-<title>CDO Graph REST API (CDO Model Repository Documentation)</title>
+<title>Configuring REST Services (CDO Model Repository Documentation)</title>
 
 <link rel="stylesheet" href="../book.css" charset="UTF-8" type="text/css">
 
@@ -11,7 +11,7 @@
 function windowTitle()
 {
     if (location.href.indexOf('is-external=true') == -1) {
-        parent.document.title="CDO Graph REST API (CDO Model Repository Documentation)";
+        parent.document.title="Configuring REST Services (CDO Model Repository Documentation)";
     }
 }
 </script>
@@ -72,7 +72,7 @@ function maximize(id)
 
 <table border="0">
 	<tr>
-		<td width="100%"><h1>CDO Graph REST API<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html" target="_top" title="Link to this article in the Help Center">Article Link</a></h1></td>
+		<td width="100%"><h1>Configuring REST Services<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html" target="_top" title="Link to this article in the Help Center">Article Link</a></h1></td>
 		<td align="right" valign="middle" nowrap><a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Backward to Managing Security"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="../programmers/index.html" title="Forward to Programmer's Guide"><img src="../../images/forward.png" border="0"></a></td>
 	</tr>
 </table>
@@ -92,16 +92,16 @@ OpenAPI document.
 <p>
 <b>Table of Contents</b> <p>
 <table border="0">
-<tr><td>1&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_Installation" title="Chapter in CDO Model Repository Documentation">Installing and selecting REST components</a></td></tr>
-<tr><td>2&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_RepositoryExposure" title="Chapter in CDO Model Repository Documentation">Configuring repository exposure</a></td></tr>
-<tr><td>3&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_ServiceLimits" title="Chapter in CDO Model Repository Documentation">Configuring service limits</a></td></tr>
-<tr><td>4&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_TransportAndAccessProtection" title="Chapter in CDO Model Repository Documentation">Selecting transports and TLS</a></td></tr>
-<tr><td>5&nbsp;</td><td class="te" colspan="3"><a href="Doc04_CDO_REST.html#Doc_DiscoveryAndTransactions" title="Chapter in CDO Model Repository Documentation">Discovering the API and understanding commit behavior</a></td></tr>
+<tr><td>1&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_Installation" title="Chapter in CDO Model Repository Documentation">Installing and selecting REST components</a></td></tr>
+<tr><td>2&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_RepositoryExposure" title="Chapter in CDO Model Repository Documentation">Configuring repository exposure</a></td></tr>
+<tr><td>3&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_ServiceLimits" title="Chapter in CDO Model Repository Documentation">Configuring service limits</a></td></tr>
+<tr><td>4&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_TransportAndAccessProtection" title="Chapter in CDO Model Repository Documentation">Selecting transports and TLS</a></td></tr>
+<tr><td>5&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_DiscoveryAndTransactions" title="Chapter in CDO Model Repository Documentation">Discovering the API and understanding commit behavior</a></td></tr>
 </table>
 </p>
 
 
-<h2><a name="Doc_Installation"></a>1&nbsp;&nbsp;Installing and selecting REST components<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_Installation" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_Installation"></a>1&nbsp;&nbsp;Installing and selecting REST components<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_Installation" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 The org.eclipse.emf.cdo.server.rest feature installs the REST core and its Jetty Core and Jakarta Servlet
 adapters. Maven deployments use the same three artifacts: org.eclipse.emf.cdo.server.rest contains the
@@ -125,11 +125,14 @@ service before forwarding requests. See REST Architecture for repository-session
 </ul>
 
 
-<h2><a name="Doc_RepositoryExposure"></a>2&nbsp;&nbsp;Configuring repository exposure<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_RepositoryExposure" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_RepositoryExposure"></a>2&nbsp;&nbsp;Configuring repository exposure<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_RepositoryExposure" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 Add a rest contribution inside each repository that should be exposed. The service name groups contributions
 into one service and listener; the alias is the REST route name. Repositories without an explicit contribution are
-not exposed through that service. Contributions to one service must use the same transport and limit settings.
+not exposed through that service. Contributions to one service must use the same transport and limit settings. An
+authenticator is configured separately for each repository alias. An alias without an authenticator remains
+anonymous only when no CDO permission manager protects its repository; exposing a protected repository without an
+authenticator is rejected.
 
 
 <div class="snippet" style="margin-left:24px;" align="left">
@@ -150,21 +153,36 @@ not exposed through that service. Contributions to one service must use the same
             <code>
 </font><font color="#0000e1">&lt;cdoServer&gt;</font><font color="#000080"><br/>
 <br/>
+&nbsp;&nbsp;</font><font color="#3f7f5f">&lt;!--&nbsp;An&nbsp;unprotected&nbsp;repository&nbsp;with&nbsp;no&nbsp;authenticator&nbsp;is&nbsp;accessible&nbsp;anonymously.&nbsp;--&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;</font><font color="#0000e1">&lt;repository&nbsp;name=</font><font color="#000080">"repo1"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;store&nbsp;type=</font><font color="#000080">"db"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;rest&nbsp;service=</font><font color="#000080">"company-api"<font color="#0000e1">&nbsp;alias=</font><font color="#000080">"company"<font color="#0000e1"><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&nbsp;userIDRetentionTimeout=</font><font color="#000080">"-1"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;transport&nbsp;type=</font><font color="#000080">"jetty"<font color="#0000e1">&nbsp;host=</font><font color="#000080">"127.0.0.1"<font color="#0000e1">&nbsp;port=</font><font color="#000080">"8080"<font color="#0000e1">&nbsp;path=</font><font color="#000080">"/cdo"<font color="#0000e1">&nbsp;tls=</font><font color="#000080">"false"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/rest&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;</font><font color="#0000e1">&lt;/repository&gt;</font><font color="#000080"><br/>
 <br/>
+&nbsp;&nbsp;</font><font color="#3f7f5f">&lt;!--&nbsp;This&nbsp;repository&nbsp;has&nbsp;CDO&nbsp;authorization;&nbsp;each&nbsp;REST&nbsp;request&nbsp;is&nbsp;mapped&nbsp;to&nbsp;a&nbsp;CDO&nbsp;user&nbsp;ID&nbsp;by&nbsp;its&nbsp;bearer&nbsp;token.&nbsp;--&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;</font><font color="#0000e1">&lt;repository&nbsp;name=</font><font color="#000080">"repo2"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;store&nbsp;type=</font><font color="#000080">"db"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;securityManager&nbsp;type=</font><font color="#000080">"default"<font color="#0000e1">&nbsp;description=</font><font color="#000080">"/security:annotation:home(/home)"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;permissionCache&nbsp;type=</font><font color="#000080">"default"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/securityManager&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;rest&nbsp;service=</font><font color="#000080">"company-api"<font color="#0000e1">&nbsp;alias=</font><font color="#000080">"catalog"<font color="#0000e1"><br/>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;maxRequestBytes=</font><font color="#000080">"1048576"<font color="#0000e1">&nbsp;maxOperations=</font><font color="#000080">"1000"<font color="#0000e1">&nbsp;maxGraphObjects=</font><font color="#000080">"10000"<font color="#0000e1">&nbsp;userIDRetentionTimeout=</font><font color="#000080">"0"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;authenticator&nbsp;type=</font><font color="#000080">"bearer"<font color="#0000e1">&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;token&nbsp;value=</font><font color="#000080">"$$$system_property(cdo.rest.token)$$$"<font color="#0000e1">&nbsp;userID=</font><font color="#000080">"$$$system_property(cdo.rest.userID)$$$"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;token&nbsp;value=</font><font color="#000080">"$$$system_property(cdo.rest.backupToken)$$$"<font color="#0000e1">&nbsp;userID=</font><font color="#000080">"$$$system_property(cdo.rest.userID)$$$"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/authenticator&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;transport&nbsp;type=</font><font color="#000080">"jetty"<font color="#0000e1">&nbsp;host=</font><font color="#000080">"127.0.0.1"<font color="#0000e1">&nbsp;port=</font><font color="#000080">"8080"<font color="#0000e1">&nbsp;path=</font><font color="#000080">"/cdo"<font color="#0000e1">&nbsp;tls=</font><font color="#000080">"false"<font color="#0000e1">/&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;&nbsp;&nbsp;</font><font color="#0000e1">&lt;/rest&gt;</font><font color="#000080"><br/>
 &nbsp;&nbsp;</font><font color="#0000e1">&lt;/repository&gt;</font><font color="#000080"><br/>
+<br/>
+&nbsp;&nbsp;</font><font color="#3f7f5f">&lt;!--<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;For&nbsp;a&nbsp;host&nbsp;transport&nbsp;that&nbsp;supplies&nbsp;an&nbsp;authenticated&nbsp;Servlet&nbsp;principal,&nbsp;select:<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&lt;authenticator&nbsp;type="principal"/&gt;<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;The&nbsp;standalone&nbsp;Jetty&nbsp;transport&nbsp;does&nbsp;not&nbsp;create&nbsp;a&nbsp;principal&nbsp;by&nbsp;itself.<br/>
+&nbsp;&nbsp;--&gt;</font><font color="#000080"><br/>
 <br/>
 </font><font color="#0000e1">&lt;/cdoServer&gt;</font><font color="#000080"><br/>
 </font>            </code>
@@ -179,13 +197,17 @@ not exposed through that service. Contributions to one service must use the same
  exposes two repository aliases through one loopback listener.
 <p>
 A repository provider may also be supplied programmatically. Enumerable providers make their configured aliases
-available at GET /api/cdo/v1/repositories; lookup-only providers still support direct routes.<p><b>See Also:</b></p>
+available at GET /api/cdo/v1/repositories; lookup-only providers still support direct routes. The
+userIDRetentionTimeout attribute controls permission-manager identity state in milliseconds: -1
+retains it until the REST session is deactivated, 0 releases it when the last concurrent request completes,
+and a positive value releases it after that much inactivity. The default is -1; values below -1
+are invalid.<p><b>See Also:</b></p>
 <ul>
 	<li><a href="Doc01_ConfiguringRepositories.html" title="Article in CDO Model Repository Documentation">Configuring Repositories</a></li>
 </ul>
 
 
-<h2><a name="Doc_ServiceLimits"></a>3&nbsp;&nbsp;Configuring service limits<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_ServiceLimits" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_ServiceLimits"></a>3&nbsp;&nbsp;Configuring service limits<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_ServiceLimits" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 A mutable CDORestConfiguration can be adjusted with its setters before it is passed to a service. The
 service adopts a defensive copy, so later caller changes do not alter the running service. XML attributes on
@@ -220,7 +242,7 @@ XML attributes use the same setting names without the property prefix. Operation
 request and response traversal; they do not impose extra limits on the number of existing CDO objects or descendants
 affected indirectly by an otherwise valid repository modification.
 
-<h2><a name="Doc_TransportAndAccessProtection"></a>4&nbsp;&nbsp;Selecting transports and TLS<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_TransportAndAccessProtection" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_TransportAndAccessProtection"></a>4&nbsp;&nbsp;Selecting transports and TLS<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_TransportAndAccessProtection" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 The native Jetty adapter owns its listener when configured as a REST transport. It binds to loopback by default,
 accepts an explicit host and port, and can use TLS with the existing JSSE keystore configuration. TLS is an
@@ -228,23 +250,46 @@ operator choice independent of the bind address; a non-loopback HTTP listener ca
 reverse proxy or network boundary. The Jakarta Servlet adapter is mounted by its host and uses the host's listener,
 TLS, and lifecycle configuration.
 <p>
-The REST service does not authenticate HTTP callers or enforce CDO repository authorization. Operators must protect
-exposed routes using suitable network and HTTP controls. Use the repository provider and XML contributions to limit
-which repository aliases are reachable. TLS protects transport confidentiality and integrity but does not provide
-caller authentication or CDO authorization.<p><b>See Also:</b></p>
+The service supports repository-specific authentication. The built-in bearer authenticator checks each
+request's bearer token against configured token mappings and maps it to an opaque CDO user ID. Configure token
+values through trusted deployment properties or a secret store; REST does not issue, rotate, or refresh tokens.
+Static bearer credentials must be sent only over TLS because anyone who can observe a token can replay it. JWT
+validation is not built in; applications can integrate an external identity provider through a custom
+CDORestAuthenticator. Such an implementation can be registered with an AnnotationFactory in the
+org.eclipse.emf.cdo.server.rest.authenticators product group and selected by its factory type in XML.
+<p>
+Authentication maps a request credential or a trusted transport principal to a CDO user ID. Authorization is a
+separate decision made by the repository's existing permission manager. The built-in principal
+authenticator uses the exact name from CDORestRequest.getPrincipal(); the Jakarta Servlet adapter supplies
+the host container's HttpServletRequest.getUserPrincipal(), while arbitrary identity headers are never
+trusted. Use it only when the host transport actually supplies an authenticated principal.
+<p>
+The authenticator runs for every repository-specific request. Identity retention only reuses permission-manager
+user information and caches; it does not cache successful authentication or extend credential validity. Reads
+evaluate the effective permission at the selected branch point. A revision with permission NONE is still
+returned with its object identity and type, but protected features and ordinary metadata are omitted; CDO resource
+path features remain available for namespace navigation. The optional metadata=permission selection
+reports the effective NONE, READ, or WRITE permission. Denied writes return HTTP 403 and
+continue to use native CDO commit authorization. Missing or invalid credentials return HTTP 401 and may include
+WWW-Authenticate. Public discovery and OpenAPI remain accessible.
+<p>
+Use the repository provider and XML contributions to limit which aliases are reachable. TLS protects transport
+confidentiality and integrity; it does not decide which caller may access a CDO object.<p><b>See Also:</b></p>
 <ul>
 	<li><a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Article in CDO Model Repository Documentation">Managing Security</a></li>
 </ul>
 
 
-<h2><a name="Doc_DiscoveryAndTransactions"></a>5&nbsp;&nbsp;Discovering the API and understanding commit behavior<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc04_CDO_REST.html%23Doc_DiscoveryAndTransactions" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_DiscoveryAndTransactions"></a>5&nbsp;&nbsp;Discovering the API and understanding commit behavior<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_DiscoveryAndTransactions" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 Clients can fetch discovery data from /.well-known/cdo-rest, effective limits from
 /api/cdo/v1/capabilities, and the canonical OpenAPI 3.1 document from /api/cdo/v1/openapi.json. The
 OpenAPI specification is served from the REST core bundle and the generated HTML reference is packaged by the CDO
 documentation bundle.
 <p>
-Graph reads use a captured branch point for repositories with auditing. Non-auditing repositories provide current
+Graph reads use a captured branch point for repositories with auditing. A reduced read remains HTTP 200 and omits
+features the caller cannot read; it does not mutate the shared cached CDO revision. Clients can request effective
+permission metadata with metadata=permission. Non-auditing repositories provide current
 snapshot reads but cannot guarantee that separately loaded revisions all reflect the same instant during concurrent
 commits. Historical reads require auditing. REST modification batches use ordinary CDO commit validation,
 notifications, and optimistic conflict handling. Once the repository commit succeeds, a later HTTP response-stream

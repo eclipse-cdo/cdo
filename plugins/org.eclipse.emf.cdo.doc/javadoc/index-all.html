@@ -2443,6 +2443,14 @@ to another handler.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryUserManager.html#authenticate(java.lang.String,char%5B%5D)" class="member-name-link">authenticate(String, char[])</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryUserManager.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryUserManager</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate(CDORestRequest, IRepository)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></dt>
+<dd>
+<div class="block">Authenticates one request for the addressed repository.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate(CDORestRequest, IRepository)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate(CDORestRequest, IRepository)</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/admin/CDORepositoryConfigurationManager.html#authenticateAdministrator()" class="member-name-link">authenticateAdministrator()</a> - Method in interface org.eclipse.emf.cdo.server.admin.<a href="org/eclipse/emf/cdo/server/admin/CDORepositoryConfigurationManager.html" title="interface in org.eclipse.emf.cdo.server.admin">CDORepositoryConfigurationManager</a></dt>
 <dd>
 <div class="block">Authenticates the user as a server administrator, if applicable.</div>
@@ -2576,6 +2584,10 @@ could not be authorized.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/util/ReviewsOperationAuthorizer.html#authorizeAuthor(org.eclipse.emf.cdo.session.CDOSession,org.eclipse.net4j.util.security.operations.AuthorizableOperation)" class="member-name-link">authorizeAuthor(CDOSession, AuthorizableOperation)</a> - Method in class org.eclipse.emf.cdo.lm.reviews.util.<a href="org/eclipse/emf/cdo/lm/reviews/util/ReviewsOperationAuthorizer.html" title="class in org.eclipse.emf.cdo.lm.reviews.util">ReviewsOperationAuthorizer</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/IPermissionManager.html#authorizeCommitDelegation(org.eclipse.emf.cdo.server.ISession,java.lang.String)" class="member-name-link">authorizeCommitDelegation(ISession, String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IPermissionManager.html" title="interface in org.eclipse.emf.cdo.server">IPermissionManager</a></dt>
+<dd>
+<div class="block">Authorizes a CDO session to execute a delegated commit under a user ID.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/ui/Authorizer.html#AUTHORIZED" class="member-name-link">AUTHORIZED</a> - Static variable in class org.eclipse.emf.cdo.ui.<a href="org/eclipse/emf/cdo/ui/Authorizer.html" title="class in org.eclipse.emf.cdo.ui">Authorizer</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/AbstractOperationAuthorizer.html#authorizeOperation(CONTEXT,java.util.Map)" class="member-name-link">authorizeOperation(CONTEXT, Map)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/AbstractOperationAuthorizer.html" title="class in org.eclipse.emf.cdo.spi.server">AbstractOperationAuthorizer</a></dt>
@@ -6169,6 +6181,22 @@ stack inspection in <a href="org/eclipse/emf/cdo/eresource/impl/CDOResourceFacto
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/util/CDOResourceNodeNotFoundException.html#%3Cinit%3E(java.lang.Throwable)" class="member-name-link">CDOResourceNodeNotFoundException(Throwable)</a> - Constructor for exception class org.eclipse.emf.cdo.common.util.<a href="org/eclipse/emf/cdo/common/util/CDOResourceNodeNotFoundException.html" title="class in org.eclipse.emf.cdo.common.util">CDOResourceNodeNotFoundException</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestAuthenticationException</a> - Exception Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Reports missing or invalid authentication information at the REST boundary.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html#%3Cinit%3E(java.lang.String)" class="member-name-link">CDORestAuthenticationException(String)</a> - Constructor for exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestAuthenticationException</a></dt>
+<dd>
+<div class="block">Creates an authentication failure without an HTTP challenge.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html#%3Cinit%3E(java.lang.String,java.lang.String)" class="member-name-link">CDORestAuthenticationException(String, String)</a> - Constructor for exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestAuthenticationException</a></dt>
+<dd>
+<div class="block">Creates an authentication failure with an optional HTTP authentication challenge.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a> - Interface in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Authenticates one REST request and maps its trusted credentials to an opaque CDO user ID.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
 <dd>
 <div class="block">Mutable configuration for one CDO REST service.</div>
@@ -6214,6 +6242,10 @@ values when no property is set.</div>
 <dd>
 <div class="block">Creates a configured Jetty listener.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server.rest">CDORestRepositoryProvider</a> - Interface in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Provides repository-specific REST authentication and identity-retention settings in addition to repository lookup.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
 <dd>
 <div class="block">Describes one HTTP request at the transport-neutral REST service boundary.</div>
@@ -6225,6 +6257,10 @@ values when no property is set.</div>
 <dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map)" class="member-name-link">CDORestRequest(String, String, String, String, InputStream, Map)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
 <dd>
 <div class="block">Creates a request description including its HTTP headers.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#%3Cinit%3E(java.lang.String,java.lang.String,java.lang.String,java.lang.String,java.io.InputStream,java.util.Map,java.security.Principal)" class="member-name-link">CDORestRequest(String, String, String, String, InputStream, Map, Principal)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Creates a request description including headers and a principal asserted by a trusted transport integration.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/rest/CDORestResponse.html" class="type-name-link" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a> - Interface in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
 <dd>
@@ -10224,6 +10260,11 @@ internal lock.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/lm/util/LMOperations.html#CREATE_STREAM" class="member-name-link">CREATE_STREAM</a> - Static variable in interface org.eclipse.emf.cdo.lm.util.<a href="org/eclipse/emf/cdo/lm/util/LMOperations.html" title="interface in org.eclipse.emf.cdo.lm.util">LMOperations</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/InternalSession.html#CREATE_THREAD_LOCAL_USER_ID_HOLDER" class="member-name-link">CREATE_THREAD_LOCAL_USER_ID_HOLDER</a> - Static variable in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalSession.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalSession</a></dt>
+<dd>
+<div class="block">Selects a thread-local user ID holder for protocol-free sessions constructed synchronously inside the current
+lexical scope.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/util/ReviewsOperations.html#CREATE_TOPIC" class="member-name-link">CREATE_TOPIC</a> - Static variable in interface org.eclipse.emf.cdo.lm.reviews.util.<a href="org/eclipse/emf/cdo/lm/reviews/util/ReviewsOperations.html" title="interface in org.eclipse.emf.cdo.lm.reviews.util">ReviewsOperations</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/embedded/CDOEmbeddedRepositoryConfig.html#createAcceptor(org.eclipse.net4j.util.container.IManagedContainer)" class="member-name-link">createAcceptor(IManagedContainer)</a> - Method in class org.eclipse.emf.cdo.server.embedded.<a href="org/eclipse/emf/cdo/server/embedded/CDOEmbeddedRepositoryConfig.html" title="class in org.eclipse.emf.cdo.server.embedded">CDOEmbeddedRepositoryConfig</a></dt>
@@ -13912,6 +13953,8 @@ registry</code></a> has been deactivated, that is the repository been stopped or
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.jetty.<a href="org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" title="class in org.eclipse.emf.cdo.server.rest.jetty">CDORestJettyServer</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/DelegatingCDORevisionManager.html" title="class in org.eclipse.emf.cdo.spi.common.revision">DelegatingCDORevisionManager</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.Rolling.html#doActivate()" class="member-name-link">doActivate()</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.Rolling.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryActivityLog.Rolling</a></dt>
@@ -13943,6 +13986,8 @@ registry</code></a> has been deactivated, that is the repository been stopped or
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html#doBeforeActivate()" class="member-name-link">doBeforeActivate()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverAgent.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverAgent</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html#doBeforeActivate()" class="member-name-link">doBeforeActivate()</a> - Method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverMonitor</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#doBeforeActivate()" class="member-name-link">doBeforeActivate()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/CDORevisionCrawler.OutputStreamHandler.html#doBeginRevision(org.eclipse.emf.cdo.common.revision.CDORevision)" class="member-name-link">doBeginRevision(CDORevision)</a> - Method in class org.eclipse.emf.cdo.common.revision.<a href="org/eclipse/emf/cdo/common/revision/CDORevisionCrawler.OutputStreamHandler.html" title="class in org.eclipse.emf.cdo.common.revision">CDORevisionCrawler.OutputStreamHandler</a></dt>
 <dd>
@@ -16242,6 +16287,14 @@ specified <a href="org/eclipse/emf/cdo/server/IQueryContext.html" title="interfa
 <dd>
 <div class="block">The factory type of the default model evolution support implementation.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html#FACTORY_TYPE" class="member-name-link">FACTORY_TYPE</a> - Static variable in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a></dt>
+<dd>
+<div class="block">Annotation-factory type used for principal authentication configuration.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#FACTORY_TYPE" class="member-name-link">FACTORY_TYPE</a> - Static variable in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>
+<div class="block">Annotation-factory type for static bearer-token mappings.</div>
+</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/DefaultCDOMerger.PerFeature.ManyValued.DuplicateResolutionPolicy.html#FAIL" class="member-name-link">FAIL</a> - Enum constant in enum class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/DefaultCDOMerger.PerFeature.ManyValued.DuplicateResolutionPolicy.html" title="enum class in org.eclipse.emf.spi.cdo">DefaultCDOMerger.PerFeature.ManyValued.DuplicateResolutionPolicy</a></dt>
 <dd>
 <div class="block">Report the uniqueness collision as a merge conflict.</div>
@@ -17795,6 +17848,10 @@ authenticate administrative operations in handling incoming signals.</div>
 <div class="deprecation-comment">As of 4.2 use <code>IPasswordCredentialsProvider.Provider.getCredentialsProvider()</code></div>
 </div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html#getAuthenticator(java.lang.String)" class="member-name-link">getAuthenticator(String)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestRepositoryProvider</a></dt>
+<dd>
+<div class="block">Returns the authenticator configured for one exposed repository alias.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html#getAuthenticator(java.lang.String,java.lang.String)" class="member-name-link">getAuthenticator(String, String)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryConfigurator</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html#getAuthenticator(org.w3c.dom.Element)" class="member-name-link">getAuthenticator(Element)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryConfigurator.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryConfigurator</a></dt>
@@ -18544,6 +18601,16 @@ repository of this session.</div>
 <div class="block">Returns the meta object for the attribute '<a href="org/eclipse/emf/cdo/eresource/CDOTextResource.html#getEncoding()"><code><em>Encoding</em></code></a>'.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/eresource/impl/EresourcePackageImpl.html#getCDOTextResource_Encoding()" class="member-name-link">getCDOTextResource_Encoding()</a> - Method in class org.eclipse.emf.cdo.eresource.impl.<a href="org/eclipse/emf/cdo/eresource/impl/EresourcePackageImpl.html" title="class in org.eclipse.emf.cdo.eresource.impl">EresourcePackageImpl</a></dt>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html#getChallenge()" class="member-name-link">getChallenge()</a> - Method in exception class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestAuthenticationException</a></dt>
+<dd>
+<div class="block">Returns the optional value to send in the <code>WWW-Authenticate</code> response header.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html#getChallenge()" class="member-name-link">getChallenge()</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></dt>
+<dd>
+<div class="block">Returns an optional HTTP authentication challenge for missing or invalid credentials.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#getChallenge()" class="member-name-link">getChallenge()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/Delivery.html#getChange()" class="member-name-link">getChange()</a> - Method in interface org.eclipse.emf.cdo.lm.<a href="org/eclipse/emf/cdo/lm/Delivery.html" title="interface in org.eclipse.emf.cdo.lm">Delivery</a></dt>
 <dd>
 <div class="block">Returns the value of the '<em><b>Change</b></em>' reference.</div>
@@ -20721,6 +20788,11 @@ depth-first traversal order.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/CDONet4jServerUtil.html#getFailoverMonitor(org.eclipse.net4j.util.container.IManagedContainer,java.lang.String,java.lang.String)" class="member-name-link">getFailoverMonitor(IManagedContainer, String, String)</a> - Static method in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/CDONet4jServerUtil.html" title="class in org.eclipse.emf.cdo.server.net4j">CDONet4jServerUtil</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/InternalCommitContext.html#getFailure()" class="member-name-link">getFailure()</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalCommitContext.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalCommitContext</a></dt>
+<dd>
+<div class="block">Returns the exception that caused this commit context to roll back, when the failure originated during commit
+processing.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/revision/delta/CDOFeatureDelta.html#getFeature()" class="member-name-link">getFeature()</a> - Method in interface org.eclipse.emf.cdo.common.revision.delta.<a href="org/eclipse/emf/cdo/common/revision/delta/CDOFeatureDelta.html" title="interface in org.eclipse.emf.cdo.common.revision.delta">CDOFeatureDelta</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/db/mapping/AbstractTypeMapping.html#getFeature()" class="member-name-link">getFeature()</a> - Method in class org.eclipse.emf.cdo.server.db.mapping.<a href="org/eclipse/emf/cdo/server/db/mapping/AbstractTypeMapping.html" title="class in org.eclipse.emf.cdo.server.db.mapping">AbstractTypeMapping</a></dt>
@@ -23610,6 +23682,18 @@ cache, <code>null</code> otherwise.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/session/CDOSessionConfiguration.html#getOneTimeLoginToken()" class="member-name-link">getOneTimeLoginToken()</a> - Method in interface org.eclipse.emf.cdo.session.<a href="org/eclipse/emf/cdo/session/CDOSessionConfiguration.html" title="interface in org.eclipse.emf.cdo.session">CDOSessionConfiguration</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html#getOpenAPISecurityScheme()" class="member-name-link">getOpenAPISecurityScheme()</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></dt>
+<dd>
+<div class="block">Returns an optional OpenAPI Security Scheme object for this authenticator.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#getOpenAPISecurityScheme()" class="member-name-link">getOpenAPISecurityScheme()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html#getOpenAPISecuritySchemeName()" class="member-name-link">getOpenAPISecuritySchemeName()</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></dt>
+<dd>
+<div class="block">Returns an optional stable name for an OpenAPI security scheme supplied by this authenticator.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#getOpenAPISecuritySchemeName()" class="member-name-link">getOpenAPISecuritySchemeName()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/session/CDOSessionConfiguration.SessionOpenedEvent.html#getOpenedSession()" class="member-name-link">getOpenedSession()</a> - Method in interface org.eclipse.emf.cdo.session.<a href="org/eclipse/emf/cdo/session/CDOSessionConfiguration.SessionOpenedEvent.html" title="interface in org.eclipse.emf.cdo.session">CDOSessionConfiguration.SessionOpenedEvent</a></dt>
 <dd>
 <div class="block">Returns the session that was opened.</div>
@@ -24374,6 +24458,10 @@ prefetch.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/common/model/CDOModelUtil.html#getPrimitiveType(java.lang.Class)" class="member-name-link">getPrimitiveType(Class)</a> - Static method in class org.eclipse.emf.cdo.common.model.<a href="org/eclipse/emf/cdo/common/model/CDOModelUtil.html" title="class in org.eclipse.emf.cdo.common.model">CDOModelUtil</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html#getPrincipal()" class="member-name-link">getPrincipal()</a> - Method in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></dt>
+<dd>
+<div class="block">Returns the optional principal supplied by a trusted transport integration.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/model/CDOType.Handler.html#getPriority()" class="member-name-link">getPriority()</a> - Method in class org.eclipse.emf.cdo.common.model.<a href="org/eclipse/emf/cdo/common/model/CDOType.Handler.html" title="class in org.eclipse.emf.cdo.common.model">CDOType.Handler</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/lm/reviews/util/ModelReferenceExtractorRegistry.html#getPriority()" class="member-name-link">getPriority()</a> - Method in class org.eclipse.emf.cdo.lm.reviews.util.<a href="org/eclipse/emf/cdo/lm/reviews/util/ModelReferenceExtractorRegistry.html" title="class in org.eclipse.emf.cdo.lm.reviews.util">ModelReferenceExtractorRegistry</a></dt>
@@ -28712,6 +28800,10 @@ message or not.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.OpenSessionResult.html#getUserID()" class="member-name-link">getUserID()</a> - Method in class org.eclipse.emf.spi.cdo.<a href="org/eclipse/emf/spi/cdo/CDOSessionProtocol.OpenSessionResult.html" title="class in org.eclipse.emf.spi.cdo">CDOSessionProtocol.OpenSessionResult</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html#getUserIDRetentionTimeout(java.lang.String)" class="member-name-link">getUserIDRetentionTimeout(String)</a> - Method in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestRepositoryProvider</a></dt>
+<dd>
+<div class="block">Returns the inactivity retention timeout for security identities used through one repository alias.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/ui/UserInfo.Manager.UserChangedEvent.html#getUserInfo()" class="member-name-link">getUserInfo()</a> - Method in class org.eclipse.emf.cdo.ui.<a href="org/eclipse/emf/cdo/ui/UserInfo.Manager.UserChangedEvent.html" title="class in org.eclipse.emf.cdo.ui">UserInfo.Manager.UserChangedEvent</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/IRepositoryProtector.html#getUserInfo(java.lang.String)" class="member-name-link">getUserInfo(String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IRepositoryProtector.html" title="interface in org.eclipse.emf.cdo.server">IRepositoryProtector</a></dt>
@@ -38540,9 +38632,17 @@ infrastructure obtains repositories and other dependencies.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.net4j.<a href="org/eclipse/emf/cdo/server/net4j/FailoverMonitor.html" title="class in org.eclipse.emf.cdo.server.net4j">FailoverMonitor</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></dt>
+<dd>
+<div class="block">Managed-container product group used to create authenticator instances from repository-exposure configuration.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in interface org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/CDORestTransport.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a></dt>
 <dd>
 <div class="block">Product group used to discover transport implementations through the Net4j managed-container factory registry.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>
+<div class="block">Managed-container product group for REST request authenticators.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/server/spi/admin/CDOAdminHandler.Factory.html#PRODUCT_GROUP" class="member-name-link">PRODUCT_GROUP</a> - Static variable in class org.eclipse.emf.cdo.server.spi.admin.<a href="org/eclipse/emf/cdo/server/spi/admin/CDOAdminHandler.Factory.html" title="class in org.eclipse.emf.cdo.server.spi.admin">CDOAdminHandler.Factory</a></dt>
 <dd>&nbsp;</dd>
@@ -39837,6 +39937,10 @@ the registered annotation validator of the annotation source.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/db/IBatchingContext.html#releaseStatement(org.eclipse.net4j.db.BatchedStatement)" class="member-name-link">releaseStatement(BatchedStatement)</a> - Method in interface org.eclipse.emf.cdo.server.db.<a href="org/eclipse/emf/cdo/server/db/IBatchingContext.html" title="interface in org.eclipse.emf.cdo.server.db">IBatchingContext</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/IPermissionManager.html#releaseUserID(java.lang.String)" class="member-name-link">releaseUserID(String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IPermissionManager.html" title="interface in org.eclipse.emf.cdo.server">IPermissionManager</a></dt>
+<dd>
+<div class="block">Releases security state previously acquired through <a href="org/eclipse/emf/cdo/server/IPermissionManager.html#retainUserID(java.lang.String)"><code>IPermissionManager.retainUserID(String)</code></a>.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/transaction/CDOPushTransaction.html#reload(org.eclipse.emf.cdo.CDOObject...)" class="member-name-link">reload(CDOObject...)</a> - Method in class org.eclipse.emf.cdo.transaction.<a href="org/eclipse/emf/cdo/transaction/CDOPushTransaction.html" title="class in org.eclipse.emf.cdo.transaction">CDOPushTransaction</a></dt>
 <dd>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span></div>
@@ -40902,6 +41006,11 @@ resource sets based on context objects (usually <a href="org/eclipse/emf/cdo/com
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/StoreAccessorPool.html#retainStoreAccessors(int)" class="member-name-link">retainStoreAccessors(int)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/StoreAccessorPool.html" title="class in org.eclipse.emf.cdo.spi.server">StoreAccessorPool</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/server/IPermissionManager.html#retainUserID(java.lang.String)" class="member-name-link">retainUserID(String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IPermissionManager.html" title="interface in org.eclipse.emf.cdo.server">IPermissionManager</a></dt>
+<dd>
+<div class="block">Retains resource-associated security state for a user ID used by a session without a corresponding authenticated
+CDO protocol session.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/session/CDORetryExceptionHandler.html#RETRY_FOREVER" class="member-name-link">RETRY_FOREVER</a> - Static variable in class org.eclipse.emf.cdo.session.<a href="org/eclipse/emf/cdo/session/CDORetryExceptionHandler.html" title="class in org.eclipse.emf.cdo.session">CDORetryExceptionHandler</a></dt>
 <dd>
 <div class="block">The value used to retry a failed operation without a retry limit.</div>
@@ -42201,6 +42310,14 @@ change for the receiving session.</div>
 <dt><a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html#SERVICE_ATTRIBUTE" class="member-name-link">SERVICE_ATTRIBUTE</a> - Static variable in class org.eclipse.emf.cdo.server.rest.servlet.jakarta.<a href="org/eclipse/emf/cdo/server/rest/servlet/jakarta/CDORestServlet.html" title="class in org.eclipse.emf.cdo.server.rest.servlet.jakarta">CDORestServlet</a></dt>
 <dd>
 <div class="block">Servlet context attribute used by the no-argument constructor to find the programmatically configured service.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Maps a principal supplied by a trusted HTTP transport to its CDO user ID.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html#%3Cinit%3E()" class="member-name-link">ServletPrincipalAuthenticator()</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a></dt>
+<dd>
+<div class="block">Creates the transport-neutral principal authenticator.</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.html#sessionClosed(org.eclipse.emf.cdo.server.ISession,int)" class="member-name-link">sessionClosed(ISession, int)</a> - Method in class org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/RepositoryActivityLog.html" title="class in org.eclipse.emf.cdo.spi.server">RepositoryActivityLog</a></dt>
 <dd>&nbsp;</dd>
@@ -45311,6 +45428,14 @@ sequence baseline.</div>
 <dd>
 <div class="block">This constructs an instance from a factory and a notifier.</div>
 </dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a> - Class in <a href="org/eclipse/emf/cdo/server/rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a></dt>
+<dd>
+<div class="block">Authenticates opaque bearer tokens against an immutable mapping configured for one repository exposure.</div>
+</dd>
+<dt><a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html#%3Cinit%3E(org.eclipse.net4j.util.container.IManagedContainer,org.eclipse.net4j.util.collection.Tree)" class="member-name-link">StaticBearerTokenAuthenticator(IManagedContainer, Tree)</a> - Constructor for class org.eclipse.emf.cdo.server.rest.<a href="org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></dt>
+<dd>
+<div class="block">Creates an authenticator from a repository exposure tree.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/expressions/impl/FunctionInvocationImpl.html#staticModifier()" class="member-name-link">staticModifier()</a> - Method in class org.eclipse.emf.cdo.expressions.impl.<a href="org/eclipse/emf/cdo/expressions/impl/FunctionInvocationImpl.html" title="class in org.eclipse.emf.cdo.expressions.impl">FunctionInvocationImpl</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/expressions/impl/InvocationImpl.html#staticModifier()" class="member-name-link">staticModifier()</a> - Method in class org.eclipse.emf.cdo.expressions.impl.<a href="org/eclipse/emf/cdo/expressions/impl/InvocationImpl.html" title="class in org.eclipse.emf.cdo.expressions.impl">InvocationImpl</a></dt>
@@ -47896,6 +48021,10 @@ was changed.</div>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>&nbsp;</div>
 </dd>
 <dt><a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html#validateUser(org.eclipse.emf.cdo.security.User,org.eclipse.emf.common.util.DiagnosticChain,java.util.Map)" class="member-name-link">validateUser(User, DiagnosticChain, Map)</a> - Method in class org.eclipse.emf.cdo.security.util.<a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html" title="class in org.eclipse.emf.cdo.security.util">SecurityValidator</a></dt>
+<dt><a href="org/eclipse/emf/cdo/server/IPermissionManager.html#validateUserID(java.lang.String)" class="member-name-link">validateUserID(String)</a> - Method in interface org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/IPermissionManager.html" title="interface in org.eclipse.emf.cdo.server">IPermissionManager</a></dt>
+<dd>
+<div class="block">Validates a user ID that has already been authenticated by the caller.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html#validateUserPassword(org.eclipse.emf.cdo.security.UserPassword,org.eclipse.emf.common.util.DiagnosticChain,java.util.Map)" class="member-name-link">validateUserPassword(UserPassword, DiagnosticChain, Map)</a> - Method in class org.eclipse.emf.cdo.security.util.<a href="org/eclipse/emf/cdo/security/util/SecurityValidator.html" title="class in org.eclipse.emf.cdo.security.util">SecurityValidator</a></dt>
 <dd>
 <div class="block">No user, not even the Administrator, is permitted to read the properties of a
@@ -48896,8 +49025,17 @@ timeout has expired.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/spi/common/revision/ManagedRevisionProvider.WithSynthetics.html#%3Cinit%3E(org.eclipse.emf.cdo.common.revision.CDORevisionManager,org.eclipse.emf.cdo.common.branch.CDOBranchPoint)" class="member-name-link">WithSynthetics(CDORevisionManager, CDOBranchPoint)</a> - Constructor for class org.eclipse.emf.cdo.spi.common.revision.<a href="org/eclipse/emf/cdo/spi/common/revision/ManagedRevisionProvider.WithSynthetics.html" title="class in org.eclipse.emf.cdo.spi.common.revision">ManagedRevisionProvider.WithSynthetics</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/InternalSession.html#withThreadLocalUserIDHolder(java.util.function.Supplier)" class="member-name-link">withThreadLocalUserIDHolder(Supplier)</a> - Static method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalSession.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalSession</a></dt>
+<dd>
+<div class="block">Executes an operation while marking protocol-free session construction on the current thread to use a
+thread-local user ID holder.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/server/spi/security/InternalSecurityManager.CommitHandler2.WithUser.html#%3Cinit%3E()" class="member-name-link">WithUser()</a> - Constructor for class org.eclipse.emf.cdo.server.spi.security.<a href="org/eclipse/emf/cdo/server/spi/security/InternalSecurityManager.CommitHandler2.WithUser.html" title="class in org.eclipse.emf.cdo.server.spi.security">InternalSecurityManager.CommitHandler2.WithUser</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/emf/cdo/spi/server/InternalSession.html#withUserID(java.lang.String,java.util.function.Supplier)" class="member-name-link">withUserID(String, Supplier)</a> - Method in interface org.eclipse.emf.cdo.spi.server.<a href="org/eclipse/emf/cdo/spi/server/InternalSession.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalSession</a></dt>
+<dd>
+<div class="block">Executes an operation with a temporary user ID visible through this session on the current thread.</div>
+</dd>
 <dt><a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html#work(org.eclipse.net4j.util.concurrent.Worker.WorkContext)" class="member-name-link">work(Worker.WorkContext)</a> - Method in class org.eclipse.emf.cdo.common.model.<a href="org/eclipse/emf/cdo/common/model/CDOPackageRegistryPopulator.html" title="class in org.eclipse.emf.cdo.common.model">CDOPackageRegistryPopulator</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html#work(org.eclipse.net4j.util.concurrent.Worker.WorkContext)" class="member-name-link">work(Worker.WorkContext)</a> - Method in class org.eclipse.emf.cdo.server.<a href="org/eclipse/emf/cdo/server/CDOServerBrowser.html" title="class in org.eclipse.emf.cdo.server">CDOServerBrowser</a></dt>

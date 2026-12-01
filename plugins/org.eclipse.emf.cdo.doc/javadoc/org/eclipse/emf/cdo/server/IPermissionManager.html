@@ -61,6 +61,10 @@ loadScripts(document, 'script');</script>
 <li><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,java.lang.String)" tabindex="0">getPermission(CDORevision, CDOBranchPoint, String)</a></li>
 <li><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,org.eclipse.emf.cdo.server.ISession)" tabindex="0">getPermission(CDORevision, CDOBranchPoint, ISession)</a></li>
 <li><a href="#hasAnyRule(org.eclipse.emf.cdo.server.ISession,java.util.Set)" tabindex="0">hasAnyRule(ISession, Set)</a></li>
+<li><a href="#validateUserID(java.lang.String)" tabindex="0">validateUserID(String)</a></li>
+<li><a href="#authorizeCommitDelegation(org.eclipse.emf.cdo.server.ISession,java.lang.String)" tabindex="0">authorizeCommitDelegation(ISession, String)</a></li>
+<li><a href="#retainUserID(java.lang.String)" tabindex="0">retainUserID(String)</a></li>
+<li><a href="#releaseUserID(java.lang.String)" tabindex="0">releaseUserID(String)</a></li>
 </ol>
 </li>
 </ol>
@@ -94,30 +98,52 @@ loadScripts(document, 'script');</script>
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab6" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab6', 3)" class="table-tab">Deprecated Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab5" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab5', 3)" class="table-tab">Default Methods</button><button id="method-summary-table-tab6" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab6', 3)" class="table-tab">Deprecated Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6"><code><a href="../common/security/CDOPermission.html" title="enum class in org.eclipse.emf.cdo.common.security">CDOPermission</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6"><code><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,java.lang.String)" class="member-name-link">getPermission</a><wbr>(<a href="../common/revision/CDORevision.html" title="interface in org.eclipse.emf.cdo.common.revision">CDORevision</a>&nbsp;revision,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#authorizeCommitDelegation(org.eclipse.emf.cdo.server.ISession,java.lang.String)" class="member-name-link">authorizeCommitDelegation</a><wbr>(<a href="ISession.html" title="interface in org.eclipse.emf.cdo.server">ISession</a>&nbsp;session,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Authorizes a CDO session to execute a delegated commit under a user ID.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6"><code><a href="../common/security/CDOPermission.html" title="enum class in org.eclipse.emf.cdo.common.security">CDOPermission</a></code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6"><code><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,java.lang.String)" class="member-name-link">getPermission</a><wbr>(<a href="../common/revision/CDORevision.html" title="interface in org.eclipse.emf.cdo.common.revision">CDORevision</a>&nbsp;revision,
  <a href="../common/branch/CDOBranchPoint.html" title="interface in org.eclipse.emf.cdo.common.branch">CDOBranchPoint</a>&nbsp;securityContext,
  <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6">
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3 method-summary-table-tab6">
 <div class="block"><span class="deprecated-label">Deprecated.</span>
 <div class="deprecation-comment">As of 4.2 call <a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,org.eclipse.emf.cdo.server.ISession)"><code>getPermission(CDORevision, CDOBranchPoint, ISession)</code></a>.</div>
 </div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="../common/security/CDOPermission.html" title="enum class in org.eclipse.emf.cdo.common.security">CDOPermission</a></code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,org.eclipse.emf.cdo.server.ISession)" class="member-name-link">getPermission</a><wbr>(<a href="../common/revision/CDORevision.html" title="interface in org.eclipse.emf.cdo.common.revision">CDORevision</a>&nbsp;revision,
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="../common/security/CDOPermission.html" title="enum class in org.eclipse.emf.cdo.common.security">CDOPermission</a></code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#getPermission(org.eclipse.emf.cdo.common.revision.CDORevision,org.eclipse.emf.cdo.common.branch.CDOBranchPoint,org.eclipse.emf.cdo.server.ISession)" class="member-name-link">getPermission</a><wbr>(<a href="../common/revision/CDORevision.html" title="interface in org.eclipse.emf.cdo.common.revision">CDORevision</a>&nbsp;revision,
  <a href="../common/branch/CDOBranchPoint.html" title="interface in org.eclipse.emf.cdo.common.branch">CDOBranchPoint</a>&nbsp;securityContext,
  <a href="ISession.html" title="interface in org.eclipse.emf.cdo.server">ISession</a>&nbsp;session)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#hasAnyRule(org.eclipse.emf.cdo.server.ISession,java.util.Set)" class="member-name-link">hasAnyRule</a><wbr>(<a href="ISession.html" title="interface in org.eclipse.emf.cdo.server">ISession</a>&nbsp;session,
- <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;? extends <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;rules)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>boolean</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#hasAnyRule(org.eclipse.emf.cdo.server.ISession,java.util.Set)" class="member-name-link">hasAnyRule</a><wbr>(<a href="ISession.html" title="interface in org.eclipse.emf.cdo.server">ISession</a>&nbsp;session,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Set.html" title="class or interface in java.util" class="external-link">Set</a>&lt;? extends <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;&nbsp;rules)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#releaseUserID(java.lang.String)" class="member-name-link">releaseUserID</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Releases security state previously acquired through <a href="#retainUserID(java.lang.String)"><code>retainUserID(String)</code></a>.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#retainUserID(java.lang.String)" class="member-name-link">retainUserID</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Retains resource-associated security state for a user ID used by a session without a corresponding authenticated
+CDO protocol session.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code>default void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5"><code><a href="#validateUserID(java.lang.String)" class="member-name-link">validateUserID</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab5">
+<div class="block">Validates a user ID that has already been authenticated by the caller.</div>
+</div>
 </div>
 </div>
 </div>
@@ -169,6 +195,91 @@ loadScripts(document, 'script');</script>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>4.3</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="validateUserID(java.lang.String)">
+<h3>validateUserID</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">validateUserID</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</span></div>
+<div class="block">Validates a user ID that has already been authenticated by the caller. This check is independent of any retained
+permission state and may be invoked for every authenticated request.
+<p>
+The default implementation does nothing so existing permission managers remain compatible. Implementations may
+reject unknown, locked, or otherwise unacceptable users by throwing a <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/SecurityException.html" title="class or interface in java.lang" class="external-link"><code>SecurityException</code></a>.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>userID</code> - the opaque user ID to validate</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/SecurityException.html" title="class or interface in java.lang" class="external-link">SecurityException</a></code> - if the user ID is not currently acceptable</dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="authorizeCommitDelegation(org.eclipse.emf.cdo.server.ISession,java.lang.String)">
+<h3>authorizeCommitDelegation</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">authorizeCommitDelegation</span><wbr><span class="parameters">(<a href="ISession.html" title="interface in org.eclipse.emf.cdo.server">ISession</a>&nbsp;session,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</span></div>
+<div class="block">Authorizes a CDO session to execute a delegated commit under a user ID.
+<p>
+The default implementation accepts delegation only to the authenticated session identity. A user ID is not
+considered authenticated merely because it is present on a session; the repository must have a session
+authenticator configured. The built-in security manager allows its administrators to delegate to another
+validated user. Other permission managers can override this method when they have an equivalent trusted
+service-identity policy.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>session</code> - the session that sent the delegated commit</dd>
+<dd><code>userID</code> - the user ID under which the commit is requested</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/SecurityException.html" title="class or interface in java.lang" class="external-link">SecurityException</a></code> - if the session is not authenticated or is not authorized to delegate as the user ID</dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="retainUserID(java.lang.String)">
+<h3>retainUserID</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">retainUserID</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</span></div>
+<div class="block">Retains resource-associated security state for a user ID used by a session without a corresponding authenticated
+CDO protocol session. Implementations that associate permission state with session lifecycle should acquire the
+same state here that they acquire when a normal CDO session is opened. Identity acceptance is handled separately
+by <a href="#validateUserID(java.lang.String)"><code>validateUserID(String)</code></a>.
+<p>
+The default implementation does nothing so existing permission managers that derive all state directly from the
+supplied session remain compatible.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>userID</code> - the opaque user ID to retain</dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="releaseUserID(java.lang.String)">
+<h3>releaseUserID</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">default</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">releaseUserID</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID)</span></div>
+<div class="block">Releases security state previously acquired through <a href="#retainUserID(java.lang.String)"><code>retainUserID(String)</code></a>. Each successful retain call is
+paired with exactly one release call when the user is no longer active.
+<p>
+The default implementation does nothing so existing permission managers remain compatible.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>userID</code> - the opaque user ID to release</dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
 </dl>
 </div>
 </section>

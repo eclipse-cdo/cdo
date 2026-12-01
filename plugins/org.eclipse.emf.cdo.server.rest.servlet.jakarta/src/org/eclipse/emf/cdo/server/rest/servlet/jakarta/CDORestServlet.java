@@ -36,8 +36,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * Jakarta Servlet adapter for the transport-neutral CDO REST service. A servlet container owns this servlet's
  * lifecycle, threads, connectors, authentication filters, and HTTP server. Register it at any customer-selected mapping
  * such as {@code /cdo/*}; the service receives the path relative to that mapping and the supplied HTTP headers. The
- * service does not authenticate callers or enforce CDO authorization; the application is responsible for access
- * protection.
+ * service can use a configured transport-neutral authenticator, and the container's standard principal is available to
+ * authenticators that trust servlet authentication.
  *
  * @author Eike Stepper
  */
@@ -124,7 +124,7 @@ public final class CDORestServlet extends HttpServlet
       headers.put(name, values);
     }
 
-    service.service(new CDORestRequest(method, path, query, contentType, inputStream, headers), new ServletResponse(response));
+    service.service(new CDORestRequest(method, path, query, contentType, inputStream, headers, request.getUserPrincipal()), new ServletResponse(response));
   }
 
   private static String rawPathInfo(HttpServletRequest request) throws ServletException

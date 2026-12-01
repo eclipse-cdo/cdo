@@ -207,12 +207,12 @@
       <topic label="Element negotiator" href="html/operators/Doc02_ConfiguringAcceptors.html#Element_negotiator" icon="chapter" />
     </topic>
     <topic label="Managing Security" href="https://wiki.eclipse.org/CDO/Security_Manager" icon="external" />
-    <topic label="CDO Graph REST API" href="html/operators/Doc04_CDO_REST.html" icon="article">
-      <topic label="Installing and selecting REST components" href="html/operators/Doc04_CDO_REST.html#Doc_Installation" icon="chapter" />
-      <topic label="Configuring repository exposure" href="html/operators/Doc04_CDO_REST.html#Doc_RepositoryExposure" icon="chapter" />
-      <topic label="Configuring service limits" href="html/operators/Doc04_CDO_REST.html#Doc_ServiceLimits" icon="chapter" />
-      <topic label="Selecting transports and TLS" href="html/operators/Doc04_CDO_REST.html#Doc_TransportAndAccessProtection" icon="chapter" />
-      <topic label="Discovering the API and understanding commit behavior" href="html/operators/Doc04_CDO_REST.html#Doc_DiscoveryAndTransactions" icon="chapter" />
+    <topic label="Configuring REST Services" href="html/operators/Doc03_ConfiguringRESTServices.html" icon="article">
+      <topic label="Installing and selecting REST components" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_Installation" icon="chapter" />
+      <topic label="Configuring repository exposure" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_RepositoryExposure" icon="chapter" />
+      <topic label="Configuring service limits" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_ServiceLimits" icon="chapter" />
+      <topic label="Selecting transports and TLS" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_TransportAndAccessProtection" icon="chapter" />
+      <topic label="Discovering the API and understanding commit behavior" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_DiscoveryAndTransactions" icon="chapter" />
     </topic>
   </topic>
   <topic label="Programmer's Guide" href="html/programmers/index.html">
@@ -2330,12 +2330,17 @@
       </topic>
       <topic label="CDO Model Repository Server REST API" href="javadoc/org/eclipse/emf/cdo/server/rest/package-summary.html" icon="plugin">
         <topic label="org.eclipse.emf.cdo.server.rest" href="javadoc/org/eclipse/emf/cdo/server/rest/package-summary.html" icon="package">
+          <topic label="CDORestAuthenticationException" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestAuthenticationException.html" icon="class" />
+          <topic label="CDORestAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestAuthenticator.html" icon="interface" />
           <topic label="CDORestConfiguration" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestConfiguration.html" icon="class" />
           <topic label="CDORestException" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestException.html" icon="class" />
+          <topic label="CDORestRepositoryProvider" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestRepositoryProvider.html" icon="interface" />
           <topic label="CDORestRequest" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestRequest.html" icon="class" />
           <topic label="CDORestResponse" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestResponse.html" icon="interface" />
           <topic label="CDORestService" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestService.html" icon="class" />
           <topic label="CDORestTransport" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestTransport.html" icon="interface" />
+          <topic label="ServletPrincipalAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" icon="class" />
+          <topic label="StaticBearerTokenAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" icon="class" />
         </topic>
       </topic>
       <topic label="CDO Model Repository Server REST API (Jakarta Servlet Support)" href="javadoc/org/eclipse/emf/cdo/server/rest/servlet/jakarta/package-summary.html" icon="plugin">
@@ -2523,6 +2528,7 @@
       </topic>
       <topic label="CDO Model Repository Server REST API" href="productdoc/org.eclipse.emf.cdo.server.rest.transports.html" icon="plugin">
         <topic label="CDO REST Transports" href="productdoc/org.eclipse.emf.cdo.server.rest.transports.html" icon="productgroup" />
+        <topic label="REST authenticators" href="productdoc/org.eclipse.emf.cdo.server.rest.authenticators.html" icon="productgroup" />
       </topic>
       <topic label="CDO Model Repository Server Security Support" href="productdoc/org.eclipse.emf.cdo.server.security.commitHandlers.html" icon="plugin">
         <topic label="CDO Commit Handlers" href="productdoc/org.eclipse.emf.cdo.server.security.commitHandlers.html" icon="productgroup" />
@@ -2534,14 +2540,14 @@
         <topic label="CDO Transfer UI Providers" href="productdoc/org.eclipse.emf.cdo.transfer.ui.providers.html" icon="productgroup" />
       </topic>
     </topic>
-    <topic label="REST" href="html/reference/rest/index.html">
+    <topic label="REST Reference" href="html/reference/rest/index.html">
       <topic label="REST Architecture" href="html/reference/rest/RESTArchitecture.html" icon="article">
         <topic label="Bundle boundaries and repository contexts" href="html/reference/rest/RESTArchitecture.html#Doc_BundleBoundariesAndRepositoryContexts" icon="chapter" />
         <topic label="Revision graph reads" href="html/reference/rest/RESTArchitecture.html#Doc_RevisionGraphReads" icon="chapter" />
         <topic label="Commit processing" href="html/reference/rest/RESTArchitecture.html#Doc_CommitProcessing" icon="chapter" />
         <topic label="Transport and managed lifecycle" href="html/reference/rest/RESTArchitecture.html#Doc_TransportAndManagedLifecycle" icon="chapter" />
       </topic>
-      <topic label="REST API Reference" href="rest-api/index.html" />
+      <topic label="REST API" href="rest-api/index.html" />
     </topic>
     <topic label="Store Feature Matrix" href="html/reference/StoreFeatures.html" icon="article" />
     <topic label="DBStore Mapping Strategies" href="html/reference/MappingStrategies.html" icon="article" />

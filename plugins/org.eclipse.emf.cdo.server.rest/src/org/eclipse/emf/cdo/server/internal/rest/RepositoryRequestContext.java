@@ -20,6 +20,8 @@ import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config.LookupMode;
 import org.eclipse.emf.cdo.common.revision.CDORevisionProvider;
+import org.eclipse.emf.cdo.common.security.CDOPermission;
+import org.eclipse.emf.cdo.server.IPermissionManager;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
 import org.eclipse.emf.cdo.server.rest.CDORestException;
@@ -31,6 +33,9 @@ import org.eclipse.emf.cdo.spi.server.InternalTransaction;
 import org.eclipse.emf.cdo.spi.server.PooledViews;
 
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Borrows the repository context's long-lived session for one request. It captures a branch point before loading any
@@ -53,16 +58,24 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
 
   private final Config revisionConfig;
 
+  private final String previousUserID;
+
+  private final RepositoryContext.UserIDLease userIDLease;
+
+  private final Map<CDOID, CDOPermission> permissions = new HashMap<>();
+
   private InternalTransaction transaction;
 
   private RepositoryRequestContext(RepositoryContext.Lease lease, CDOBranch branch, CDOBranchPoint branchPoint, boolean historical,
-      CDORestConfiguration configuration)
+      CDORestConfiguration configuration, String previousUserID, RepositoryContext.UserIDLease userIDLease)
   {
     this.lease = lease;
     this.branch = branch;
     this.branchPoint = branchPoint;
     this.historical = historical;
     this.configuration = configuration;
+    this.previousUserID = previousUserID;
+    this.userIDLease = userIDLease;
     revisionConfig = new Config(LookupMode.CACHE_THEN_LOADER, CDORevision.DEPTH_NONE, false, configuration.getRevisionReferenceChunk());
   }
 
@@ -107,6 +120,24 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     return (InternalCDORevision)revision;
   }
 
+  public CDOPermission getPermission(InternalCDORevision revision)
+  {
+    CDOID id = revision.getID();
+    CDOPermission permission = permissions.get(id);
+    if (permission == null)
+    {
+      permission = lease.getSession().getPermission(revision, branchPoint);
+      if (permission == null)
+      {
+        throw new CDORestException(500, "permission-unavailable", "The repository did not return a permission for the requested revision."); //$NON-NLS-1$
+      }
+
+      permissions.put(id, permission);
+    }
+
+    return permission;
+  }
+
   public InternalTransaction openTransaction()
   {
     if (transaction == null)
@@ -148,7 +179,21 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
       }
       finally
       {
-        lease.close();
+        try
+        {
+          lease.getSession().setUserID(previousUserID);
+        }
+        finally
+        {
+          try
+          {
+            userIDLease.close();
+          }
+          finally
+          {
+            lease.close();
+          }
+        }
       }
     }
   }
@@ -171,14 +216,24 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     return base.getBranch() == null ? branch.getHead() : branch.getPoint(base.getTimeStamp());
   }
 
-  public static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, CDORestConfiguration configuration)
+  public static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager, CDORestConfiguration configuration)
   {
     InternalSession session = lease.getSession();
+
     boolean threadLocalBound = false;
+    boolean userIDBound = false;
     boolean opened = false;
+
+    String previousUserID = session.getUserID();
+    RepositoryContext.UserIDLease userIDLease = null;
 
     try
     {
+      session.setUserID(userID);
+      userIDBound = true;
+      userIDLease = lease.retainUserID(userID, permissionManager);
+
       if (StoreThreadLocal.hasSession())
       {
         throw new IllegalStateException("A CDO store session is already associated with this request thread"); //$NON-NLS-1$
@@ -207,13 +262,19 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
       }
 
       CDOBranchPoint branchPoint = timeStamp == null ? head : branch.getPoint(timeStamp.longValue());
-      RepositoryRequestContext context = new RepositoryRequestContext(lease, branch, branchPoint, timeStamp != null, configuration);
+      RepositoryRequestContext context = new RepositoryRequestContext(lease, branch, branchPoint, //
+          timeStamp != null, configuration, previousUserID, userIDLease);
+
       opened = true;
       return context;
     }
     catch (CDORestException ex)
     {
       throw ex;
+    }
+    catch (SecurityException ex)
+    {
+      throw new CDORestException(403, "repository-access-denied", "The authenticated identity is not authorized for this repository."); //$NON-NLS-1$
     }
     catch (RuntimeException ex)
     {
@@ -232,7 +293,27 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
         }
         finally
         {
-          lease.close();
+          try
+          {
+            if (userIDBound)
+            {
+              session.setUserID(previousUserID);
+            }
+          }
+          finally
+          {
+            try
+            {
+              if (userIDLease != null)
+              {
+                userIDLease.close();
+              }
+            }
+            finally
+            {
+              lease.close();
+            }
+          }
         }
       }
     }

@@ -1442,6 +1442,11 @@ final class RevisionGraphWriter
 
       if (commit.getRollbackMessage() != null)
       {
+        if (commit.getFailure() instanceof SecurityException)
+        {
+          throw new CDORestException(403, "write-access-denied", "The authenticated identity is not authorized to commit these changes."); //$NON-NLS-1$
+        }
+
         throw new CDORestException(409, "conflict", "The repository rejected the batch because one or more revisions changed concurrently.");
       }
 

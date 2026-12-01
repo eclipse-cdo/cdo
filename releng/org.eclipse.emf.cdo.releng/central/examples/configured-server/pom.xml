@@ -33,6 +33,10 @@
     <cdo.rest.port>8081</cdo.rest.port>
     <cdo.rest.path>/cdo</cdo.rest.path>
     <cdo.rest.tls>false</cdo.rest.tls>
+    <cdo.rest.auth.enabled>false</cdo.rest.auth.enabled>
+    <cdo.rest.userIDRetentionTimeout>-1</cdo.rest.userIDRetentionTimeout>
+    <cdo.rest.userID>rest-reader</cdo.rest.userID>
+    <cdo.rest.token></cdo.rest.token>
     <exec.arg.db.password></exec.arg.db.password>
     <exec.arg.wss.truststore></exec.arg.wss.truststore>
     <exec.arg.wss.truststore.password></exec.arg.wss.truststore.password>
@@ -50,6 +54,20 @@
       <id>rest</id>
       <properties>
         <cdo.rest.enabled>true</cdo.rest.enabled>
+      </properties>
+      <dependencies>
+        <dependency>
+          <groupId>org.eclipse.cdo</groupId>
+          <artifactId>org.eclipse.emf.cdo.server.rest.jetty</artifactId>
+        </dependency>
+      </dependencies>
+    </profile>
+
+    <profile>
+      <id>rest-bearer</id>
+      <properties>
+        <cdo.rest.enabled>true</cdo.rest.enabled>
+        <cdo.rest.auth.enabled>true</cdo.rest.auth.enabled>
       </properties>
       <dependencies>
         <dependency>
@@ -347,6 +365,10 @@
             -Dcdo.rest.port="${cdo.rest.port}"
             -Dcdo.rest.path="${cdo.rest.path}"
             -Dcdo.rest.tls="${cdo.rest.tls}"
+            -Dcdo.rest.auth.enabled="${cdo.rest.auth.enabled}"
+            -Dcdo.rest.userIDRetentionTimeout="${cdo.rest.userIDRetentionTimeout}"
+            -Dcdo.rest.userID="${cdo.rest.userID}"
+            -Dcdo.rest.token="${cdo.rest.token}"
             -Djavax.net.ssl.keyStoreType="${cdo.ssl.keystore.type}"
             -Dorg.eclipse.emf.cdo.internal.server.Repository.DISABLE_FEATURE_MAP_CHECKS=true
             ${exec.arg.db.password}

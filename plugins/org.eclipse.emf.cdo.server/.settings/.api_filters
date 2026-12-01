@@ -179,13 +179,6 @@
         </filter>
     </resource>
     <resource path="src/org/eclipse/emf/cdo/internal/server/Session.java" type="org.eclipse.emf.cdo.internal.server.Session">
-        <filter id="574660632">
-            <message_arguments>
-                <message_argument value="InternalSession"/>
-                <message_argument value="CDOCommonSession"/>
-                <message_argument value="Session"/>
-            </message_arguments>
-        </filter>
         <filter id="574668824">
             <message_arguments>
                 <message_argument value="InternalSession"/>

@@ -9,15 +9,8 @@
  * Contributors:
  *    Eike Stepper - initial API and implementation
  */
-package org.eclipse.emf.cdo.doc.reference.rest;
 
 /**
- * REST API Reference
- *
- * @external rest-api/index.html
- * @number 2
- * @author Eike Stepper
+ * Server service provider interfaces and useful base implementations.
  */
-public class RESTAPIReference
-{
-}
+package org.eclipse.emf.cdo.server.spi.rest;

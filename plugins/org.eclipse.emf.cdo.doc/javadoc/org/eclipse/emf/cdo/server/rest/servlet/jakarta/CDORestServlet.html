@@ -102,8 +102,8 @@ loadScripts(document, 'script');</script>
 <div class="block">Jakarta Servlet adapter for the transport-neutral CDO REST service. A servlet container owns this servlet's
 lifecycle, threads, connectors, authentication filters, and HTTP server. Register it at any customer-selected mapping
 such as <code>/cdo/*</code>; the service receives the path relative to that mapping and the supplied HTTP headers. The
-service does not authenticate callers or enforce CDO authorization; the application is responsible for access
-protection.</div>
+service can use a configured transport-neutral authenticator, and the container's standard principal is available to
+authenticators that trust servlet authentication.</div>
 <dl class="notes">
 <dt>Author:</dt>
 <dd>Eike Stepper</dd>

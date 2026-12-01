@@ -259,9 +259,10 @@ The REST profile adds the native Jetty Core adapter to the XML-configured server
 port 8081 under `/cdo`. The CDO release BOM manages the REST artifact versions, and the profile does
 not add a Jetty EE or Servlet dependency. Additional repositories can join this service with
 their own aliases and identical service configuration and transport settings.
-The REST API does not authenticate requests or apply CDO repository authorization. Operators must
-protect exposed routes with appropriate HTTP and network access controls. TLS protects traffic but
-does not authenticate callers or add repository authorization.
+The `rest` profile leaves the example repository anonymous and unprotected. The REST service also
+supports authentication per repository alias and delegates revision and commit authorization to an
+installed CDO permission manager. The separate `rest-bearer` profile shows how to require a static
+bearer token for this example alias.
 
 Start the configured server with the REST profile from the examples directory:
 
@@ -271,10 +272,38 @@ mvn -pl configured-server -Prest exec:exec
 
 The default REST properties are `cdo.rest.enabled=true` under the profile,
 `cdo.rest.host=127.0.0.1`, `cdo.rest.port=8081`, `cdo.rest.path=/cdo`, and
-`cdo.rest.tls=false`. Override the bind address, port, and mount path with Maven properties when
-needed. TLS is an operator choice independent of the bind address. When TLS is enabled, provide a
-JSSE keystore; `cdo.wss.keystore` and `cdo.wss.keystore.password` use this example's existing
-keystore forwarding. The server must be restarted for configuration changes to take effect.
+`cdo.rest.tls=false`. `cdo.rest.auth.enabled` defaults to `false`, and
+`cdo.rest.userIDRetentionTimeout` defaults to `-1` milliseconds. Override the bind address, port,
+and mount path with Maven properties when needed. TLS is an operator choice independent of the bind
+address. When TLS is enabled, provide a JSSE keystore; `cdo.wss.keystore` and
+`cdo.wss.keystore.password` use this example's existing keystore forwarding. The server must be
+restarted for configuration changes to take effect.
+
+For a local bearer-token demonstration, provide a token and user ID to the child server JVM:
+
+```powershell
+mvn -pl configured-server -Prest-bearer exec:exec `
+  -Dcdo.rest.token=replace-with-a-local-test-token `
+  -Dcdo.rest.userID=rest-reader
+```
+
+Then include the token on each repository request:
+
+```sh
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/' \
+  -H 'Authorization: Bearer replace-with-a-local-test-token'
+```
+
+The example token is intentionally a placeholder. Do not use a command-line token or this static
+mapping as a production credential source; use deployment-managed secrets and TLS. Static bearer
+authentication maps the token to `rest-reader`; it does not install a CDO permission manager or add
+object-level authorization. The other supported retention values are `0`, which releases identity
+state after each user's last active request, and a positive inactivity period in milliseconds.
+
+The XML configuration also supports `<authenticator type="principal"/>` when a trusted host
+transport supplies a principal, as the Jakarta Servlet adapter does. The standalone Jetty example
+does not create an authenticated principal. A repository that already has the CDO security manager
+can use the same bearer mapping; CDO then makes the authorization decision for each read and commit.
 
 To expose another repository through the same listener, add this contribution inside its
 `<repository>` element and use the same service name, effective REST limit settings, and complete

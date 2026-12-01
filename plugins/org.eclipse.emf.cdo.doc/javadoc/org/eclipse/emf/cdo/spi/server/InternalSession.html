@@ -61,13 +61,16 @@ loadScripts(document, 'script');</script>
 <li><a href="#field-detail" tabindex="0">Field Details</a>
 <ol class="toc-list">
 <li><a href="#TEMP_VIEW_ID" tabindex="0">TEMP_VIEW_ID</a></li>
+<li><a href="#CREATE_THREAD_LOCAL_USER_ID_HOLDER" tabindex="0">CREATE_THREAD_LOCAL_USER_ID_HOLDER</a></li>
 </ol>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
+<li><a href="#withThreadLocalUserIDHolder(java.util.function.Supplier)" tabindex="0">withThreadLocalUserIDHolder(Supplier)</a></li>
 <li><a href="#getManager()" tabindex="0">getManager()</a></li>
 <li><a href="#getRepository()" tabindex="0">getRepository()</a></li>
 <li><a href="#setUserID(java.lang.String)" tabindex="0">setUserID(String)</a></li>
+<li><a href="#withUserID(java.lang.String,java.util.function.Supplier)" tabindex="0">withUserID(String, Supplier)</a></li>
 <li><a href="#getCollectionLoadingConfig()" tabindex="0">getCollectionLoadingConfig()</a></li>
 <li><a href="#setCollectionLoadingConfig(org.eclipse.emf.cdo.common.revision.CDOCollectionLoadingConfig)" tabindex="0">setCollectionLoadingConfig(CDOCollectionLoadingConfig)</a></li>
 <li><a href="#setOpeningTime(long)" tabindex="0">setOpeningTime(long)</a></li>
@@ -190,9 +193,15 @@ state visible to that client.</div>
 <div class="table-header col-first">Modifier and Type</div>
 <div class="table-header col-second">Field</div>
 <div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>static final int</code></div>
-<div class="col-second even-row-color"><code><a href="#TEMP_VIEW_ID" class="member-name-link">TEMP_VIEW_ID</a></code></div>
-<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first even-row-color"><code>static final <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/ThreadLocal.html" title="class or interface in java.lang" class="external-link">ThreadLocal</a><wbr>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Boolean.html" title="class or interface in java.lang" class="external-link">Boolean</a>&gt;</code></div>
+<div class="col-second even-row-color"><code><a href="#CREATE_THREAD_LOCAL_USER_ID_HOLDER" class="member-name-link">CREATE_THREAD_LOCAL_USER_ID_HOLDER</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Selects a thread-local user ID holder for protocol-free sessions constructed synchronously inside the current
+lexical scope.</div>
+</div>
+<div class="col-first odd-row-color"><code>static final int</code></div>
+<div class="col-second odd-row-color"><code><a href="#TEMP_VIEW_ID" class="member-name-link">TEMP_VIEW_ID</a></code></div>
+<div class="col-last odd-row-color">&nbsp;</div>
 </div>
 <div class="inherited-list">
 <h3 id="fields-inherited-from-class-org.eclipse.emf.cdo.common.id.CDOIDProvider">Fields inherited from interface&nbsp;<a href="../../common/id/CDOIDProvider.html#field-summary" title="interface in org.eclipse.emf.cdo.common.id">CDOIDProvider</a></h3>
@@ -207,7 +216,7 @@ state visible to that client.</div>
 <section class="method-summary" id="method-summary">
 <h2>Method Summary</h2>
 <div id="method-summary-table">
-<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab6" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab6', 3)" class="table-tab">Deprecated Methods</button></div>
+<div class="table-tabs" role="tablist" aria-orientation="horizontal"><button id="method-summary-table-tab0" role="tab" aria-selected="true" aria-controls="method-summary-table.tabpanel" tabindex="0" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table', 3)" class="active-table-tab">All Methods</button><button id="method-summary-table-tab1" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab1', 3)" class="table-tab">Static Methods</button><button id="method-summary-table-tab2" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab2', 3)" class="table-tab">Instance Methods</button><button id="method-summary-table-tab3" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab3', 3)" class="table-tab">Abstract Methods</button><button id="method-summary-table-tab6" role="tab" aria-selected="false" aria-controls="method-summary-table.tabpanel" tabindex="-1" onkeydown="switchTab(event)" onclick="show('method-summary-table', 'method-summary-table-tab6', 3)" class="table-tab">Deprecated Methods</button></div>
 <div id="method-summary-table.tabpanel" role="tabpanel" aria-labelledby="method-summary-table-tab0">
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -436,6 +445,18 @@ change for this session.</div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#viewClosed(org.eclipse.emf.cdo.spi.server.InternalView,boolean)" class="member-name-link">viewClosed</a><wbr>(<a href="InternalView.html" title="interface in org.eclipse.emf.cdo.spi.server">InternalView</a>&nbsp;view,
  boolean&nbsp;inverse)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab1"><code>static &lt;T&gt;&nbsp;T</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab1"><code><a href="#withThreadLocalUserIDHolder(java.util.function.Supplier)" class="member-name-link">withThreadLocalUserIDHolder</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/function/Supplier.html" title="class or interface in java.util.function" class="external-link">Supplier</a>&lt;T&gt;&nbsp;supplier)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab1">
+<div class="block">Executes an operation while marking protocol-free session construction on the current thread to use a
+thread-local user ID holder.</div>
+</div>
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>&lt;T&gt;&nbsp;T</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#withUserID(java.lang.String,java.util.function.Supplier)" class="member-name-link">withUserID</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/function/Supplier.html" title="class or interface in java.util.function" class="external-link">Supplier</a>&lt;T&gt;&nbsp;supplier)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
+<div class="block">Executes an operation with a temporary user ID visible through this session on the current thread.</div>
+</div>
 </div>
 </div>
 </div>
@@ -511,6 +532,21 @@ change for this session.</div>
 </div>
 </section>
 </li>
+<li>
+<section class="detail" id="CREATE_THREAD_LOCAL_USER_ID_HOLDER">
+<h3>CREATE_THREAD_LOCAL_USER_ID_HOLDER</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">static final</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/ThreadLocal.html" title="class or interface in java.lang" class="external-link">ThreadLocal</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Boolean.html" title="class or interface in java.lang" class="external-link">Boolean</a>&gt;</span>&nbsp;<span class="element-name">CREATE_THREAD_LOCAL_USER_ID_HOLDER</span></div>
+<div class="block">Selects a thread-local user ID holder for protocol-free sessions constructed synchronously inside the current
+lexical scope. The flag is intended for infrastructure that deliberately shares one protocol-free session across
+concurrent request threads; ordinary sessions continue to use their existing session-wide user ID.</div>
+<dl class="notes">
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
+</div>
+</section>
+</li>
 </ul>
 </section>
 </li>
@@ -519,6 +555,31 @@ change for this session.</div>
 <section class="method-details" id="method-detail">
 <h2>Method Details</h2>
 <ul class="member-list">
+<li>
+<section class="detail" id="withThreadLocalUserIDHolder(java.util.function.Supplier)">
+<h3>withThreadLocalUserIDHolder</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">static</span>&nbsp;<span class="type-parameters">&lt;T&gt;</span>&nbsp;<span class="return-type">T</span>&nbsp;<span class="element-name">withThreadLocalUserIDHolder</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/function/Supplier.html" title="class or interface in java.util.function" class="external-link">Supplier</a>&lt;T&gt;&nbsp;supplier)</span></div>
+<div class="block">Executes an operation while marking protocol-free session construction on the current thread to use a
+thread-local user ID holder.
+<p>
+The previous flag value is restored even if the operation fails. Nested scopes are supported and restore the
+enclosing scope's value.</div>
+<dl class="notes">
+<dt>Type Parameters:</dt>
+<dd><span id="withThreadLocalUserIDHolder(java.util.function.Supplier)-type-param-T"><code>T</code> - the operation's result type</span></dd>
+<dt>Parameters:</dt>
+<dd><code>supplier</code> - the operation to execute synchronously</dd>
+<dt>Returns:</dt>
+<dd>the operation's result</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if <code>supplier</code> is <code>null</code></dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
+</dl>
+</div>
+</section>
+</li>
 <li>
 <section class="detail" id="getManager()">
 <h3>getManager</h3>
@@ -553,6 +614,33 @@ change for this session.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>4.2</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="withUserID(java.lang.String,java.util.function.Supplier)">
+<h3>withUserID</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="type-parameters">&lt;T&gt;</span>&nbsp;<span class="return-type">T</span>&nbsp;<span class="element-name">withUserID</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;userID,
+ <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/function/Supplier.html" title="class or interface in java.util.function" class="external-link">Supplier</a>&lt;T&gt;&nbsp;supplier)</span></div>
+<div class="block">Executes an operation with a temporary user ID visible through this session on the current thread. The session's
+configured user ID is not changed, and the temporary identity is not inherited by other threads.
+<p>
+Nested scopes restore the enclosing identity, and the configured identity is restored even if the operation fails.
+A <code>null</code> user ID is a valid scoped identity.</div>
+<dl class="notes">
+<dt>Type Parameters:</dt>
+<dd><span id="withUserID(java.lang.String,java.util.function.Supplier)-type-param-T"><code>T</code> - the operation's result type</span></dd>
+<dt>Parameters:</dt>
+<dd><code>userID</code> - the temporary user ID, or <code>null</code></dd>
+<dd><code>supplier</code> - the operation to execute synchronously</dd>
+<dt>Returns:</dt>
+<dd>the operation's result</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/NullPointerException.html" title="class or interface in java.lang" class="external-link">NullPointerException</a></code> - if <code>supplier</code> is <code>null</code></dd>
+<dt>Since:</dt>
+<dd>4.27</dd>
 </dl>
 </div>
 </section>

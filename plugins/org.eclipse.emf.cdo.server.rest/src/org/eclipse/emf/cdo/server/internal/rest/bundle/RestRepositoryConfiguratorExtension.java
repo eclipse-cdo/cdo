@@ -12,8 +12,9 @@
 package org.eclipse.emf.cdo.server.internal.rest.bundle;
 
 import org.eclipse.emf.cdo.server.IRepository;
-import org.eclipse.emf.cdo.server.IRepositoryProvider;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
+import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.server.rest.CDORestTransport;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
@@ -82,6 +83,26 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
     }
 
     CDORestConfiguration configuration = new CDORestConfiguration(config);
+    long userIDRetentionTimeout = parseUserIDRetentionTimeout(config);
+
+    List<Tree> authenticatorConfigs = config.children("authenticator"); //$NON-NLS-1$
+    if (authenticatorConfigs.size() > 1)
+    {
+      throw new IllegalArgumentException("A REST repository exposure can configure only one authenticator"); //$NON-NLS-1$
+    }
+
+    CDORestAuthenticator authenticator = null;
+    if (!authenticatorConfigs.isEmpty())
+    {
+      Tree authenticatorConfig = authenticatorConfigs.get(0);
+      String authenticatorType = authenticatorConfig.attribute("type"); //$NON-NLS-1$
+      if (authenticatorType == null || authenticatorType.isBlank())
+      {
+        throw new IllegalArgumentException("A REST authenticator must specify its factory type"); //$NON-NLS-1$
+      }
+
+      authenticator = container.createElement(CDORestAuthenticator.PRODUCT_GROUP, authenticatorType, authenticatorConfig);
+    }
 
     List<Tree> transportConfigs = config.children("transport"); //$NON-NLS-1$
     if (transportConfigs.isEmpty())
@@ -93,7 +114,7 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
 
     try
     {
-      registration.addRepository(repository, alias);
+      registration.addRepository(repository, alias, authenticator, userIDRetentionTimeout);
     }
     catch (RuntimeException | Error ex)
     {
@@ -122,6 +143,30 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
     }
 
     throw new IllegalArgumentException("Expected true or false, but got: " + value);
+  }
+
+  private static long parseUserIDRetentionTimeout(Tree config)
+  {
+    String value = config.attribute("userIDRetentionTimeout"); //$NON-NLS-1$
+    if (value == null || value.isBlank())
+    {
+      return -1;
+    }
+
+    try
+    {
+      long timeout = Long.parseLong(value);
+      if (timeout < -1)
+      {
+        throw new IllegalArgumentException("userIDRetentionTimeout must be -1, zero, or positive"); //$NON-NLS-1$
+      }
+
+      return timeout;
+    }
+    catch (NumberFormatException ex)
+    {
+      throw new IllegalArgumentException("userIDRetentionTimeout must be an integer number of milliseconds", ex); //$NON-NLS-1$
+    }
   }
 
   /**
@@ -225,7 +270,7 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
       }
     }
 
-    private synchronized void addRepository(IRepository repository, String alias)
+    private synchronized void addRepository(IRepository repository, String alias, CDORestAuthenticator authenticator, long userIDRetentionTimeout)
     {
       if (disposed || abortRequested)
       {
@@ -250,7 +295,7 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         }
       }
 
-      RepositoryExposure exposure = new RepositoryExposure(repository, alias, this);
+      RepositoryExposure exposure = new RepositoryExposure(repository, alias, this, authenticator, userIDRetentionTimeout);
       exposures.put(alias, exposure);
 
       try
@@ -280,8 +325,34 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         return;
       }
 
-      repositoryProvider.expose(exposure.alias, exposure.repository);
-      exposure.active = true;
+      validateRepositoryAuthentication(exposure);
+      boolean authenticatorActivated = false;
+
+      try
+      {
+        if (exposure.authenticator != null)
+        {
+          LifecycleUtil.activate(exposure.authenticator);
+          authenticatorActivated = true;
+        }
+
+        repositoryProvider.expose(exposure.alias, exposure.repository, exposure.authenticator, exposure.userIDRetentionTimeout);
+        exposure.active = true;
+        exposure.authenticatorActive = authenticatorActivated;
+      }
+      catch (RuntimeException | Error ex)
+      {
+        if (authenticatorActivated)
+        {
+          Exception failure = LifecycleUtil.deactivate(exposure.authenticator);
+          if (failure != null)
+          {
+            ex.addSuppressed(failure);
+          }
+        }
+
+        throw ex;
+      }
     }
 
     private synchronized void deactivateRepository(RepositoryExposure exposure)
@@ -293,7 +364,31 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
 
       repositoryProvider.hide(exposure.alias, exposure.repository);
       exposure.active = false;
+
+      if (exposure.authenticatorActive)
+      {
+        Exception failure = LifecycleUtil.deactivate(exposure.authenticator);
+        exposure.authenticatorActive = false;
+
+        if (failure != null)
+        {
+          OM.LOG.error("Failed to deactivate a REST authenticator", failure); //$NON-NLS-1$
+        }
+      }
+
       // The named registration owns the listener, so an empty active alias set does not stop it prematurely.
+    }
+
+    private static void validateRepositoryAuthentication(RepositoryExposure exposure)
+    {
+      if (exposure.authenticator == null && exposure.repository instanceof InternalRepository)
+      {
+        InternalRepository repository = (InternalRepository)exposure.repository;
+        if (repository.getSessionManager().getPermissionManager() != null)
+        {
+          throw new IllegalArgumentException("A protected repository REST exposure requires an authenticator"); //$NON-NLS-1$
+        }
+      }
     }
 
     private synchronized void repositoryRemoved(IRepository repository)
@@ -385,6 +480,7 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         for (RepositoryExposure exposure : removedExposures)
         {
           repositoryProvider.hide(exposure.alias, exposure.repository);
+          exposure.active = false;
         }
 
         exposures.clear();
@@ -395,6 +491,17 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
       for (RepositoryExposure exposure : removedExposures)
       {
         exposure.repository.removeListener(exposure.listener);
+
+        if (exposure.authenticatorActive)
+        {
+          Exception authenticatorFailure = LifecycleUtil.deactivate(exposure.authenticator);
+          exposure.authenticatorActive = false;
+
+          if (authenticatorFailure != null)
+          {
+            OM.LOG.error("Failed to deactivate a REST authenticator", authenticatorFailure); //$NON-NLS-1$
+          }
+        }
       }
 
       // Owned lifecycle work runs outside the registration monitor to avoid callback lock cycles.
@@ -490,15 +597,24 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
 
       private final RestServiceRegistration registration;
 
+      private final CDORestAuthenticator authenticator;
+
+      private final long userIDRetentionTimeout;
+
       private final LifecycleEventAdapter listener;
 
       private boolean active;
 
-      public RepositoryExposure(IRepository repository, String alias, RestServiceRegistration registration)
+      private boolean authenticatorActive;
+
+      public RepositoryExposure(IRepository repository, String alias, RestServiceRegistration registration, CDORestAuthenticator authenticator,
+          long userIDRetentionTimeout)
       {
         this.repository = repository;
         this.alias = alias;
         this.registration = registration;
+        this.authenticator = authenticator;
+        this.userIDRetentionTimeout = userIDRetentionTimeout;
 
         listener = new LifecycleEventAdapter()
         {
@@ -528,9 +644,13 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
      *
      * @author Eike Stepper
      */
-    private static final class ConfiguredRepositoryProvider implements IRepositoryProvider
+    private static final class ConfiguredRepositoryProvider implements CDORestRepositoryProvider
     {
       private final Map<String, IRepository> repositories = new HashMap<>();
+
+      private final Map<String, CDORestAuthenticator> authenticators = new HashMap<>();
+
+      private final Map<String, Long> userIDRetentionTimeouts = new HashMap<>();
 
       public ConfiguredRepositoryProvider()
       {
@@ -548,7 +668,19 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         return Set.copyOf(repositories.keySet());
       }
 
-      private synchronized void expose(String alias, IRepository repository)
+      @Override
+      public synchronized CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return authenticators.get(alias);
+      }
+
+      @Override
+      public synchronized long getUserIDRetentionTimeout(String alias)
+      {
+        return userIDRetentionTimeouts.getOrDefault(alias, -1L);
+      }
+
+      private synchronized void expose(String alias, IRepository repository, CDORestAuthenticator authenticator, long userIDRetentionTimeout)
       {
         if (repositories.containsKey(alias))
         {
@@ -556,6 +688,13 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         }
 
         repositories.put(alias, repository);
+
+        if (authenticator != null)
+        {
+          authenticators.put(alias, authenticator);
+        }
+
+        userIDRetentionTimeouts.put(alias, userIDRetentionTimeout);
       }
 
       private synchronized void hide(String alias, IRepository repository)
@@ -563,6 +702,8 @@ public final class RestRepositoryConfiguratorExtension extends TreeExtension
         if (repositories.get(alias) == repository)
         {
           repositories.remove(alias);
+          authenticators.remove(alias);
+          userIDRetentionTimeouts.remove(alias);
         }
       }
     }

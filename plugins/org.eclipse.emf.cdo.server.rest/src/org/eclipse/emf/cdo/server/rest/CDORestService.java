@@ -173,6 +173,15 @@ public final class CDORestService extends Lifecycle
         throw new IOException("CDO REST failed after the response was committed", ex);
       }
 
+      if (ex instanceof CDORestAuthenticationException)
+      {
+        String challenge = ((CDORestAuthenticationException)ex).getChallenge();
+        if (challenge != null)
+        {
+          response.setHeader("WWW-Authenticate", challenge);
+        }
+      }
+
       RestDispatcher.writeProblem(trackedResponse, ex.getStatus(), ex.getCode(), ex.getMessage());
     }
     catch (IOException ex)

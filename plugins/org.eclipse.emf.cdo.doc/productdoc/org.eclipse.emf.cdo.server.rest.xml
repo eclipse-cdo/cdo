@@ -3,4 +3,8 @@
 	<productGroup id="org.eclipse.emf.cdo.server.rest.transports" name="CDO REST Transports" description="" deprecated="false">
 		<factory type="jetty" class="org.eclipse.net4j.util.factory.AnnotationFactory" info="product=org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer" contributor="org.eclipse.emf.cdo.server.rest.jetty"/>
 	</productGroup>
+	<productGroup id="org.eclipse.emf.cdo.server.rest.authenticators" name="REST authenticators" description="" deprecated="false">
+		<factory type="bearer" class="org.eclipse.net4j.util.factory.AnnotationFactory" info="product=org.eclipse.emf.cdo.server.rest.StaticBearerTokenAuthenticator" contributor="org.eclipse.emf.cdo.server.rest"/>
+		<factory type="principal" class="org.eclipse.net4j.util.factory.AnnotationFactory" info="product=org.eclipse.emf.cdo.server.rest.ServletPrincipalAuthenticator" contributor="org.eclipse.emf.cdo.server.rest"/>
+	</productGroup>
 </plugin>

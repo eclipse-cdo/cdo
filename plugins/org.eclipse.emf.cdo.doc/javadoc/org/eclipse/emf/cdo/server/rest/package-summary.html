@@ -100,6 +100,14 @@ graphs.</div>
 <div class="summary-table two-column-summary">
 <div class="table-header col-first">Class</div>
 <div class="table-header col-last">Description</div>
+<div class="col-first even-row-color class-summary class-summary-tab5"><a href="CDORestAuthenticationException.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestAuthenticationException</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab5">
+<div class="block">Reports missing or invalid authentication information at the REST boundary.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab1">
+<div class="block">Authenticates one REST request and maps its trusted credentials to an opaque CDO user ID.</div>
+</div>
 <div class="col-first even-row-color class-summary class-summary-tab2"><a href="CDORestConfiguration.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestConfiguration</a></div>
 <div class="col-last even-row-color class-summary class-summary-tab2">
 <div class="block">Mutable configuration for one CDO REST service.</div>
@@ -108,21 +116,33 @@ graphs.</div>
 <div class="col-last odd-row-color class-summary class-summary-tab5">
 <div class="block">Represents a safe REST problem that can be translated into an HTTP status and an RFC 9457 response body.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="CDORestRepositoryProvider.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestRepositoryProvider</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
+<div class="block">Provides repository-specific REST authentication and identity-retention settings in addition to repository lookup.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">Describes one HTTP request at the transport-neutral REST service boundary.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab1">
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="CDORestResponse.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestResponse</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">Minimal response operations needed by the REST engine.</div>
 </div>
-<div class="col-first even-row-color class-summary class-summary-tab2"><a href="CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></div>
-<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="CDORestService.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestService</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
 <div class="block">The embeddable entry point for the versioned CDO graph REST API.</div>
 </div>
-<div class="col-first odd-row-color class-summary class-summary-tab1"><a href="CDORestTransport.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a></div>
-<div class="col-last odd-row-color class-summary class-summary-tab1">
+<div class="col-first even-row-color class-summary class-summary-tab1"><a href="CDORestTransport.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestTransport</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab1">
 <div class="block">A transport component managed by a configured REST service.</div>
+</div>
+<div class="col-first odd-row-color class-summary class-summary-tab2"><a href="ServletPrincipalAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a></div>
+<div class="col-last odd-row-color class-summary class-summary-tab2">
+<div class="block">Maps a principal supplied by a trusted HTTP transport to its CDO user ID.</div>
+</div>
+<div class="col-first even-row-color class-summary class-summary-tab2"><a href="StaticBearerTokenAuthenticator.html" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></div>
+<div class="col-last even-row-color class-summary class-summary-tab2">
+<div class="block">Authenticates opaque bearer tokens against an immutable mapping configured for one repository exposure.</div>
 </div>
 </div>
 </div>

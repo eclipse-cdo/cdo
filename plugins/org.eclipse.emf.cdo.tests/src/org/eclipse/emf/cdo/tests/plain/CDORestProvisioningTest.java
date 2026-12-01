@@ -25,6 +25,7 @@ import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.server.rest.CDORestTransport;
 import org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer;
+import org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator;
 import org.eclipse.emf.cdo.spi.server.ContainerRepositoryProvider;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalSession;
@@ -834,6 +835,71 @@ public class CDORestProvisioningTest extends PlainTest
     assertConnectionClosed(port, "/single/.well-known/cdo-rest"); //$NON-NLS-1$
   }
 
+  public void testXMLConfigurationCreatesBearerAuthenticator() throws Exception
+  {
+    int port = freePort();
+    IManagedContainer container = createRestConfiguredContainer();
+    try
+    {
+      String rest = "<rest service=\"bearer-service\" alias=\"protected-alias\">" //$NON-NLS-1$
+          + "<authenticator type=\"bearer\"><token value=\"configured-token\" userID=\"xml-user\"/></authenticator>" //$NON-NLS-1$
+          + transport(port, "/bearer") + "</rest>"; //$NON-NLS-1$
+      configure(container, "<cdoServer>" + repositoryConfig("bearer-repository", rest) + "</cdoServer>"); //$NON-NLS-1$ //$NON-NLS-2$
+
+      HttpResponse<String> rejected = get(port, "/bearer/api/cdo/v1/repositories/protected-alias/resources?path=/"); //$NON-NLS-1$
+      assertEquals(401, rejected.statusCode());
+      assertEquals("Bearer", rejected.headers().firstValue("WWW-Authenticate").orElse(null)); //$NON-NLS-1$
+
+      URI uri = URI.create("http://127.0.0.1:" + port + "/bearer/api/cdo/v1/repositories/protected-alias/resources?path=/"); //$NON-NLS-1$
+      HttpRequest request = HttpRequest.newBuilder(uri).header("Authorization", "Bearer configured-token").GET().build(); //$NON-NLS-1$ //$NON-NLS-2$
+      HttpResponse<String> accepted = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+      assertEquals(200, accepted.statusCode());
+
+      HttpResponse<String> openAPI = get(port, "/bearer/api/cdo/v1/openapi.json"); //$NON-NLS-1$
+      assertEquals(200, openAPI.statusCode());
+      assertTrue(openAPI.body().contains("\"protected-alias\":{\"authenticationConfigured\":true")); //$NON-NLS-1$
+      assertFalse(openAPI.body().contains("configured-token")); //$NON-NLS-1$
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(container);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+
+    assertConnectionClosed(port, "/bearer/.well-known/cdo-rest"); //$NON-NLS-1$
+  }
+
+  public void testInvalidUserIDRetentionTimeoutIsRejected() throws Exception
+  {
+    IManagedContainer container = createRestConfiguredContainer();
+    try
+    {
+      String rest = "<rest service=\"invalid-retention\" alias=\"invalid\" userIDRetentionTimeout=\"-2\">" //$NON-NLS-1$
+          + transport(0, "/invalid-retention") + "</rest>"; //$NON-NLS-1$
+      String xml = "<cdoServer>" + repositoryConfig("invalid-retention", rest) + "</cdoServer>"; //$NON-NLS-1$ //$NON-NLS-2$
+      try
+      {
+        configure(container, xml);
+        fail("A retention timeout below -1 must be rejected"); //$NON-NLS-1$
+      }
+      catch (IllegalArgumentException expected)
+      {
+        assertTrue(expected.getMessage().contains("userIDRetentionTimeout")); //$NON-NLS-1$
+      }
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(container);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
   public void testNonLoopbackHTTPTransportCanStartWithoutTLS() throws Exception
   {
     IManagedContainer container = createRestConfiguredContainer();
@@ -1237,6 +1303,8 @@ public class CDORestProvisioningTest extends PlainTest
       }
     });
     container.registerFactory(new AnnotationFactory<>(CDORestJettyServer.class, CDORestTransport.PRODUCT_GROUP, "jetty")); //$NON-NLS-1$
+    container.registerFactory(new AnnotationFactory<>(StaticBearerTokenAuthenticator.class, StaticBearerTokenAuthenticator.PRODUCT_GROUP,
+        StaticBearerTokenAuthenticator.FACTORY_TYPE));
     return container;
   }
 

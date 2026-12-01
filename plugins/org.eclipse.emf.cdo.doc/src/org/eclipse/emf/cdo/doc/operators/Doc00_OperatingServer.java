@@ -51,7 +51,7 @@ public class Doc00_OperatingServer
    *
    * @see Doc01_ConfiguringRepositories
    * @see Doc02_ConfiguringAcceptors
-   * @see Doc03_ManagingSecurity
+   * @see Doc04_ManagingSecurity
    */
   public class Doc_ServerDeploy
   {

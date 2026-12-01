@@ -136,6 +136,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Consumer;
 
 /**
@@ -233,6 +235,10 @@ public class SecurityManager extends Lifecycle implements InternalSecurityManage
   private final ConcurrentMap<InternalRepository, SecondaryRepository> secondaryRepositories = new ConcurrentHashMap<>();
 
   private final ConcurrentMap<String, UserInfo> userInfos = new ConcurrentHashMap<>();
+
+  // Per-user computes may run concurrently; bulk cache rebuilds exclude all of them. The fair lock lets pending
+  // realm invalidations proceed, and all paths acquire this barrier before permissionBag.
+  private final ReentrantReadWriteLock userInfosLock = new ReentrantReadWriteLock(true);
 
   private final HashBag<PermissionImpl> permissionBag = new HashBag<>();
 
@@ -1249,39 +1255,70 @@ public class SecurityManager extends Lifecycle implements InternalSecurityManage
 
   protected void sessionAdded(ISession session)
   {
-    String userID = session.getUserID();
-    if (userID != null)
-    {
-      UserInfo result = userInfos.computeIfAbsent(userID, k -> {
-        User user = getUser(k);
-        UserInfo userInfo = new UserInfo(user);
-        updatePermissions(userInfo, true);
-        return userInfo;
-      });
-
-      result.addSessionRef();
-    }
+    retainUserInfo(session.getUserID());
   }
 
   protected void sessionRemoved(ISession session)
   {
-    String userID = session.getUserID();
-    if (userID != null)
+    releaseUserInfo(session.getUserID());
+  }
+
+  private void retainUserInfo(String userID)
+  {
+    if (userID == null || IRepository.SYSTEM_USER_ID.equals(userID))
     {
-      userInfos.computeIfPresent(userID, (k, v) -> {
-        if (v.removeSessionRef())
+      return;
+    }
+
+    Lock lock = userInfosLock.readLock();
+    lock.lock();
+
+    try
+    {
+      // ConcurrentMap.compute keeps this user's entry and session reference count atomic.
+      userInfos.compute(userID, (key, userInfo) -> {
+        if (userInfo == null)
         {
-          return null;
+          User user = getUser(key);
+          userInfo = new UserInfo(user);
+          updatePermissions(userInfo, true);
         }
 
-        return v;
+        userInfo.addSessionRef();
+        return userInfo;
       });
+    }
+    finally
+    {
+      lock.unlock();
+    }
+  }
+
+  private void releaseUserInfo(String userID)
+  {
+    if (userID != null && !IRepository.SYSTEM_USER_ID.equals(userID))
+    {
+      Lock lock = userInfosLock.readLock();
+      lock.lock();
+
+      try
+      {
+        userInfos.computeIfPresent(userID, (key, userInfo) -> userInfo.removeSessionRef() ? null : userInfo);
+      }
+      finally
+      {
+        lock.unlock();
+      }
     }
   }
 
   protected UserInfo getUserInfo(ISession session)
   {
     String userID = session.getUserID();
+    if (userID == null || IRepository.SYSTEM_USER_ID.equals(userID))
+    {
+      throw new SecurityException("Access denied"); //$NON-NLS-1$
+    }
 
     UserInfo userInfo = userInfos.get(userID);
     if (userInfo == null)
@@ -1294,26 +1331,37 @@ public class SecurityManager extends Lifecycle implements InternalSecurityManage
 
   protected void clearUserInfos(boolean rebuild)
   {
-    synchronized (permissionBag)
+    Lock lock = userInfosLock.writeLock();
+    lock.lock();
+
+    try
     {
-      permissionBag.clear();
-      permissionArray = null;
-
-      if (rebuild)
+      // The write barrier excludes retains and releases while the shared permission view is rebuilt.
+      synchronized (permissionBag)
       {
-        for (UserInfo userInfo : userInfos.values())
+        permissionBag.clear();
+        permissionArray = null;
+
+        if (rebuild)
         {
-          userInfo.rebuildPermissions();
-          userInfo.clearPermissionCaches();
-          updatePermissions(userInfo, false);
-        }
+          for (UserInfo userInfo : userInfos.values())
+          {
+            userInfo.rebuildPermissions();
+            userInfo.clearPermissionCaches();
+            updatePermissions(userInfo, false);
+          }
 
-        updatePermissions(null, true);
+          updatePermissions(null, true);
+        }
+        else
+        {
+          userInfos.clear();
+        }
       }
-      else
-      {
-        userInfos.clear();
-      }
+    }
+    finally
+    {
+      lock.unlock();
     }
   }
 
@@ -1504,6 +1552,12 @@ public class SecurityManager extends Lifecycle implements InternalSecurityManage
         updateTime -> realmView.waitForUpdate(updateTime, REALM_UPDATE_TIMEOUT));
   }
 
+  private void waitForLatestRealmUpdate()
+  {
+    realmUpdateTracker.waitForUpdate(CDOBranchPoint.UNSPECIFIED_DATE, //
+        updateTime -> realmView.waitForUpdate(updateTime, REALM_UPDATE_TIMEOUT));
+  }
+
   private void register(InternalRepository repository)
   {
     if (SECURITY_MANAGERS.putIfAbsent(repository, this) != null)
@@ -1666,6 +1720,55 @@ public class SecurityManager extends Lifecycle implements InternalSecurityManage
       }
 
       return authorize(revision, securityContext, session);
+    }
+
+    @Override
+    public void validateUserID(String userID)
+    {
+      if (userID == null || IRepository.SYSTEM_USER_ID.equals(userID))
+      {
+        throw new SecurityException("Access denied"); //$NON-NLS-1$
+      }
+
+      waitForLatestRealmUpdate();
+
+      User user = getUser(userID);
+      if (user.isLocked())
+      {
+        throw new SecurityException("Access denied"); //$NON-NLS-1$
+      }
+    }
+
+    @Override
+    public void authorizeCommitDelegation(ISession session, String userID)
+    {
+      String sessionUserID = session.getUserID();
+      if (sessionUserID == null //
+          || IRepository.SYSTEM_USER_ID.equals(sessionUserID) //
+          || session.getRepository().getSessionManager().getAuthenticator() == null)
+      {
+        throw new SecurityException("Access denied"); //$NON-NLS-1$
+      }
+
+      validateUserID(sessionUserID);
+      validateUserID(userID);
+
+      if (!sessionUserID.equals(userID) && !isAdministrator(sessionUserID))
+      {
+        throw new SecurityException("Access denied"); //$NON-NLS-1$
+      }
+    }
+
+    @Override
+    public void retainUserID(String userID)
+    {
+      retainUserInfo(userID);
+    }
+
+    @Override
+    public void releaseUserID(String userID)
+    {
+      releaseUserInfo(userID);
     }
 
     @Override

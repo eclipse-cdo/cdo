@@ -11,17 +11,28 @@
  */
 package org.eclipse.emf.cdo.tests.plain;
 
+import org.eclipse.emf.cdo.server.IRepository;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticationException;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
+import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestRequest;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyHandler;
 import org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer;
 import org.eclipse.emf.cdo.server.rest.servlet.jakarta.CDORestServlet;
+import org.eclipse.emf.cdo.server.spi.rest.ServletPrincipalAuthenticator;
+import org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator;
+import org.eclipse.emf.cdo.spi.server.RepositoryFactory;
 import org.eclipse.emf.cdo.tests.config.impl.PlainTest;
 
+import org.eclipse.net4j.util.collection.Tree;
+import org.eclipse.net4j.util.container.ContainerUtil;
+import org.eclipse.net4j.util.container.IManagedContainer;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 
+import org.eclipse.jetty.ee11.servlet.FilterHolder;
 import org.eclipse.jetty.ee11.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee11.servlet.ServletHolder;
 import org.eclipse.jetty.server.Server;
@@ -36,12 +47,26 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.FilterConfig;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.ServletRequest;
+import jakarta.servlet.ServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 
 /**
  * Exercises REST discovery, error handling, and the real standalone Jetty/Servlet transport without repository or model
@@ -64,8 +89,8 @@ public class CDORestServiceTest extends PlainTest
     assertEquals(200, discovery.status);
     assertTrue(discovery.body().contains("\"preferredVersion\":\"1.0.0\"")); //$NON-NLS-1$
     assertTrue(discovery.body().contains("\"effectiveLimits\":\"/api/cdo/v1/capabilities\"")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"authentication\":false")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"authorization\":false")); //$NON-NLS-1$
+    assertTrue(discovery.body().contains("\"authentication\":true")); //$NON-NLS-1$
+    assertTrue(discovery.body().contains("\"authorization\":true")); //$NON-NLS-1$
     assertFalse(discovery.body().contains("\"status\"")); //$NON-NLS-1$
     assertFalse(discovery.body().contains("\"experimental\"")); //$NON-NLS-1$
 
@@ -79,8 +104,8 @@ public class CDORestServiceTest extends PlainTest
     assertFalse(capabilities.body().contains("\"experimental\"")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"resourceCreation\":true")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"containedSubgraphDeletion\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"authentication\":false")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"authorization\":false")); //$NON-NLS-1$
+    assertTrue(capabilities.body().contains("\"authentication\":true")); //$NON-NLS-1$
+    assertTrue(capabilities.body().contains("\"authorization\":true")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"limits\":{\"maxRequestBytes\":1048576")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"maxOperations\":1000")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"defaultCollectionLimit\":9")); //$NON-NLS-1$
@@ -229,6 +254,142 @@ public class CDORestServiceTest extends PlainTest
     assertTrue(response.headers.get("Content-Type").startsWith("application/vnd.oai.openapi+json")); //$NON-NLS-1$
     assertTrue(response.body().matches("(?s).*\"openapi\"\\s*:\\s*\"3\\.1\\.0\".*")); //$NON-NLS-1$
     assertTrue(response.body().contains("/api/cdo/v1/repositories/{repository}/objects/{objectId}")); //$NON-NLS-1$
+    assertTrue(response.body().contains("x-cdo-repository-authentication")); //$NON-NLS-1$
+    assertTrue(response.body().contains("securitySchemes")); //$NON-NLS-1$
+    assertFalse(response.body().contains("\"security\":[")); //$NON-NLS-1$
+  }
+
+  public void testRepositoryAuthenticationIsPerRequestAndDoesNotProtectDiscovery() throws Exception
+  {
+    IRepository repository = new RepositoryFactory().createRepository();
+    AtomicInteger authenticationCalls = new AtomicInteger();
+    CDORestAuthenticator authenticator = new CDORestAuthenticator()
+    {
+      @Override
+      public String authenticate(CDORestRequest request, IRepository addressedRepository)
+      {
+        authenticationCalls.incrementAndGet();
+        List<String> authorization = request.getHeaderValues("Authorization"); //$NON-NLS-1$
+        String credential = authorization.isEmpty() ? null : authorization.get(0);
+        if ("Bearer accept".equals(credential)) //$NON-NLS-1$
+        {
+          return "alice"; //$NON-NLS-1$
+        }
+
+        if ("Bearer system".equals(credential)) //$NON-NLS-1$
+        {
+          return IRepository.SYSTEM_USER_ID;
+        }
+
+        if ("Bearer null".equals(credential)) //$NON-NLS-1$
+        {
+          return null;
+        }
+
+        if ("Bearer empty".equals(credential)) //$NON-NLS-1$
+        {
+          return ""; //$NON-NLS-1$
+        }
+
+        throw new CDORestAuthenticationException("Credential never-disclose-rest-secret is invalid.", "Bearer"); //$NON-NLS-1$
+      }
+
+      @Override
+      public String getOpenAPISecuritySchemeName()
+      {
+        return "TestBearer"; //$NON-NLS-1$
+      }
+
+      @Override
+      public Map<String, Object> getOpenAPISecurityScheme()
+      {
+        return Map.of("type", "http", "scheme", "bearer", "flows", new Object()); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+      }
+    };
+
+    CDORestService service = activateService(new CDORestService(new TestRepositoryProvider(repository, authenticator)));
+    TestResponse discovery = invoke(service, "GET", "/.well-known/cdo-rest", null, null); //$NON-NLS-1$
+    assertEquals(200, discovery.status);
+    assertEquals(0, authenticationCalls.get());
+
+    TestResponse rejected = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null); //$NON-NLS-1$
+    assertEquals("Unexpected unauthenticated response: " + rejected.body(), 401, rejected.status); //$NON-NLS-1$
+    assertEquals("Bearer", rejected.headers.get("WWW-Authenticate")); //$NON-NLS-1$
+    assertFalse(rejected.body().contains("never-disclose-rest-secret")); //$NON-NLS-1$
+    assertEquals(1, authenticationCalls.get());
+
+    TestResponse accepted = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null, Map.of("Authorization", List.of("Bearer accept"))); //$NON-NLS-3$ //$NON-NLS-4$
+    assertEquals(404, accepted.status);
+    assertEquals(2, authenticationCalls.get());
+
+    TestResponse systemIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null,
+        Map.of("Authorization", List.of("Bearer system"))); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(401, systemIdentity.status);
+
+    TestResponse nullIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null, Map.of("Authorization", List.of("Bearer null"))); //$NON-NLS-3$ //$NON-NLS-4$
+    assertEquals(401, nullIdentity.status);
+
+    TestResponse emptyIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null, Map.of("Authorization", List.of("Bearer empty"))); //$NON-NLS-3$ //$NON-NLS-4$
+    assertEquals(401, emptyIdentity.status);
+    assertEquals(5, authenticationCalls.get());
+
+    TestResponse openAPI = invoke(service, "GET", "/api/cdo/v1/openapi.json", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(200, openAPI.status);
+    assertEquals(5, authenticationCalls.get());
+    assertTrue(openAPI.body().contains("\"test\":{\"authenticationConfigured\":true")); //$NON-NLS-1$
+    assertTrue(openAPI.body().contains("\"securitySchemeName\":\"TestBearer\"")); //$NON-NLS-1$
+    assertTrue(openAPI.body().contains("\"scheme\":\"bearer\"")); //$NON-NLS-1$
+    assertFalse(openAPI.body().contains("\"flows\"")); //$NON-NLS-1$
+    assertFalse(openAPI.body().contains("never-disclose-rest-secret")); //$NON-NLS-1$
+  }
+
+  public void testBuiltInBearerAndServletPrincipalAuthenticators() throws Exception
+  {
+    IManagedContainer container = ContainerUtil.createInitializedContainer();
+    Tree.Builder config = Tree.builder().setName("authenticator"); //$NON-NLS-1$
+    config.addChild(child -> child.setName("token").setAttribute("value", "first-token").setAttribute("userID", "alice")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    config.addChild(child -> child.setName("token").setAttribute("value", "second-token").setAttribute("userID", "alice")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    config.addChild(child -> child.setName("token").setAttribute("value", "third-token").setAttribute("userID", "bob")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    StaticBearerTokenAuthenticator bearer = new StaticBearerTokenAuthenticator(container, config.build());
+
+    try
+    {
+      LifecycleUtil.activate(bearer);
+      assertEquals("alice", bearer.authenticate(requestWithHeaders(Map.of("Authorization", List.of("Bearer first-token"))), null)); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals("alice", bearer.authenticate(requestWithHeaders(Map.of("Authorization", List.of("Bearer second-token"))), null)); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals("bob", bearer.authenticate(requestWithHeaders(Map.of("Authorization", List.of("Bearer third-token"))), null)); //$NON-NLS-1$ //$NON-NLS-2$
+      assertAuthenticationFailure(() -> bearer.authenticate(requestWithHeaders(Map.of()), null), "Bearer"); //$NON-NLS-1$
+      assertAuthenticationFailure(() -> bearer.authenticate(requestWithHeaders(Map.of("Authorization", List.of("Basic first-token"))), null), "Bearer"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertAuthenticationFailure(() -> bearer.authenticate(requestWithHeaders(Map.of("Authorization", List.of("Bearer unknown"))), null), "Bearer"); //$NON-NLS-1$ //$NON-NLS-2$
+
+      Tree.Builder ambiguousConfig = Tree.builder().setName("authenticator"); //$NON-NLS-1$
+      ambiguousConfig.addChild(child -> child.setName("token").setAttribute("value", "ambiguous-token").setAttribute("userID", "alice")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+      ambiguousConfig.addChild(child -> child.setName("token").setAttribute("value", "ambiguous-token").setAttribute("userID", "bob")); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+      StaticBearerTokenAuthenticator ambiguousBearer = new StaticBearerTokenAuthenticator(container, ambiguousConfig.build());
+      try
+      {
+        LifecycleUtil.activate(ambiguousBearer);
+        fail("One bearer token cannot identify multiple users"); //$NON-NLS-1$
+      }
+      catch (IllegalArgumentException expected)
+      {
+        assertFalse(expected.getMessage().contains("ambiguous-token")); //$NON-NLS-1$
+      }
+      finally
+      {
+        LifecycleUtil.deactivate(ambiguousBearer);
+      }
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(bearer);
+      LifecycleUtil.deactivate(container);
+    }
+
+    ServletPrincipalAuthenticator principalAuthenticator = new ServletPrincipalAuthenticator();
+    Principal principal = () -> "exact-case-user"; //$NON-NLS-1$
+    assertEquals("exact-case-user", principalAuthenticator.authenticate(requestWithPrincipal(principal), null)); //$NON-NLS-1$
+    assertAuthenticationFailure(() -> principalAuthenticator.authenticate(requestWithHeaders(Map.of("X-User-ID", List.of("spoofed"))), null), null); //$NON-NLS-1$
   }
 
   public void testSerializationFailureDoesNotAppendProblemDetails() throws Exception
@@ -350,6 +511,50 @@ public class CDORestServiceTest extends PlainTest
     assertEquals(jettyError.body(), servletError.body());
   }
 
+  public void testServletAdapterPassesContainerPrincipalAndIgnoresIdentityHeaders() throws Exception
+  {
+    IRepository repository = new RepositoryFactory().createRepository();
+    CDORestService service = activateService(new CDORestService(new TestRepositoryProvider(repository, new ServletPrincipalAuthenticator())));
+    Server server = new Server();
+    ServerConnector connector = new ServerConnector(server);
+    connector.setHost("127.0.0.1"); //$NON-NLS-1$
+    connector.setPort(0);
+    server.addConnector(connector);
+
+    ServletContextHandler context = new ServletContextHandler();
+    context.setContextPath("/servlet"); //$NON-NLS-1$
+    context.addFilter(new FilterHolder(new AuthenticatedPrincipalFilter()), "/trusted/*", EnumSet.of(DispatcherType.REQUEST)); //$NON-NLS-1$
+    context.addServlet(new ServletHolder(new CDORestServlet(service)), "/trusted/*"); //$NON-NLS-1$
+    context.addServlet(new ServletHolder(new CDORestServlet(service)), "/untrusted/*"); //$NON-NLS-1$
+    server.setHandler(context);
+
+    try
+    {
+      server.start();
+
+      URI trustedURI = URI.create("http://127.0.0.1:" + connector.getLocalPort() + "/servlet/trusted/api/cdo/v1/repositories/test/unknown"); //$NON-NLS-1$
+      HttpRequest trustedRequest = HttpRequest.newBuilder(trustedURI).GET().build();
+      HttpResponse<String> trustedResponse = HttpClient.newHttpClient().send(trustedRequest, HttpResponse.BodyHandlers.ofString());
+      assertEquals(404, trustedResponse.statusCode());
+
+      URI untrustedURI = URI.create("http://127.0.0.1:" + connector.getLocalPort() + "/servlet/untrusted/api/cdo/v1/repositories/test/unknown"); //$NON-NLS-1$
+      HttpRequest untrustedRequest = HttpRequest.newBuilder(untrustedURI).header("X-User-ID", "spoofed").GET().build(); //$NON-NLS-1$ //$NON-NLS-2$
+      HttpResponse<String> untrustedResponse = HttpClient.newHttpClient().send(untrustedRequest, HttpResponse.BodyHandlers.ofString());
+      assertEquals(401, untrustedResponse.statusCode());
+    }
+    finally
+    {
+      try
+      {
+        server.stop();
+      }
+      finally
+      {
+        server.destroy();
+      }
+    }
+  }
+
   public void testInactiveServiceRejectsRequestsUntilActivated() throws Exception
   {
     CDORestService service = new CDORestService(Collections.emptyMap());
@@ -439,6 +644,38 @@ public class CDORestServiceTest extends PlainTest
     TestResponse response = new TestResponse();
     service.service(new CDORestRequest(method, path, query, contentType, null), response);
     return response;
+  }
+
+  private static TestResponse invoke(CDORestService service, String method, String path, String query, String contentType, Map<String, List<String>> headers)
+      throws IOException
+  {
+    TestResponse response = new TestResponse();
+    service.service(new CDORestRequest(method, path, query, contentType, null, headers), response);
+    return response;
+  }
+
+  private static CDORestRequest requestWithHeaders(Map<String, List<String>> headers)
+  {
+    return new CDORestRequest("GET", "/", null, null, null, headers); //$NON-NLS-1$
+  }
+
+  private static CDORestRequest requestWithPrincipal(Principal principal)
+  {
+    return new CDORestRequest("GET", "/", null, null, null, Map.of(), principal); //$NON-NLS-1$
+  }
+
+  private static void assertAuthenticationFailure(Runnable authentication, String challenge)
+  {
+    try
+    {
+      authentication.run();
+      fail("Invalid authentication must be rejected"); //$NON-NLS-1$
+    }
+    catch (CDORestAuthenticationException ex)
+    {
+      assertEquals(401, ex.getStatus());
+      assertEquals(challenge, ex.getChallenge());
+    }
   }
 
   /**
@@ -543,6 +780,81 @@ public class CDORestServiceTest extends PlainTest
     private String body()
     {
       return new String(output.toByteArray(), StandardCharsets.UTF_8);
+    }
+  }
+
+  /**
+   * Provides one repository and its configured REST authenticator for service-boundary tests.
+   *
+   * @author Eike Stepper
+   */
+  private static final class TestRepositoryProvider implements CDORestRepositoryProvider
+  {
+    private final IRepository repository;
+
+    private final CDORestAuthenticator authenticator;
+
+    public TestRepositoryProvider(IRepository repository, CDORestAuthenticator authenticator)
+    {
+      this.repository = repository;
+      this.authenticator = authenticator;
+    }
+
+    @Override
+    public IRepository getRepository(String name)
+    {
+      return "test".equals(name) ? repository : null; //$NON-NLS-1$
+    }
+
+    @Override
+    public Set<String> getRepositoryNames()
+    {
+      return Set.of("test"); //$NON-NLS-1$
+    }
+
+    @Override
+    public CDORestAuthenticator getAuthenticator(String alias)
+    {
+      return "test".equals(alias) ? authenticator : null; //$NON-NLS-1$
+    }
+
+    @Override
+    public long getUserIDRetentionTimeout(String alias)
+    {
+      return -1;
+    }
+  }
+
+  /**
+   * Supplies the principal that a trusted servlet authentication integration places on the request.
+   *
+   * @author Eike Stepper
+   */
+  private static final class AuthenticatedPrincipalFilter implements Filter
+  {
+    @Override
+    public void init(FilterConfig filterConfig)
+    {
+    }
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException
+    {
+      HttpServletRequest authenticatedRequest = new HttpServletRequestWrapper((HttpServletRequest)request)
+      {
+        @Override
+        public Principal getUserPrincipal()
+        {
+          return () -> "servlet-user"; //$NON-NLS-1$
+        }
+      };
+
+      chain.doFilter(authenticatedRequest, response);
+    }
+
+    @Override
+    public void destroy()
+    {
     }
   }
 }

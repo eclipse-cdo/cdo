@@ -2339,8 +2339,10 @@
           <topic label="CDORestResponse" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestResponse.html" icon="interface" />
           <topic label="CDORestService" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestService.html" icon="class" />
           <topic label="CDORestTransport" href="javadoc/org/eclipse/emf/cdo/server/rest/CDORestTransport.html" icon="interface" />
-          <topic label="ServletPrincipalAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/rest/ServletPrincipalAuthenticator.html" icon="class" />
-          <topic label="StaticBearerTokenAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/rest/StaticBearerTokenAuthenticator.html" icon="class" />
+        </topic>
+        <topic label="org.eclipse.emf.cdo.server.spi.rest" href="javadoc/org/eclipse/emf/cdo/server/spi/rest/package-summary.html" icon="package">
+          <topic label="ServletPrincipalAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/spi/rest/ServletPrincipalAuthenticator.html" icon="class" />
+          <topic label="StaticBearerTokenAuthenticator" href="javadoc/org/eclipse/emf/cdo/server/spi/rest/StaticBearerTokenAuthenticator.html" icon="class" />
         </topic>
       </topic>
       <topic label="CDO Model Repository Server REST API (Jakarta Servlet Support)" href="javadoc/org/eclipse/emf/cdo/server/rest/servlet/jakarta/package-summary.html" icon="plugin">

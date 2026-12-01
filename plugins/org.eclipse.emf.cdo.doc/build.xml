@@ -184,6 +184,7 @@
 				<include name="org.eclipse.emf.cdo.server.rest.jetty/src/org/eclipse/emf/cdo/server/rest/jetty/*.java" />
 				<include name="org.eclipse.emf.cdo.server.rest.servlet.jakarta/src/org/eclipse/emf/cdo/server/rest/servlet/jakarta/*.java" />
 				<include name="org.eclipse.emf.cdo.server.rest/src/org/eclipse/emf/cdo/server/rest/*.java" />
+				<include name="org.eclipse.emf.cdo.server.rest/src/org/eclipse/emf/cdo/server/spi/rest/*.java" />
 				<include name="org.eclipse.emf.cdo.server.security/src/org/eclipse/emf/cdo/server/security/*.java" />
 				<include name="org.eclipse.emf.cdo.server.security/src/org/eclipse/emf/cdo/server/spi/security/*.java" />
 				<include name="org.eclipse.emf.cdo.server/src/org/eclipse/emf/cdo/server/*.java" />
@@ -390,6 +391,7 @@
 			</group>
 			<group title="CDO Model Repository Server REST API">
 				<package name="org.eclipse.emf.cdo.server.rest" />
+				<package name="org.eclipse.emf.cdo.server.spi.rest" />
 			</group>
 			<group title="CDO Model Repository Server REST API (Jakarta Servlet Support)">
 				<package name="org.eclipse.emf.cdo.server.rest.servlet.jakarta" />

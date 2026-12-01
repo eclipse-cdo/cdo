@@ -226,6 +226,7 @@
   </article:Plugin>
   <article:Plugin name="org.eclipse.emf.cdo.server.rest" label="CDO Model Repository Server REST API">
     <packages name="org.eclipse.emf.cdo.server.rest"/>
+    <packages name="org.eclipse.emf.cdo.server.spi.rest"/>
     <productGroups id="org.eclipse.emf.cdo.server.rest.transports" name="CDO REST Transports" description=""/>
     <productGroups id="org.eclipse.emf.cdo.server.rest.authenticators" name="REST authenticators" description=""/>
   </article:Plugin>

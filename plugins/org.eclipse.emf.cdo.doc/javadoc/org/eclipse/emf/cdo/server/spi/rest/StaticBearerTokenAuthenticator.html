@@ -6,16 +6,16 @@
 <meta name="viewport" content="">
 <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 
-<meta name="description" content="declaration: package: org.eclipse.emf.cdo.server.rest, class: StaticBearerTokenAuthenticator">
+<meta name="description" content="declaration: package: org.eclipse.emf.cdo.server.spi.rest, class: StaticBearerTokenAuthenticator">
 <meta name="generator" content="javadoc/ClassWriter">
-<link rel="stylesheet" type="text/css" href="../../../../../../resource-files/jquery-ui.min.css">
-<link rel="stylesheet" type="text/css" href="../../../../../../resource-files/stylesheet.css">
-<script type="text/javascript" src="../../../../../../script-files/script.js"></script>
-<script type="text/javascript" src="../../../../../../script-files/jquery-3.7.1.min.js"></script>
-<script type="text/javascript" src="../../../../../../script-files/jquery-ui.min.js"></script>
+<link rel="stylesheet" type="text/css" href="../../../../../../../resource-files/jquery-ui.min.css">
+<link rel="stylesheet" type="text/css" href="../../../../../../../resource-files/stylesheet.css">
+<script type="text/javascript" src="../../../../../../../script-files/script.js"></script>
+<script type="text/javascript" src="../../../../../../../script-files/jquery-3.7.1.min.js"></script>
+<script type="text/javascript" src="../../../../../../../script-files/jquery-ui.min.js"></script>
 </head>
 <body class="class-declaration-page">
-<script type="text/javascript">const pathtoroot = "../../../../../../";
+<script type="text/javascript">const pathtoroot = "../../../../../../../";
 loadScripts(document, 'script');</script>
 <noscript>
 <div>JavaScript is disabled on your browser.</div>
@@ -28,20 +28,20 @@ loadScripts(document, 'script');</script>
 <div class="nav-menu-button"><button id="navbar-toggle-button" aria-controls="navbar-top" aria-expanded="false" aria-label="Toggle navigation links"><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span><span class="nav-bar-toggle-icon">&nbsp;</span></button></div>
 <div class="skip-nav"><a href="#skip-navbar-top" title="Skip navigation links">Skip navigation links</a></div>
 <ul id="navbar-top-firstrow" class="nav-list" title="Navigation">
-<li><a href="../../../../../../index.html">Overview</a></li>
+<li><a href="../../../../../../../index.html">Overview</a></li>
 <li class="nav-bar-cell1-rev">Class</li>
 <li><a href="class-use/StaticBearerTokenAuthenticator.html">Use</a></li>
-<li><a href="../../../../../../deprecated-list.html">Deprecated</a></li>
-<li><a href="../../../../../../index-all.html">Index</a></li>
-<li><a href="../../../../../../search.html">Search</a></li>
-<li><a href="../../../../../../help-doc.html#class">Help</a></li>
+<li><a href="../../../../../../../deprecated-list.html">Deprecated</a></li>
+<li><a href="../../../../../../../index-all.html">Index</a></li>
+<li><a href="../../../../../../../search.html">Search</a></li>
+<li><a href="../../../../../../../help-doc.html#class">Help</a></li>
 </ul>
 </div>
 </div>
 <div class="sub-nav">
 <div class="nav-content">
 <ol class="sub-nav-list">
-<li><a href="package-summary.html">org.eclipse.emf.cdo.server.rest</a></li>
+<li><a href="package-summary.html">org.eclipse.emf.cdo.server.spi.rest</a></li>
 <li><a href="StaticBearerTokenAuthenticator.html" class="current-selection">StaticBearerTokenAuthenticator</a></li>
 </ol>
 <div class="nav-list-search"><input type="text" id="search-input" disabled placeholder="Search documentation (type /)" aria-label="Search in documentation" autocomplete="off" spellcheck="false"><input type="reset" id="reset-search" disabled value="Reset"></div>
@@ -72,16 +72,16 @@ loadScripts(document, 'script');</script>
 </li>
 <li><a href="#method-detail" tabindex="0">Method Details</a>
 <ol class="toc-list">
-<li><a href="#doBeforeActivate()" tabindex="0">doBeforeActivate()</a></li>
-<li><a href="#doActivate()" tabindex="0">doActivate()</a></li>
 <li><a href="#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" tabindex="0">authenticate(CDORestRequest, IRepository)</a></li>
 <li><a href="#getChallenge()" tabindex="0">getChallenge()</a></li>
 <li><a href="#getOpenAPISecuritySchemeName()" tabindex="0">getOpenAPISecuritySchemeName()</a></li>
 <li><a href="#getOpenAPISecurityScheme()" tabindex="0">getOpenAPISecurityScheme()</a></li>
+<li><a href="#doBeforeActivate()" tabindex="0">doBeforeActivate()</a></li>
+<li><a href="#doActivate()" tabindex="0">doActivate()</a></li>
 </ol>
 </li>
 </ol>
-<button class="hide-sidebar"><span>Hide sidebar&nbsp;</span><img src="../../../../../../resource-files/left.svg" alt="Hide sidebar"></button><button class="show-sidebar"><img src="../../../../../../resource-files/right.svg" alt="Show sidebar"><span>&nbsp;Show sidebar</span></button></nav>
+<button class="hide-sidebar"><span>Hide sidebar&nbsp;</span><img src="../../../../../../../resource-files/left.svg" alt="Hide sidebar"></button><button class="show-sidebar"><img src="../../../../../../../resource-files/right.svg" alt="Show sidebar"><span>&nbsp;Show sidebar</span></button></nav>
 <main role="main">
 <!-- ======== START OF CLASS DATA ======== -->
 <div class="header">
@@ -90,20 +90,20 @@ loadScripts(document, 'script');</script>
 <div class="inheritance" title="Inheritance Tree"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">java.lang.Object</a>
 <div class="inheritance">org.eclipse.net4j.util.event.Notifier
 <div class="inheritance">org.eclipse.net4j.util.lifecycle.Lifecycle
-<div class="inheritance">org.eclipse.emf.cdo.server.rest.StaticBearerTokenAuthenticator</div>
+<div class="inheritance">org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator</div>
 </div>
 </div>
 </div>
 <section class="class-description" id="class-description">
 <dl class="notes">
 <dt>All Implemented Interfaces:</dt>
-<dd><code><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a>, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.event.INotifier.INotifier2, org.eclipse.net4j.util.lifecycle.IDeactivateable, org.eclipse.net4j.util.lifecycle.ILifecycle, org.eclipse.net4j.util.lifecycle.ILifecycle.DeferrableActivation</code></dd>
+<dd><code><a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a>, org.eclipse.net4j.util.event.INotifier, org.eclipse.net4j.util.event.INotifier.INotifier2, org.eclipse.net4j.util.lifecycle.IDeactivateable, org.eclipse.net4j.util.lifecycle.ILifecycle, org.eclipse.net4j.util.lifecycle.ILifecycle.DeferrableActivation</code></dd>
 </dl>
 <hr>
 <div class="horizontal-scroll">
 <div class="type-signature"><span class="modifiers">public final class </span><span class="element-name type-name-label">StaticBearerTokenAuthenticator</span>
 <span class="extends-implements">extends org.eclipse.net4j.util.lifecycle.Lifecycle
-implements <a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></span></div>
+implements <a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></span></div>
 <div class="block">Authenticates opaque bearer tokens against an immutable mapping configured for one repository exposure.
 <p>
 Runtime validation stores only SHA-256 token digests and compares them with <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/security/MessageDigest.html#isEqual(byte%5B%5D,byte%5B%5D)" title="class or interface in java.security" class="external-link"><code>MessageDigest.isEqual(byte[], byte[])</code></a>.
@@ -185,8 +185,8 @@ does not issue, rotate, refresh, or manage credentials.</div>
 <div class="table-header col-second">Method</div>
 <div class="table-header col-last">Description</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
- <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="../../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
+ <a href="../../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Authenticates one request for the addressed repository.</div>
 </div>
@@ -247,7 +247,7 @@ does not issue, rotate, refresh, or manage credentials.</div>
 <dt>See Also:</dt>
 <dd>
 <ul class="tag-list">
-<li><a href="../../../../../../constant-values.html#org.eclipse.emf.cdo.server.rest.StaticBearerTokenAuthenticator.PRODUCT_GROUP">Constant Field Values</a></li>
+<li><a href="../../../../../../../constant-values.html#org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator.PRODUCT_GROUP">Constant Field Values</a></li>
 </ul>
 </dd>
 </dl>
@@ -264,7 +264,7 @@ does not issue, rotate, refresh, or manage credentials.</div>
 <dt>See Also:</dt>
 <dd>
 <ul class="tag-list">
-<li><a href="../../../../../../constant-values.html#org.eclipse.emf.cdo.server.rest.StaticBearerTokenAuthenticator.FACTORY_TYPE">Constant Field Values</a></li>
+<li><a href="../../../../../../../constant-values.html#org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator.FACTORY_TYPE">Constant Field Values</a></li>
 </ul>
 </dd>
 </dl>
@@ -307,6 +307,75 @@ a <code>userID</code>; both values support the existing CDO container string-con
 <h2>Method Details</h2>
 <ul class="member-list">
 <li>
+<section class="detail" id="authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">
+<h3>authenticate</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">authenticate</span><wbr><span class="parameters">(<a href="../../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
+ <a href="../../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../../rest/CDORestAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">CDORestAuthenticator</a></code></span></div>
+<div class="block">Authenticates one request for the addressed repository.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../../rest/CDORestAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">authenticate</a></code>&nbsp;in interface&nbsp;<code><a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
+<dt>Parameters:</dt>
+<dd><code>request</code> - the transport-neutral request, including headers and any trusted transport principal</dd>
+<dd><code>repository</code> - the repository selected by the request route</dd>
+<dt>Returns:</dt>
+<dd>the opaque CDO user ID associated with the authenticated caller</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getChallenge()">
+<h3>getChallenge</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getChallenge</span>()</div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../../rest/CDORestAuthenticator.html#getChallenge()">CDORestAuthenticator</a></code></span></div>
+<div class="block">Returns an optional HTTP authentication challenge for missing or invalid credentials.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../../rest/CDORestAuthenticator.html#getChallenge()">getChallenge</a></code>&nbsp;in interface&nbsp;<code><a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
+<dt>Returns:</dt>
+<dd>a value suitable for <code>WWW-Authenticate</code>, or <code>null</code> when no challenge applies</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getOpenAPISecuritySchemeName()">
+<h3>getOpenAPISecuritySchemeName</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getOpenAPISecuritySchemeName</span>()</div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../../rest/CDORestAuthenticator.html#getOpenAPISecuritySchemeName()">CDORestAuthenticator</a></code></span></div>
+<div class="block">Returns an optional stable name for an OpenAPI security scheme supplied by this authenticator.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../../rest/CDORestAuthenticator.html#getOpenAPISecuritySchemeName()">getOpenAPISecuritySchemeName</a></code>&nbsp;in interface&nbsp;<code><a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
+<dt>Returns:</dt>
+<dd>the scheme name, or <code>null</code> when this mechanism has no static OpenAPI representation</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="getOpenAPISecurityScheme()">
+<h3>getOpenAPISecurityScheme</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">getOpenAPISecurityScheme</span>()</div>
+<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="../../rest/CDORestAuthenticator.html#getOpenAPISecurityScheme()">CDORestAuthenticator</a></code></span></div>
+<div class="block">Returns an optional OpenAPI Security Scheme object for this authenticator. The returned map must contain only
+public scheme metadata and must never contain credentials or secret configuration.</div>
+<dl class="notes">
+<dt>Specified by:</dt>
+<dd><code><a href="../../rest/CDORestAuthenticator.html#getOpenAPISecurityScheme()">getOpenAPISecurityScheme</a></code>&nbsp;in interface&nbsp;<code><a href="../../rest/CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
+<dt>Returns:</dt>
+<dd>an OpenAPI Security Scheme object, or <code>null</code> when this mechanism has no static representation</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="doBeforeActivate()">
 <h3>doBeforeActivate</h3>
 <div class="horizontal-scroll">
@@ -332,75 +401,6 @@ a <code>userID</code>; both values support the existing CDO container string-con
 <dd><code>doActivate</code>&nbsp;in class&nbsp;<code>org.eclipse.net4j.util.lifecycle.Lifecycle</code></dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Exception.html" title="class or interface in java.lang" class="external-link">Exception</a></code></dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">
-<h3>authenticate</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">authenticate</span><wbr><span class="parameters">(<a href="CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
- <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</span></div>
-<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="CDORestAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">CDORestAuthenticator</a></code></span></div>
-<div class="block">Authenticates one request for the addressed repository.</div>
-<dl class="notes">
-<dt>Specified by:</dt>
-<dd><code><a href="CDORestAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)">authenticate</a></code>&nbsp;in interface&nbsp;<code><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
-<dt>Parameters:</dt>
-<dd><code>request</code> - the transport-neutral request, including headers and any trusted transport principal</dd>
-<dd><code>repository</code> - the repository selected by the request route</dd>
-<dt>Returns:</dt>
-<dd>the opaque CDO user ID associated with the authenticated caller</dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="getChallenge()">
-<h3>getChallenge</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getChallenge</span>()</div>
-<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="CDORestAuthenticator.html#getChallenge()">CDORestAuthenticator</a></code></span></div>
-<div class="block">Returns an optional HTTP authentication challenge for missing or invalid credentials.</div>
-<dl class="notes">
-<dt>Specified by:</dt>
-<dd><code><a href="CDORestAuthenticator.html#getChallenge()">getChallenge</a></code>&nbsp;in interface&nbsp;<code><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
-<dt>Returns:</dt>
-<dd>a value suitable for <code>WWW-Authenticate</code>, or <code>null</code> when no challenge applies</dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="getOpenAPISecuritySchemeName()">
-<h3>getOpenAPISecuritySchemeName</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></span>&nbsp;<span class="element-name">getOpenAPISecuritySchemeName</span>()</div>
-<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="CDORestAuthenticator.html#getOpenAPISecuritySchemeName()">CDORestAuthenticator</a></code></span></div>
-<div class="block">Returns an optional stable name for an OpenAPI security scheme supplied by this authenticator.</div>
-<dl class="notes">
-<dt>Specified by:</dt>
-<dd><code><a href="CDORestAuthenticator.html#getOpenAPISecuritySchemeName()">getOpenAPISecuritySchemeName</a></code>&nbsp;in interface&nbsp;<code><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
-<dt>Returns:</dt>
-<dd>the scheme name, or <code>null</code> when this mechanism has no static OpenAPI representation</dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="getOpenAPISecurityScheme()">
-<h3>getOpenAPISecurityScheme</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/util/Map.html" title="class or interface in java.util" class="external-link">Map</a>&lt;<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>,<wbr><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Object.html" title="class or interface in java.lang" class="external-link">Object</a>&gt;</span>&nbsp;<span class="element-name">getOpenAPISecurityScheme</span>()</div>
-<div class="block"><span class="description-from-type-label">Description copied from interface:&nbsp;<code><a href="CDORestAuthenticator.html#getOpenAPISecurityScheme()">CDORestAuthenticator</a></code></span></div>
-<div class="block">Returns an optional OpenAPI Security Scheme object for this authenticator. The returned map must contain only
-public scheme metadata and must never contain credentials or secret configuration.</div>
-<dl class="notes">
-<dt>Specified by:</dt>
-<dd><code><a href="CDORestAuthenticator.html#getOpenAPISecurityScheme()">getOpenAPISecurityScheme</a></code>&nbsp;in interface&nbsp;<code><a href="CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></code></dd>
-<dt>Returns:</dt>
-<dd>an OpenAPI Security Scheme object, or <code>null</code> when this mechanism has no static representation</dd>
 </dl>
 </div>
 </section>

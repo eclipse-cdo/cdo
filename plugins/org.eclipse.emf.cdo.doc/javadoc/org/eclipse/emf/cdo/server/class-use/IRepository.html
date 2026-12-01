@@ -90,12 +90,16 @@ graphs.</div>
 <div class="col-last odd-row-color">
 <div class="block">Server provider interfaces (SPI) for the protocol to administer CDO repositories remotely.</div>
 </div>
-<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.server.spi.security">org.eclipse.emf.cdo.server.spi.security</a></div>
+<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.server.spi.rest">org.eclipse.emf.cdo.server.spi.rest</a></div>
 <div class="col-last even-row-color">
+<div class="block">Server service provider interfaces and useful base implementations.</div>
+</div>
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.spi.security">org.eclipse.emf.cdo.server.spi.security</a></div>
+<div class="col-last odd-row-color">
 <div class="block">Server provider interfaces (SPI) for the server integration of the <a href="../../security/Realm.html" title="interface in org.eclipse.emf.cdo.security"><code>Security</code></a> model.</div>
 </div>
-<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
-<div class="col-last odd-row-color">
+<div class="col-first even-row-color"><a href="#org.eclipse.emf.cdo.spi.server">org.eclipse.emf.cdo.spi.server</a></div>
+<div class="col-last even-row-color">
 <div class="block">Server service provider interfaces and useful base implementations.</div>
 </div>
 </div>
@@ -346,14 +350,6 @@ graphs.</div>
 <div class="col-last even-row-color">
 <div class="block">Authenticates one request for the addressed repository.</div>
 </div>
-<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second odd-row-color"><span class="type-name-label">ServletPrincipalAuthenticator.</span><code><a href="../rest/ServletPrincipalAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
- <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
-<div class="col-last odd-row-color">&nbsp;</div>
-<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
-<div class="col-second even-row-color"><span class="type-name-label">StaticBearerTokenAuthenticator.</span><code><a href="../rest/StaticBearerTokenAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
- <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
-<div class="col-last even-row-color">&nbsp;</div>
 </div>
 <div class="caption"><span>Constructor parameters in <a href="../rest/package-summary.html">org.eclipse.emf.cdo.server.rest</a> with type arguments of type <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
 <div class="summary-table three-column-summary">
@@ -425,6 +421,25 @@ graphs.</div>
 </div>
 <div class="col-first odd-row-color"><code>void</code></div>
 <div class="col-second odd-row-color"><span class="type-name-label">CDOAdminHandler.</span><code><a href="../spi/admin/CDOAdminHandler.html#deleteRepository(org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">deleteRepository</a><wbr>(<a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;delegate)</code></div>
+<div class="col-last odd-row-color">&nbsp;</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="org.eclipse.emf.cdo.server.spi.rest">
+<h2>Uses of <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a> in <a href="../spi/rest/package-summary.html">org.eclipse.emf.cdo.server.spi.rest</a></h2>
+<div class="caption"><span>Methods in <a href="../spi/rest/package-summary.html">org.eclipse.emf.cdo.server.spi.rest</a> with parameters of type <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Method</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second even-row-color"><span class="type-name-label">ServletPrincipalAuthenticator.</span><code><a href="../spi/rest/ServletPrincipalAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
+ <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
+<div class="col-last even-row-color">&nbsp;</div>
+<div class="col-first odd-row-color"><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a></code></div>
+<div class="col-second odd-row-color"><span class="type-name-label">StaticBearerTokenAuthenticator.</span><code><a href="../spi/rest/StaticBearerTokenAuthenticator.html#authenticate(org.eclipse.emf.cdo.server.rest.CDORestRequest,org.eclipse.emf.cdo.server.IRepository)" class="member-name-link">authenticate</a><wbr>(<a href="../rest/CDORestRequest.html" title="class in org.eclipse.emf.cdo.server.rest">CDORestRequest</a>&nbsp;request,
+ <a href="../IRepository.html" title="interface in org.eclipse.emf.cdo.server">IRepository</a>&nbsp;repository)</code></div>
 <div class="col-last odd-row-color">&nbsp;</div>
 </div>
 </section>

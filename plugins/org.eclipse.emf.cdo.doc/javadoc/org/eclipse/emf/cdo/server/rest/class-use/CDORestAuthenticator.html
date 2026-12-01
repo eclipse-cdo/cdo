@@ -64,28 +64,16 @@ loadScripts(document, 'script');</script>
 <div class="block">Provides the versioned, transport-neutral REST API for accessing CDO repositories as typed, revision-based object
 graphs.</div>
 </div>
+<div class="col-first odd-row-color"><a href="#org.eclipse.emf.cdo.server.spi.rest">org.eclipse.emf.cdo.server.spi.rest</a></div>
+<div class="col-last odd-row-color">
+<div class="block">Server service provider interfaces and useful base implementations.</div>
+</div>
 </div>
 <section class="class-uses">
 <ul class="block-list">
 <li>
 <section class="detail" id="org.eclipse.emf.cdo.server.rest">
 <h2>Uses of <a href="../CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a> in <a href="../package-summary.html">org.eclipse.emf.cdo.server.rest</a></h2>
-<div class="caption"><span>Classes in <a href="../package-summary.html">org.eclipse.emf.cdo.server.rest</a> that implement <a href="../CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></span></div>
-<div class="summary-table three-column-summary">
-<div class="table-header col-first">Modifier and Type</div>
-<div class="table-header col-second">Class</div>
-<div class="table-header col-last">Description</div>
-<div class="col-first even-row-color"><code>final class&nbsp;</code></div>
-<div class="col-second even-row-color"><code><a href="../ServletPrincipalAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">ServletPrincipalAuthenticator</a></code></div>
-<div class="col-last even-row-color">
-<div class="block">Maps a principal supplied by a trusted HTTP transport to its CDO user ID.</div>
-</div>
-<div class="col-first odd-row-color"><code>final class&nbsp;</code></div>
-<div class="col-second odd-row-color"><code><a href="../StaticBearerTokenAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.rest">StaticBearerTokenAuthenticator</a></code></div>
-<div class="col-last odd-row-color">
-<div class="block">Authenticates opaque bearer tokens against an immutable mapping configured for one repository exposure.</div>
-</div>
-</div>
 <div class="caption"><span>Methods in <a href="../package-summary.html">org.eclipse.emf.cdo.server.rest</a> that return <a href="../CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></span></div>
 <div class="summary-table three-column-summary">
 <div class="table-header col-first">Modifier and Type</div>
@@ -95,6 +83,27 @@ graphs.</div>
 <div class="col-second even-row-color"><span class="type-name-label">CDORestRepositoryProvider.</span><code><a href="../CDORestRepositoryProvider.html#getAuthenticator(java.lang.String)" class="member-name-link">getAuthenticator</a><wbr>(<a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;alias)</code></div>
 <div class="col-last even-row-color">
 <div class="block">Returns the authenticator configured for one exposed repository alias.</div>
+</div>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="org.eclipse.emf.cdo.server.spi.rest">
+<h2>Uses of <a href="../CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a> in <a href="../../spi/rest/package-summary.html">org.eclipse.emf.cdo.server.spi.rest</a></h2>
+<div class="caption"><span>Classes in <a href="../../spi/rest/package-summary.html">org.eclipse.emf.cdo.server.spi.rest</a> that implement <a href="../CDORestAuthenticator.html" title="interface in org.eclipse.emf.cdo.server.rest">CDORestAuthenticator</a></span></div>
+<div class="summary-table three-column-summary">
+<div class="table-header col-first">Modifier and Type</div>
+<div class="table-header col-second">Class</div>
+<div class="table-header col-last">Description</div>
+<div class="col-first even-row-color"><code>final class&nbsp;</code></div>
+<div class="col-second even-row-color"><code><a href="../../spi/rest/ServletPrincipalAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.spi.rest">ServletPrincipalAuthenticator</a></code></div>
+<div class="col-last even-row-color">
+<div class="block">Maps a principal supplied by a trusted HTTP transport to its CDO user ID.</div>
+</div>
+<div class="col-first odd-row-color"><code>final class&nbsp;</code></div>
+<div class="col-second odd-row-color"><code><a href="../../spi/rest/StaticBearerTokenAuthenticator.html" class="type-name-link" title="class in org.eclipse.emf.cdo.server.spi.rest">StaticBearerTokenAuthenticator</a></code></div>
+<div class="col-last odd-row-color">
+<div class="block">Authenticates opaque bearer tokens against an immutable mapping configured for one repository exposure.</div>
 </div>
 </div>
 </section>

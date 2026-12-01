@@ -43,8 +43,6 @@ import java.util.regex.Pattern;
  */
 final class CentralVerificationTool
 {
-  private static final String GROUP = "org.eclipse.cdo";
-
   private CentralVerificationTool()
   {
   }
@@ -80,13 +78,14 @@ final class CentralVerificationTool
     Path report = new File(args[6]).toPath();
     Path marker = new File(args[7]).toPath();
     verifyBom(bom, trusted, artifacts);
-    verifyTree(tree, artifacts);
+    verifyTree(tree, trusted, artifacts);
     for (Map.Entry<String, String> artifact : artifacts.entrySet())
     {
       Path jar = resolved.resolve(artifact.getKey() + "-" + artifact.getValue() + ".jar");
       if (!Files.isRegularFile(jar) || Files.size(jar) == 0)
       {
-        throw new IllegalArgumentException("Maven did not resolve published artifact " + GROUP + ":" + artifact.getKey() + ":jar:" + artifact.getValue());
+        throw new IllegalArgumentException(
+            "Maven did not resolve published artifact " + trusted.get("bom.groupId") + ":" + artifact.getKey() + ":jar:" + artifact.getValue());
       }
     }
 
@@ -98,7 +97,7 @@ final class CentralVerificationTool
   {
     List<String> approved = CDOAggregationTool.approvedBundles();
     if (!Pattern.matches("R[0-9]{8}-[0-9]{4}", trusted.get("drop.id")) || !artifacts.keySet().equals(new LinkedHashSet<>(approved))
-        || !"org.eclipse.cdo".equals(trusted.get("bom.groupId")) || !"org.eclipse.cdo.bom".equals(trusted.get("bom.artifactId"))
+        || !CDOAggregationTool.publicationGroup().equals(trusted.get("bom.groupId")) || !"org.eclipse.cdo.bom".equals(trusted.get("bom.artifactId"))
         || !Pattern.matches("[0-9]+\\.[0-9]+\\.[0-9]+", trusted.get("bom.version")))
     {
       throw new IllegalArgumentException("Verified release inventory does not match the approved bundle and BOM coordinates");
@@ -232,7 +231,7 @@ final class CentralVerificationTool
     }
 
     Map<String, String> expectedCoordinates = new LinkedHashMap<>();
-    expected.forEach((name, depVersion) -> expectedCoordinates.put(GROUP + ":" + name, depVersion));
+    expected.forEach((name, depVersion) -> expectedCoordinates.put(trusted.get("bom.groupId") + ":" + name, depVersion));
     if (!actual.equals(expectedCoordinates))
     {
       throw new IllegalArgumentException("Published BOM managed dependency inventory or versions differ from trusted release data: " + actual);
@@ -267,7 +266,7 @@ final class CentralVerificationTool
     for (Map.Entry<String, String> artifact : artifacts.entrySet())
     {
       Element dependency = document.createElementNS(project.getNamespaceURI(), "dependency");
-      append(document, dependency, "groupId", GROUP);
+      append(document, dependency, "groupId", trusted.get("bom.groupId"));
       append(document, dependency, "artifactId", artifact.getKey());
       dependencies.appendChild(dependency);
     }
@@ -278,7 +277,7 @@ final class CentralVerificationTool
     transformer.transform(new DOMSource(document), new StreamResult(path.toFile()));
   }
 
-  private static void verifyTree(Path path, Map<String, String> expected) throws Exception
+  private static void verifyTree(Path path, Map<String, String> trusted, Map<String, String> expected) throws Exception
   {
     String tree = Files.readString(path, StandardCharsets.UTF_8);
     Map<String, String> actual = new LinkedHashMap<>();
@@ -306,7 +305,7 @@ final class CentralVerificationTool
     }
 
     Map<String, String> expectedCoordinates = new LinkedHashMap<>();
-    expected.forEach((name, version) -> expectedCoordinates.put(GROUP + ":" + name, version));
+    expected.forEach((name, version) -> expectedCoordinates.put(trusted.get("bom.groupId") + ":" + name, version));
     if (!actual.equals(expectedCoordinates))
     {
       throw new IllegalArgumentException("Maven dependency tree differs from trusted inventory: " + actual);
@@ -335,8 +334,9 @@ final class CentralVerificationTool
     for (Map.Entry<String, String> entry : artifacts.entrySet())
     {
       String comma = ++index == artifacts.size() ? "" : ",";
-      lines.add("    {\"artifactId\": \"" + entry.getKey() + "\", \"osgiVersion\": \"" + json(trusted.get("osgi." + entry.getKey()))
-          + "\", \"mavenVersion\": \"" + entry.getValue() + "\"}" + comma);
+      lines.add("    {\"artifactId\": \"" + entry.getKey() + "\", \"osgiVersion\": \""
+          + json(trusted.get("osgi." + CDOAggregationTool.bundleNameForArtifact(entry.getKey()))) + "\", \"mavenVersion\": \"" + entry.getValue() + "\"}"
+          + comma);
     }
 
     lines.add("  ],");
@@ -345,7 +345,7 @@ final class CentralVerificationTool
     for (Map.Entry<String, String> entry : artifacts.entrySet())
     {
       String comma = ++index == artifacts.size() ? "" : ",";
-      lines.add("    \"" + GROUP + ":" + entry.getKey() + ":jar:" + entry.getValue() + "\"" + comma);
+      lines.add("    \"" + trusted.get("bom.groupId") + ":" + entry.getKey() + ":jar:" + entry.getValue() + "\"" + comma);
     }
 
     lines.add("  ]");

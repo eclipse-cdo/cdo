@@ -1,9 +1,11 @@
 # Plain-Java CDO Maven consumer test
 
 This is a standalone Maven project that consumes the locally generated
-`repository/final` repository. The 21 CDO/Net4j artifact IDs are stable,
-but their versions are resolved from the selected repository after each
-aggregation. `com.h2database:h2` remains an explicit, consumer-owned JDBC
+`repository/final` repository. Before Maven runs, Ant generates a temporary
+consumer POM from this test template, the `CDO.aggr` bundle contributions and
+Maven mappings, and the selected repository's concrete artifact versions.
+Internal artifacts are not maintained as a second dependency list here.
+`com.h2database:h2` remains an explicit, consumer-owned JDBC
 driver dependencies. The PostgreSQL adapter keeps its driver imports optional;
 the consumer adds `org.postgresql:postgresql` explicitly at runtime. Version
 `42.7.13` is the locally tested example from `CDO-Maven.target`, not a version
@@ -13,9 +15,9 @@ compatible with the adapter's OSGi range `[42.7.0,43.0.0)`.
 ## Prerequisites and execution
 
 Run `clean-build` in the parent aggregation first, then use the portable Ant
-consumer target. It writes the generated properties to
-`<work.dir>/consumer-test/cdo-consumer-versions.properties` and passes every
-property as an individual Maven `-D` argument before invoking Maven:
+consumer target. It generates a temporary POM containing the dependencies
+derived from `CDO.aggr` and the selected repository. Maven runs the consumer
+tests using that POM:
 
 ```text
 ant -Dcdo.drop.location="C:\path\to\drop" -Dwork.dir="C:\path\to\work" -Dmaven.executable=mvn -f ../build.xml consumer-test
@@ -38,14 +40,10 @@ dependency-tree invocations. Before Maven starts, Ant copies the former into
 the latter below `work.dir`. This avoids stale or locked global JARs on
 Windows. Both properties can be overridden independently.
 
-Advanced users can run Maven directly, but must pass the generated version
-properties as system properties because Maven evaluates dependency versions
-before it can load an arbitrary external properties file:
+After `consumer-test` generates the POM, Maven can run it directly:
 
 ```text
-mvn -Dcdo.maven.repository=C:/path/to/repository/final \
-    -Dcdo.version.org.eclipse.net4j.util=... \
-    -Dcdo.version.org.eclipse.emf.cdo=... clean test
+mvn -f C:/path/to/work/consumer-test/consumer-pom.xml clean test
 ```
 
 The generated properties file also records `cdo.drop.id`, `cdo.git.commit`,
@@ -63,12 +61,12 @@ bundle. These tests resolve CDO/Net4j from the selected consumer repository;
 they can be run against Maven Central after the expanded release is published.
 
 The CBI aggregation produces the `-sources.jar` and README-based
-`-javadoc.jar` classifiers for all 21 CDO/Net4j artifacts. The publishing
-workflow validates these native classifiers and preserves correct existing
+`-javadoc.jar` classifiers for every bundle configured in `CDO.aggr`. The
+publishing workflow validates these native classifiers and preserves correct existing
 `.md5`, `.sha1`, `.sha256`, and `.sha512` sidecars, filling only missing values.
-The readiness audit validates all 168 classifier checksums (42 classifier JARs
-with four checksum sidecars each). PGP signatures and
-Maven Central publication remain separate release steps. The dependency
+The readiness audit validates the classifier checksums for the configured
+bundles. PGP signatures and Maven Central publication remain separate release
+steps. The dependency
 tree should show EMF artifacts under their published Maven coordinates and H2 and
 PostgreSQL only through this POM's explicit driver dependencies; no CDO/Net4j
 dependency should introduce either JDBC driver transitively. The fixed test

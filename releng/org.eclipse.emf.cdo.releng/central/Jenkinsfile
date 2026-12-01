@@ -435,20 +435,26 @@ pipeline {
                   artifact_dir=$(dirname "$version_dir")
                   artifact=$(basename "$artifact_dir")
                   version=$(basename "$version_dir")
-                  coordinate="org.eclipse.cdo:$artifact:$version"
+                  relative_version_dir=${version_dir#"$STAGING_DIR"/}
+                  group_path=${relative_version_dir%/$artifact/$version}
+                  group=$(printf '%s' "$group_path" | tr '/' '.')
+                  coordinate="$group:$artifact:$version"
                   if ! awk -F= -v coordinate="$coordinate" '$1 ~ /^publication.coordinate[.][0-9]+$/ && $2 == coordinate { found = 1 } END { exit !found }' "$AGGR_WORK_DIR/central-coordinate-classification.properties"; then
                     continue
                   fi
+                  component_index=$(awk -F= -v coordinate="$coordinate" '$1 ~ /^release.component[.][0-9]+[.]coordinate$/ && $2 == coordinate { key = $1; sub(/^release.component[.]/, "", key); sub(/[.]coordinate$/, "", key); print key; exit }' "$AGGR_WORK_DIR/central-coordinate-classification.properties")
+                  component_kind=$(awk -F= -v key="release.component.$component_index.kind" '$1 == key { print $2; exit }' "$AGGR_WORK_DIR/central-coordinate-classification.properties")
+                  case "$component_kind" in bundle|bom|examples) ;; *) echo "Unknown publication component kind for $coordinate: $component_kind" >&2; exit 2 ;; esac
                   main="$version_dir/$artifact-$version.jar"
                   sources="$version_dir/$artifact-$version-sources.jar"
                   javadoc="$version_dir/$artifact-$version-javadoc.jar"
-                  if [ "$artifact" = cdo-examples-distribution ]; then
+                  if [ "$component_kind" = examples ]; then
                     zipfile="$version_dir/$artifact-$version-examples.zip"
                     test -s "$zipfile"
                     mvn -N --batch-mode --no-transfer-progress -Dmaven.repo.local="$MAVEN_SIGNER_REPO" org.apache.maven.plugins:maven-gpg-plugin:3.2.8:sign-and-deploy-file -Dgpg.bestPractices="$gpg_best_practices" -Dgpg.signer=bc -Dgpg.keyFilePath="$MAVEN_GPG_KEY_FILE" -Dgpg.keyFingerprint="$signing_fingerprint" -Dfile="$zipfile" -DpomFile="$pom" -Dclassifier=examples -Dpackaging=zip -DrepositoryId=cdo-local-central-bundle -Durl="file://$CENTRAL_REPO"
                     continue
                   fi
-                  if [ "$artifact" = org.eclipse.cdo.bom ]; then
+                  if [ "$component_kind" = bom ]; then
                     test ! -e "$main" && test ! -e "$sources" && test ! -e "$javadoc"
                     mvn -N --batch-mode --no-transfer-progress -Dmaven.repo.local="$MAVEN_SIGNER_REPO" org.apache.maven.plugins:maven-gpg-plugin:3.2.8:sign-and-deploy-file -Dgpg.bestPractices="$gpg_best_practices" -Dgpg.signer=bc -Dgpg.keyFilePath="$MAVEN_GPG_KEY_FILE" -Dgpg.keyFingerprint="$signing_fingerprint" -Dfile="$pom" -DpomFile="$pom" -Dpackaging=pom -DrepositoryId=cdo-local-central-bundle -Durl="file://$CENTRAL_REPO"
                     continue
@@ -461,10 +467,10 @@ pipeline {
                   echo "Signed local repository contains a symlink" >&2
                   exit 2
                 fi
-                find "$CENTRAL_REPO/org/eclipse/cdo" -type f -name '*.asc' -print | while IFS= read -r signature; do
+                find "$CENTRAL_REPO" -type f -name '*.asc' -print | while IFS= read -r signature; do
                   relative=${signature#"$CENTRAL_REPO"/}
-                  case "$relative" in org/eclipse/cdo/*) ;; *) echo "Unexpected signed repository path: $relative" >&2; exit 3 ;; esac
                   assert_workspace_path "$STAGING_DIR/$relative"
+                  test -f "$STAGING_DIR/$relative"
                   mkdir -p "$STAGING_DIR/$(dirname "$relative")"
                   cp "$signature" "$STAGING_DIR/$relative"
                 done

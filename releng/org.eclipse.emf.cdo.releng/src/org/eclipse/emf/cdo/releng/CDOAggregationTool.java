@@ -84,36 +84,11 @@ import java.util.zip.ZipOutputStream;
  */
 public final class CDOAggregationTool
 {
-  private static final List<String> BUNDLES = Arrays.asList( //
-      "org.eclipse.net4j.util", //
-      "org.eclipse.net4j", //
-      "org.eclipse.net4j.tcp", //
-      "org.eclipse.net4j.db", //
-      "org.eclipse.net4j.db.jdbc", //
-      "org.eclipse.net4j.db.h2", //
-      "org.eclipse.emf.cdo.common", //
-      "org.eclipse.emf.cdo", //
-      "org.eclipse.emf.cdo.net4j", //
-      "org.eclipse.emf.cdo.server", //
-      "org.eclipse.emf.cdo.server.net4j", //
-      "org.eclipse.emf.cdo.server.db", //
-      "org.eclipse.net4j.jvm", //
-      "org.eclipse.net4j.ws", //
-      "org.eclipse.net4j.ws.jetty.server", //
-      "org.eclipse.net4j.db.postgresql", //
-      "org.eclipse.emf.cdo.server.embedded", //
-      "org.eclipse.emf.cdo.expressions", //
-      "org.eclipse.emf.cdo.security", //
-      "org.eclipse.emf.cdo.server.security", //
-      "org.eclipse.emf.cdo.examples.company");
-
   private static final List<String> BUNDLES_436 = List.of("org.eclipse.net4j.util", "org.eclipse.net4j", "org.eclipse.net4j.tcp", "org.eclipse.net4j.db",
       "org.eclipse.net4j.db.jdbc", "org.eclipse.net4j.db.h2", "org.eclipse.emf.cdo.common", "org.eclipse.emf.cdo", "org.eclipse.emf.cdo.net4j",
       "org.eclipse.emf.cdo.server", "org.eclipse.emf.cdo.server.net4j", "org.eclipse.emf.cdo.server.db");
 
   private static final List<String> CLASSIFIERS = Arrays.asList("sources", "javadoc");
-
-  private static final String EXAMPLES_DISTRIBUTION = "cdo-examples-distribution";
 
   private static final String EXAMPLES_DISTRIBUTION_VERSION_LINE = loadExamplesDistributionVersionLine();
 
@@ -216,7 +191,7 @@ public final class CDOAggregationTool
     if (args.length == 0)
     {
       throw new IllegalArgumentException(
-          "Usage: prepare|prepare-metadata-test|overlay|generate-bom|stage-release-bom|prepare-standalone-examples|verify-standalone-provenance|generate-bom-436|stage-bom-436|check-bom-central|verify-bom-package|classify-central|verify|platform-version-range-test|consumer-versions|consumer-repository-metadata|consumer-dependency-tree-check|consumer-dependency-tree-test|derive-release-inventory|central-verify-prepare|central-verify-report|resolve-drop|drop-selection-test|native-classifier-validation|checksums|audit|select-examples-version|stage-examples-distribution|publish-check|publication-scope-check|verify-package|resolve-signing-subkey-fingerprint|signing-subkey-test|publish-policy|policy-test|stream-test|signature-test|workspace-safety-test|publication-scope-test|native-classifier-test|safe-delete-work|validate-workspace-path ...");
+          "Usage: prepare|prepare-metadata-test|overlay|generate-bom|stage-release-bom|prepare-standalone-examples|verify-standalone-provenance|generate-bom-436|stage-bom-436|check-bom-central|verify-bom-package|classify-central|verify|platform-version-range-test|consumer-repository-metadata|consumer-dependency-tree-check|consumer-dependency-tree-test|derive-release-inventory|central-verify-prepare|central-verify-report|resolve-drop|drop-selection-test|native-classifier-validation|checksums|audit|select-examples-version|stage-examples-distribution|publish-check|publication-scope-check|verify-package|resolve-signing-subkey-fingerprint|signing-subkey-test|publish-policy|policy-test|stream-test|signature-test|workspace-safety-test|publication-scope-test|native-classifier-test|safe-delete-work|validate-workspace-path ...");
     }
 
     switch (args[0])
@@ -304,8 +279,8 @@ public final class CDOAggregationTool
       platformVersionRangeTest(args);
       break;
 
-    case "consumer-versions":
-      ConsumerVersionsCommand.execute(args);
+    case "generate-consumer-pom":
+      ConsumerPomCommand.execute(args);
       break;
 
     case "consumer-repository-metadata":
@@ -429,7 +404,153 @@ public final class CDOAggregationTool
 
   static List<String> approvedBundles()
   {
-    return List.copyOf(BUNDLES);
+    return publicationModel().artifactIds;
+  }
+
+  static String publicationGroup()
+  {
+    return publicationModel().groupId;
+  }
+
+  static List<BundlePublication> approvedPublications()
+  {
+    return publicationModel().bundles;
+  }
+
+  static String bundleNameForArtifact(String artifactId)
+  {
+    return publicationModel().bundles.stream().filter(bundle -> bundle.artifactId.equals(artifactId)).map(bundle -> bundle.bundleName).findFirst()
+        .orElseThrow(() -> new IllegalArgumentException("Unknown published Maven artifact: " + artifactId));
+  }
+
+  private static String publicationGroupPath()
+  {
+    return publicationModel().groupPath;
+  }
+
+  private static PublicationModel publicationModel()
+  {
+    return PublicationModelHolder.INSTANCE;
+  }
+
+  private static ExamplesDistributionCoordinate examplesDistribution()
+  {
+    return ExamplesDistributionHolder.INSTANCE;
+  }
+
+  private static String examplesDistributionPath()
+  {
+    return examplesDistribution().groupPath;
+  }
+
+  private static ExamplesDistributionCoordinate loadExamplesDistributionCoordinate()
+  {
+    String configured = System.getProperty("cdo.examples.distribution.pom");
+    if (configured == null || configured.isBlank())
+    {
+      throw new ExceptionInInitializerError("The cdo.examples.distribution.pom system property must identify the standalone distribution POM");
+    }
+
+    try
+    {
+      File pom = requireFile(new File(configured), "standalone examples distribution POM");
+      Element project = parse(pom).getDocumentElement();
+      String groupId = text(project, "groupId");
+      String artifactId = text(project, "artifactId");
+      if (groupId.isBlank() || artifactId.isBlank() || !"pom".equals(text(project, "packaging")))
+      {
+        throw new IllegalArgumentException("Standalone examples distribution POM must define a POM coordinate");
+      }
+
+      return new ExamplesDistributionCoordinate(groupId, artifactId);
+    }
+    catch (Exception ex)
+    {
+      throw new ExceptionInInitializerError(ex);
+    }
+  }
+
+  private static PublicationModel loadPublicationModel()
+  {
+    String configured = System.getProperty("cdo.aggregation.model");
+    if (configured == null || configured.isBlank())
+    {
+      throw new ExceptionInInitializerError("The cdo.aggregation.model system property must identify the authoritative CDO.aggr file");
+    }
+
+    try
+    {
+      Path model = Paths.get(configured).toAbsolutePath().normalize();
+      if (!Files.isRegularFile(model))
+      {
+        throw new IllegalArgumentException("Configured CDO.aggr publication model does not exist: " + model);
+      }
+
+      return parsePublicationModel(model.toFile());
+    }
+    catch (Exception ex)
+    {
+      throw new ExceptionInInitializerError(ex);
+    }
+  }
+
+  static PublicationModel parsePublicationModel(File aggregationModel) throws Exception
+  {
+    Document model = parse(aggregationModel);
+    NodeList mappingNodes = model.getElementsByTagName("mavenMappings");
+    List<MavenMapping> mappings = new ArrayList<>();
+    for (int i = 0; i < mappingNodes.getLength(); i++)
+    {
+      Element mapping = (Element)mappingNodes.item(i);
+      mappings.add(new MavenMapping(Pattern.compile(mapping.getAttribute("namePattern")), mapping.getAttribute("groupId"), mapping.getAttribute("artifactId")));
+    }
+
+    NodeList contributions = model.getElementsByTagName("bundles");
+    List<BundlePublication> bundles = new ArrayList<>();
+    Set<String> coordinates = new LinkedHashSet<>();
+    String groupId = null;
+    for (int i = 0; i < contributions.getLength(); i++)
+    {
+      String bundleName = ((Element)contributions.item(i)).getAttribute("name");
+      if (bundleName.isBlank())
+      {
+        throw new IllegalArgumentException("CDO.aggr contains a bundle contribution without a name");
+      }
+
+      BundlePublication publication = null;
+      for (MavenMapping mapping : mappings)
+      {
+        Matcher matcher = mapping.pattern.matcher(bundleName);
+        if (matcher.matches())
+        {
+          String mappedGroup = mapping.expand(mapping.groupTemplate, matcher);
+          String artifactId = mapping.expand(mapping.artifactTemplate, matcher);
+          publication = new BundlePublication(bundleName, mappedGroup, artifactId);
+          break;
+        }
+      }
+
+      if (publication == null || publication.groupId.isBlank() || publication.artifactId.isBlank() || publication.groupId.contains("$")
+          || publication.artifactId.contains("$") || !coordinates.add(publication.groupId + ":" + publication.artifactId))
+      {
+        throw new IllegalArgumentException("CDO.aggr does not map publication bundle uniquely to Maven: " + bundleName);
+      }
+
+      if (groupId != null && !groupId.equals(publication.groupId))
+      {
+        throw new IllegalArgumentException("CDO.aggr maps publication bundles to multiple Maven groups: " + groupId + " and " + publication.groupId);
+      }
+
+      groupId = publication.groupId;
+      bundles.add(publication);
+    }
+
+    if (bundles.isEmpty())
+    {
+      throw new IllegalArgumentException("CDO.aggr contains no publication bundles");
+    }
+
+    return new PublicationModel(groupId, bundles);
   }
 
   static Document parse(File file) throws Exception
@@ -627,7 +748,7 @@ public final class CDOAggregationTool
         Element project = document.getDocumentElement();
         String group = text(project, "groupId");
         String artifact = text(project, "artifactId");
-        if (!"org.eclipse.cdo".equals(group) || !BUNDLES.contains(artifact))
+        if (!publicationModel().groupId.equals(group) || !publicationModel().artifactIds.contains(artifact))
         {
           continue;
         }
@@ -818,16 +939,22 @@ public final class CDOAggregationTool
 
     private static File generate(File bundles, File output, Map<String, String> metadata, Map<String, String> publishing, String version) throws Exception
     {
-      return generate(bundles, output, metadata, publishing, version, BUNDLES);
+      return generate(bundles, output, metadata, publishing, version, publicationModel().artifactIds);
     }
 
     private static File generate(File bundles, File output, Map<String, String> metadata, Map<String, String> publishing, String version, List<String> approved)
         throws Exception
     {
+      return generate(bundles, output, metadata, publishing, version, approved, publicationModel().groupId, publicationModel().groupPath);
+    }
+
+    private static File generate(File bundles, File output, Map<String, String> metadata, Map<String, String> publishing, String version, List<String> approved,
+        String groupId, String groupPath) throws Exception
+    {
       Map<String, String> bundleVersions = new LinkedHashMap<>();
       for (String bundle : approved)
       {
-        File artifactDirectory = new File(bundles, "org/eclipse/cdo/" + bundle);
+        File artifactDirectory = new File(bundles, groupPath + "/" + bundle);
         File[] versions = artifactDirectory.listFiles(File::isDirectory);
         if (versions == null || versions.length != 1)
         {
@@ -844,7 +971,7 @@ public final class CDOAggregationTool
 
         Element bundleProject = parse(bundlePom).getDocumentElement();
         String actualCoordinate = text(bundleProject, "groupId") + ":" + text(bundleProject, "artifactId") + ":" + text(bundleProject, "version");
-        String expectedCoordinate = "org.eclipse.cdo:" + bundle + ":" + bundleVersion;
+        String expectedCoordinate = groupId + ":" + bundle + ":" + bundleVersion;
         if (!expectedCoordinate.equals(actualCoordinate))
         {
           throw new IllegalArgumentException(
@@ -854,11 +981,11 @@ public final class CDOAggregationTool
         bundleVersions.put(bundle, bundleVersion);
       }
 
-      return generate(output, metadata, publishing, version, bundleVersions, approved);
+      return generate(output, metadata, publishing, version, bundleVersions, approved, groupId, groupPath);
     }
 
     private static File generate(File output, Map<String, String> metadata, Map<String, String> publishing, String version, Map<String, String> bundleVersions,
-        List<String> approved) throws Exception
+        List<String> approved, String groupId, String groupPath) throws Exception
     {
       String release = requiredMetadata(metadata, "cdo.project.release");
       String dropID = requiredMetadata(metadata, "cdo.drop.id");
@@ -867,7 +994,7 @@ public final class CDOAggregationTool
         throw new IllegalArgumentException("BOM source inventory does not contain exactly the approved bundle coordinates: " + bundleVersions.keySet());
       }
 
-      File pom = new File(output, "org/eclipse/cdo/org.eclipse.cdo.bom/" + version + "/org.eclipse.cdo.bom-" + version + ".pom");
+      File pom = new File(output, groupPath + "/org.eclipse.cdo.bom/" + version + "/org.eclipse.cdo.bom-" + version + ".pom");
       if (pom.exists())
       {
         throw new IllegalArgumentException("BOM output coordinate already exists: org.eclipse.cdo:org.eclipse.cdo.bom:" + version);
@@ -880,7 +1007,7 @@ public final class CDOAggregationTool
       project.setAttribute("xsi:schemaLocation", MAVEN_NAMESPACE + " https://maven.apache.org/xsd/maven-4.0.0.xsd");
       document.appendChild(project);
       append(document, project, "modelVersion", "4.0.0");
-      append(document, project, "groupId", "org.eclipse.cdo");
+      append(document, project, "groupId", groupId);
       append(document, project, "artifactId", "org.eclipse.cdo.bom");
       append(document, project, "version", version);
       append(document, project, "packaging", "pom");
@@ -902,7 +1029,7 @@ public final class CDOAggregationTool
       for (String bundle : approved)
       {
         Element dependency = append(document, dependencies, "dependency", null);
-        append(document, dependency, "groupId", "org.eclipse.cdo");
+        append(document, dependency, "groupId", groupId);
         append(document, dependency, "artifactId", bundle);
         append(document, dependency, "version", bundleVersions.get(bundle));
       }
@@ -1014,7 +1141,7 @@ public final class CDOAggregationTool
         rejectSymbolicLinks(output.toPath(), "CDO 4.36 BOM repository");
       }
 
-      File pom = BomCommand.generate(output, metadata, publishing, inventory.get("bom.version"), versions, BUNDLES_436);
+      File pom = BomCommand.generate(output, metadata, publishing, inventory.get("bom.version"), versions, BUNDLES_436, "org.eclipse.cdo", "org/eclipse/cdo");
       validatePom(pom, metadata, publishing, versions, BUNDLES_436);
       System.out.println("Generated the isolated CDO 4.36 BOM from release-drop metadata: " + pom);
     }
@@ -1100,7 +1227,7 @@ public final class CDOAggregationTool
 
     private static Map<String, String> verifySelectedDrop(Map<String, String> metadata, String selectedDrop) throws Exception
     {
-      Map<String, String> inventory = readReleaseInventory(selectedDrop, BUNDLES_436);
+      Map<String, String> inventory = readReleaseInventory(selectedDrop, BUNDLES_436, "org.eclipse.cdo");
       verifyMetadata(metadata, inventory);
       if (!RELEASE.equals(inventory.get("project.release")) || !DROP_ID.equals(inventory.get("drop.id")))
       {
@@ -1385,9 +1512,9 @@ public final class CDOAggregationTool
     {
       List<Coordinate> inventory = new ArrayList<>();
       Map<String, String> versions = new LinkedHashMap<>();
-      for (String bundle : BUNDLES)
+      for (String bundle : publicationModel().artifactIds)
       {
-        File directory = new File(bundles, "org/eclipse/cdo/" + bundle);
+        File directory = new File(bundles, publicationGroupPath() + "/" + bundle);
         File[] versionDirectories = directory.listFiles(File::isDirectory);
         if (versionDirectories == null || versionDirectories.length != 1)
         {
@@ -1397,7 +1524,7 @@ public final class CDOAggregationTool
         File versionDirectory = versionDirectories[0];
         String version = versionDirectory.getName();
         File pom = requireFile(new File(versionDirectory, bundle + "-" + version + ".pom"), "proposed bundle POM");
-        validateCoordinatePom(pom, "org.eclipse.cdo", bundle, version, false, release, dropID);
+        validateCoordinatePom(pom, publicationModel().groupId, bundle, version, false, release, dropID);
         for (String suffix : new String[] { ".jar", "-sources.jar", "-javadoc.jar" })
         {
           File artifact = new File(versionDirectory, bundle + "-" + version + suffix);
@@ -1408,21 +1535,25 @@ public final class CDOAggregationTool
         }
 
         versions.put(bundle, version);
-        inventory.add(new Coordinate("org.eclipse.cdo", bundle, version, versionDirectory, false));
+        inventory.add(new Coordinate(publicationModel().groupId, bundle, version, versionDirectory, false));
       }
 
-      File examplesDirectory = new File(examplesRepository, "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION);
-      File examplesPom = requireFile(new File(examplesDirectory, EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom"),
+      File examplesDirectory = new File(examplesRepository,
+          examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION);
+      File examplesPom = requireFile(new File(examplesDirectory, examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom"),
           "examples distribution POM");
-      validateCoordinatePom(examplesPom, "org.eclipse.cdo", EXAMPLES_DISTRIBUTION, EXAMPLES_DISTRIBUTION_VERSION, true, release, dropID);
-      requireFile(new File(examplesDirectory, EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip"), "examples distribution ZIP");
-      inventory.add(new Coordinate("org.eclipse.cdo", EXAMPLES_DISTRIBUTION, EXAMPLES_DISTRIBUTION_VERSION, examplesDirectory, false, true));
+      validateCoordinatePom(examplesPom, examplesDistribution().groupId, examplesDistribution().artifactId, EXAMPLES_DISTRIBUTION_VERSION, true, release,
+          dropID);
+      requireFile(new File(examplesDirectory, examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip"),
+          "examples distribution ZIP");
+      inventory.add(
+          new Coordinate(examplesDistribution().groupId, examplesDistribution().artifactId, EXAMPLES_DISTRIBUTION_VERSION, examplesDirectory, false, true));
 
-      File bomVersionDirectory = new File(bomRepository, "org/eclipse/cdo/org.eclipse.cdo.bom/" + bomVersion);
-      File bomPom = requireFile(new File(bomVersionDirectory, "org.eclipse.cdo.bom-" + bomVersion + ".pom"), "generated BOM POM");
-      validateCoordinatePom(bomPom, "org.eclipse.cdo", "org.eclipse.cdo.bom", bomVersion, true, release, dropID);
+      File bomVersionDirectory = new File(bomRepository, publicationGroupPath() + "/" + RELEASE_BOM + "/" + bomVersion);
+      File bomPom = requireFile(new File(bomVersionDirectory, RELEASE_BOM + "-" + bomVersion + ".pom"), "generated BOM POM");
+      validateCoordinatePom(bomPom, publicationModel().groupId, RELEASE_BOM, bomVersion, true, release, dropID);
       validateBomMembers(bomPom, versions);
-      inventory.add(new Coordinate("org.eclipse.cdo", "org.eclipse.cdo.bom", bomVersion, bomVersionDirectory, true));
+      inventory.add(new Coordinate(publicationModel().groupId, RELEASE_BOM, bomVersion, bomVersionDirectory, true));
       return inventory;
     }
 
@@ -1618,16 +1749,16 @@ public final class CDOAggregationTool
         throw new IllegalArgumentException("Proposed POM has unexpected packaging for " + expected + ": " + packaging(project));
       }
 
-      if (!bom && !EXAMPLES_DISTRIBUTION.equals(artifact))
+      if (!bom && !examplesDistribution().artifactId.equals(artifact))
       {
         Element properties = child(project, "properties");
         if (!dropID.equals(text(child(properties, "cdo.drop.id"))) || !release.equals(text(child(properties, "cdo.project.release")))
-            || !"org.eclipse.cdo".equals(group))
+            || !publicationModel().groupId.equals(group))
         {
           throw new IllegalArgumentException("Proposed bundle POM has incorrect drop/project-release traceability: " + pom);
         }
       }
-      else if (EXAMPLES_DISTRIBUTION.equals(artifact))
+      else if (examplesDistribution().artifactId.equals(artifact))
       {
         Element properties = child(project, "properties");
         if (!dropID.equals(text(child(properties, "cdo.drop.id"))) || !release.equals(text(child(properties, "cdo.project.release"))))
@@ -1962,14 +2093,15 @@ public final class CDOAggregationTool
 
       String release = BomCommand.requiredMetadata(metadata, "cdo.project.release");
       String dropID = BomCommand.requiredMetadata(metadata, "cdo.drop.id");
-      String examplesMetadataPath = "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/maven-metadata.xml";
+      String examplesMetadataPath = examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/maven-metadata.xml";
       CentralClassificationCommand.Response response = CentralClassificationCommand.request(repository, examplesMetadataPath);
       List<Integer> patches = new ArrayList<>();
       if (response.status == HttpURLConnection.HTTP_OK)
       {
         Document document = parse(new ByteArrayInputStream(response.body), "Maven Central examples distribution metadata");
         Element metadataElement = document.getDocumentElement();
-        if (!EXAMPLES_DISTRIBUTION.equals(text(metadataElement, "artifactId")) || !"org.eclipse.cdo".equals(text(metadataElement, "groupId")))
+        if (!examplesDistribution().artifactId.equals(text(metadataElement, "artifactId"))
+            || !examplesDistribution().groupId.equals(text(metadataElement, "groupId")))
         {
           throw new IllegalArgumentException("Maven Central metadata identifies a different examples distribution coordinate");
         }
@@ -2078,11 +2210,12 @@ public final class CDOAggregationTool
     {
       File versionDirectory = new File(parent, version);
       Files.createDirectories(versionDirectory.toPath());
-      File pom = new File(versionDirectory, EXAMPLES_DISTRIBUTION + "-" + version + ".pom");
-      File proposedZip = new File(versionDirectory, EXAMPLES_DISTRIBUTION + "-" + version + "-examples.zip");
+      File pom = new File(versionDirectory, examplesDistribution().artifactId + "-" + version + ".pom");
+      File proposedZip = new File(versionDirectory, examplesDistribution().artifactId + "-" + version + "-examples.zip");
       ExamplesDistributionCommand.writePublishedPom(sourcePom, pom, metadata, publishing, version, sourceRevision);
       Files.copy(zip.toPath(), proposedZip.toPath());
-      return new CentralClassificationCommand.Coordinate("org.eclipse.cdo", EXAMPLES_DISTRIBUTION, version, versionDirectory, false, true);
+      return new CentralClassificationCommand.Coordinate(examplesDistribution().groupId, examplesDistribution().artifactId, version, versionDirectory, false,
+          true);
     }
 
     private static boolean examplesMatch(CentralClassificationCommand.Coordinate coordinate, URI repository, String release, String dropID) throws Exception
@@ -2113,7 +2246,7 @@ public final class CDOAggregationTool
       report.put("examples.distribution.candidate.zip.sha256", ChecksumsCommand.digest(zip, "SHA-256"));
       writeProperties(new File(workDirectory, "examples-version-selection.properties").toPath(), report);
       EXAMPLES_DISTRIBUTION_VERSION = selectedVersion;
-      System.out.println("Selected examples distribution " + EXAMPLES_DISTRIBUTION + ":" + selectedVersion + " (" + selection + ").");
+      System.out.println("Selected examples distribution " + examplesDistribution().artifactId + ":" + selectedVersion + " (" + selection + ").");
     }
   }
 
@@ -2152,14 +2285,14 @@ public final class CDOAggregationTool
         }
 
         String version = text(project, "version");
-        if (!"org.eclipse.cdo".equals(group) || !BUNDLES.contains(artifact) || version.isBlank())
+        if (!publicationModel().groupId.equals(group) || !publicationModel().artifactIds.contains(artifact) || version.isBlank())
         {
           throw new IllegalArgumentException("Unapproved CDO publication coordinate in " + file + ": " + group + ":" + artifact + ":" + version);
         }
 
         platformDependencies += verifyPlatformDependencyRanges(project, file);
 
-        String expectedPath = "org/eclipse/cdo/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
+        String expectedPath = publicationGroupPath() + "/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
         if (!expectedPath.equals(relativePath(root, file)))
         {
           throw new IllegalArgumentException("CDO POM does not match its Maven coordinate path: " + file);
@@ -2188,9 +2321,10 @@ public final class CDOAggregationTool
         }
       }
 
-      if (!actualVersions.keySet().equals(new LinkedHashSet<>(BUNDLES)))
+      if (!actualVersions.keySet().equals(new LinkedHashSet<>(publicationModel().artifactIds)))
       {
-        throw new IllegalArgumentException("Generated CDO coordinates differ. Expected=" + BUNDLES + " actual=" + actualVersions.keySet());
+        throw new IllegalArgumentException(
+            "Generated CDO coordinates differ. Expected=" + publicationModel().artifactIds + " actual=" + actualVersions.keySet());
       }
 
       if (platformDependencies == 0)
@@ -2206,7 +2340,7 @@ public final class CDOAggregationTool
         }
       }
 
-      System.out.println("Verified " + BUNDLES.size() + " CDO coordinates, " + platformDependencies
+      System.out.println("Verified " + publicationModel().artifactIds.size() + " CDO coordinates, " + platformDependencies
           + " Eclipse Platform, Equinox, and OSGi dependency ranges, traceability properties, external aggregation artifacts, and excluded-artifact guard.");
     }
 
@@ -2241,64 +2375,6 @@ public final class CDOAggregationTool
       }
 
       return count;
-    }
-  }
-
-  /**
-   * Implements {@code consumer-versions}: args are command, repository, output, metadata.
-   *
-   * @author Eike Stepper
-   */
-  private static final class ConsumerVersionsCommand
-  {
-    public static void execute(String[] args) throws Exception
-    {
-      if (args.length != 4)
-      {
-        throw new IllegalArgumentException("consumer-versions requires repository, output, metadata");
-      }
-
-      File repository = requireDirectory(args[1], "Maven repository");
-      File output = new File(args[2]);
-      requireWorkspaceOutput(repository, "Maven repository");
-      requireWorkspaceOutput(output, "consumer versions output");
-      Map<String, String> metadata = readProperties(requireFile(new File(args[3]), "metadata properties"));
-      LinkedHashMap<String, String> versions = new LinkedHashMap<>();
-
-      for (String bundle : BUNDLES)
-      {
-        File artifactDirectory = new File(repository, "org/eclipse/cdo/" + bundle);
-        File[] versionsFound = artifactDirectory.listFiles(File::isDirectory);
-        if (versionsFound == null || versionsFound.length != 1)
-        {
-          throw new IllegalArgumentException("Expected exactly one version directory for " + bundle + " in " + artifactDirectory);
-        }
-
-        String version = versionsFound[0].getName();
-        File pom = new File(versionsFound[0], bundle + "-" + version + ".pom");
-        if (!pom.isFile())
-        {
-          throw new IllegalArgumentException("Missing POM for " + bundle + ": " + pom);
-        }
-
-        versions.put("cdo.version." + bundle, version);
-      }
-
-      for (String key : Arrays.asList("cdo.drop.id", "cdo.git.commit", "cdo.eclipse.simrel"))
-      {
-        String value = metadata.get(key);
-        if (value == null || value.isBlank())
-        {
-          throw new IllegalArgumentException("Missing metadata property " + key);
-        }
-        versions.put(key, value);
-      }
-
-      Files.createDirectories(output.toPath().getParent());
-      List<String> lines = new ArrayList<>();
-      versions.forEach((key, value) -> lines.add(key + "=" + value));
-      Files.write(output.toPath(), lines, StandardCharsets.UTF_8);
-      System.out.println("Resolved " + BUNDLES.size() + " consumer artifact versions from " + repository);
     }
   }
 
@@ -2403,7 +2479,7 @@ public final class CDOAggregationTool
       File repository = requireDirectory(args[1], "Maven repository");
       requireWorkspaceOutput(repository, "Maven repository");
       rejectSymbolicLinks(repository.toPath(), "Maven repository");
-      for (String bundle : BUNDLES)
+      for (String bundle : publicationModel().artifactIds)
       {
         File versionDirectory = singleVersionDirectory(repository, bundle);
         String version = versionDirectory.getName();
@@ -2421,7 +2497,7 @@ public final class CDOAggregationTool
       }
 
       validate(repository);
-      int expectedJars = BUNDLES.size() * CLASSIFIERS.size();
+      int expectedJars = publicationModel().artifactIds.size() * CLASSIFIERS.size();
       int expectedSidecars = expectedJars * ALGORITHMS.size();
       System.out.println("Preserved or generated and validated " + expectedJars + " classifier JARs and " + expectedSidecars + " checksum files.");
     }
@@ -2431,7 +2507,7 @@ public final class CDOAggregationTool
       int jars = 0;
       int sidecars = 0;
 
-      for (String bundle : BUNDLES)
+      for (String bundle : publicationModel().artifactIds)
       {
         File versionDirectory = singleVersionDirectory(repository, bundle);
         String version = versionDirectory.getName();
@@ -2465,7 +2541,7 @@ public final class CDOAggregationTool
         }
       }
 
-      int expectedJars = BUNDLES.size() * CLASSIFIERS.size();
+      int expectedJars = publicationModel().artifactIds.size() * CLASSIFIERS.size();
       int expectedSidecars = expectedJars * ALGORITHMS.size();
       if (jars != expectedJars || sidecars != expectedSidecars)
       {
@@ -2589,14 +2665,14 @@ public final class CDOAggregationTool
         throw new IllegalArgumentException("Selected examples distribution version is outside configured line " + versionLine + ": " + releaseVersion);
       }
 
-      String directory = "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + releaseVersion;
+      String directory = examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + releaseVersion;
       File versionDirectory = new File(staging, directory.replace('/', File.separatorChar));
-      File publishedPom = new File(versionDirectory, EXAMPLES_DISTRIBUTION + "-" + releaseVersion + ".pom");
-      File publishedZip = new File(versionDirectory, EXAMPLES_DISTRIBUTION + "-" + releaseVersion + "-examples.zip");
+      File publishedPom = new File(versionDirectory, examplesDistribution().artifactId + "-" + releaseVersion + ".pom");
+      File publishedZip = new File(versionDirectory, examplesDistribution().artifactId + "-" + releaseVersion + "-examples.zip");
       if (Files.exists(publishedPom.toPath(), LinkOption.NOFOLLOW_LINKS) || Files.exists(publishedZip.toPath(), LinkOption.NOFOLLOW_LINKS))
       {
         throw new IllegalArgumentException(
-            "Examples distribution release coordinate already exists in staging: " + EXAMPLES_DISTRIBUTION + ":" + releaseVersion);
+            "Examples distribution release coordinate already exists in staging: " + examplesDistribution().artifactId + ":" + releaseVersion);
       }
 
       Files.createDirectories(versionDirectory.toPath());
@@ -2604,7 +2680,8 @@ public final class CDOAggregationTool
       writePublishedPom(sourcePom, publishedPom, metadata, publishing, releaseVersion, examplesSourceRevision);
       ChecksumsCommand.writeChecksums(publishedPom);
       ChecksumsCommand.writeChecksums(publishedZip);
-      System.out.println("Staged selected examples distribution " + EXAMPLES_DISTRIBUTION + ":" + releaseVersion + " with ZIP classifier examples.");
+      System.out
+          .println("Staged selected examples distribution " + examplesDistribution().artifactId + ":" + releaseVersion + " with ZIP classifier examples.");
     }
 
     private static void writePublishedPom(File sourcePom, File publishedPom, Map<String, String> metadata, Map<String, String> publishing,
@@ -2613,11 +2690,12 @@ public final class CDOAggregationTool
       Document pomDocument = parse(sourcePom);
       Element project = pomDocument.getDocumentElement();
       String sourceVersion = text(project, "version");
-      if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !EXAMPLES_DISTRIBUTION.equals(text(project, "artifactId"))
+      if (!examplesDistribution().groupId.equals(text(project, "groupId")) || !examplesDistribution().artifactId.equals(text(project, "artifactId"))
           || !(sourceVersion.matches(Pattern.quote(EXAMPLES_DISTRIBUTION_VERSION_LINE) + "-SNAPSHOT") || "${revision}".equals(sourceVersion))
           || !"pom".equals(text(project, "packaging")) || child(project, "parent") != null)
       {
-        throw new IllegalArgumentException("Development distribution POM must be the standalone org.eclipse.cdo:" + EXAMPLES_DISTRIBUTION + " project");
+        throw new IllegalArgumentException(
+            "Development distribution POM must be the standalone org.eclipse.cdo:" + examplesDistribution().artifactId + " project");
       }
 
       setChildText(project, "version", releaseVersion);
@@ -2750,8 +2828,9 @@ public final class CDOAggregationTool
         }
 
         verifyBomImport(portableProject, projectRelease);
-        verifyBomImport(canonicalRoot, projectRelease);
-        verifyPortableRootDerived(canonicalRoot, portableProject);
+        String canonicalProjectRelease = text(child(canonicalRoot, "properties"), "cdo.project.release");
+        verifyBomImport(canonicalRoot, BomCommand.normalizeProjectReleaseVersion(canonicalProjectRelease));
+        verifyPortableRootDerived(canonicalRoot, portableProject, projectRelease);
 
         if (!modules.equals(moduleNames(portableProject)))
         {
@@ -2836,7 +2915,7 @@ public final class CDOAggregationTool
           if (entry instanceof Element && "dependency".equals(entry.getLocalName() == null ? entry.getNodeName() : entry.getLocalName()))
           {
             Element dependency = (Element)entry;
-            if ("org.eclipse.cdo".equals(text(dependency, "groupId")) && RELEASE_BOM.equals(text(dependency, "artifactId")))
+            if (publicationModel().groupId.equals(text(dependency, "groupId")) && RELEASE_BOM.equals(text(dependency, "artifactId")))
             {
               matches++;
               String version = text(dependency, "version");
@@ -2856,7 +2935,7 @@ public final class CDOAggregationTool
       }
     }
 
-    private static void verifyPortableRootDerived(Element canonicalRoot, Element portableRoot)
+    private static void verifyPortableRootDerived(Element canonicalRoot, Element portableRoot, String selectedProjectRelease)
     {
       for (String element : Arrays.asList("groupId", "artifactId", "version", "packaging"))
       {
@@ -2866,9 +2945,14 @@ public final class CDOAggregationTool
         }
       }
 
-      if (!pomProperties(canonicalRoot).equals(pomProperties(portableRoot)))
+      Map<String, String> canonicalProperties = new LinkedHashMap<>(pomProperties(canonicalRoot));
+      Map<String, String> portableProperties = new LinkedHashMap<>(pomProperties(portableRoot));
+      String canonicalProjectRelease = canonicalProperties.remove("cdo.project.release");
+      String portableProjectRelease = portableProperties.remove("cdo.project.release");
+      if (canonicalProjectRelease == null || canonicalProjectRelease.isBlank() || !selectedProjectRelease.equals(portableProjectRelease)
+          || !canonicalProperties.equals(portableProperties))
       {
-        throw new IllegalArgumentException("Portable examples root POM properties differ from the canonical Maven examples POM");
+        throw new IllegalArgumentException("Portable examples root POM changed canonical properties beyond the selected CDO release");
       }
 
       if (!managedDependencies(canonicalRoot).equals(managedDependencies(portableRoot)))
@@ -2979,7 +3063,7 @@ public final class CDOAggregationTool
 
     private static Map<String, String> readSelectedBomVersions(File staging, String projectRelease, Map<String, String> metadata)
     {
-      File bom = new File(staging, "org/eclipse/cdo/" + RELEASE_BOM + "/" + projectRelease + "/" + RELEASE_BOM + "-" + projectRelease + ".pom");
+      File bom = new File(staging, publicationGroupPath() + "/" + RELEASE_BOM + "/" + projectRelease + "/" + RELEASE_BOM + "-" + projectRelease + ".pom");
       if (!bom.isFile() || bom.length() == 0)
       {
         throw new IllegalArgumentException("Maven staging is missing the selected CDO release BOM " + projectRelease + ": " + bom);
@@ -2988,7 +3072,7 @@ public final class CDOAggregationTool
       try
       {
         Element project = parse(bom).getDocumentElement();
-        if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !RELEASE_BOM.equals(text(project, "artifactId"))
+        if (!publicationModel().groupId.equals(text(project, "groupId")) || !RELEASE_BOM.equals(text(project, "artifactId"))
             || !projectRelease.equals(text(project, "version")) || !"pom".equals(text(project, "packaging")))
         {
           throw new IllegalArgumentException("Selected CDO release BOM has conflicting Maven coordinates: " + bom);
@@ -3011,20 +3095,21 @@ public final class CDOAggregationTool
           for (int i = 0; i < entries.getLength(); i++)
           {
             Element dependency = (Element)entries.item(i);
-            if (!"org.eclipse.cdo".equals(text(dependency, "groupId")))
+            if (!publicationModel().groupId.equals(text(dependency, "groupId")))
             {
               continue;
             }
 
             String artifact = text(dependency, "artifactId");
-            if (!BUNDLES.contains(artifact) || versions.put(artifact, text(dependency, "version")) != null || text(dependency, "version").isBlank())
+            if (!publicationModel().artifactIds.contains(artifact) || versions.put(artifact, text(dependency, "version")) != null
+                || text(dependency, "version").isBlank())
             {
               throw new IllegalArgumentException("Selected CDO release BOM contains an unapproved, duplicate, or versionless CDO artifact: " + artifact);
             }
           }
         }
 
-        if (!versions.keySet().equals(new LinkedHashSet<>(BUNDLES)))
+        if (!versions.keySet().equals(new LinkedHashSet<>(publicationModel().artifactIds)))
         {
           throw new IllegalArgumentException("Selected CDO release BOM does not manage the complete approved artifact set: " + versions.keySet());
         }
@@ -3080,13 +3165,13 @@ public final class CDOAggregationTool
         for (int i = 0; i < dependencies.getLength(); i++)
         {
           Element dependency = (Element)dependencies.item(i);
-          if (!"org.eclipse.cdo".equals(text(dependency, "groupId")))
+          if (!publicationModel().groupId.equals(text(dependency, "groupId")))
           {
             continue;
           }
 
           String artifact = text(dependency, "artifactId");
-          if (!BUNDLES.contains(artifact) || !bomVersions.containsKey(artifact))
+          if (!publicationModel().artifactIds.contains(artifact) || !bomVersions.containsKey(artifact))
           {
             throw new IllegalArgumentException("Examples dependency is not managed by the selected CDO BOM: " + artifact + " in " + modulePomPath);
           }
@@ -3107,7 +3192,7 @@ public final class CDOAggregationTool
 
     private static void verifyCandidateVersion(File repository, String artifact, String expectedVersion)
     {
-      File artifactDirectory = new File(repository, "org/eclipse/cdo/" + artifact);
+      File artifactDirectory = new File(repository, publicationGroupPath() + "/" + artifact);
       File[] versions = artifactDirectory.listFiles(File::isDirectory);
       if (expectedVersion.isBlank() || versions == null || versions.length != 1 || !expectedVersion.equals(versions[0].getName()))
       {
@@ -3126,7 +3211,7 @@ public final class CDOAggregationTool
       try
       {
         Element project = parse(candidatePom).getDocumentElement();
-        if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !artifact.equals(text(project, "artifactId"))
+        if (!publicationModel().groupId.equals(text(project, "groupId")) || !artifact.equals(text(project, "artifactId"))
             || !expectedVersion.equals(text(project, "version")))
         {
           throw new IllegalArgumentException("Selected-drop dependency candidate POM has conflicting coordinates: " + candidatePom);
@@ -3142,7 +3227,7 @@ public final class CDOAggregationTool
         String examplesSourceRevision) throws Exception
     {
       Element project = parse(pom).getDocumentElement();
-      if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !EXAMPLES_DISTRIBUTION.equals(text(project, "artifactId"))
+      if (!examplesDistribution().groupId.equals(text(project, "groupId")) || !examplesDistribution().artifactId.equals(text(project, "artifactId"))
           || !version.equals(text(project, "version")) || !"pom".equals(text(project, "packaging")) || child(project, "parent") != null)
       {
         throw new IllegalArgumentException("Staged distribution POM has invalid coordinates or a parent POM: " + pom);
@@ -3245,7 +3330,7 @@ public final class CDOAggregationTool
 
     static
     {
-      DEPENDENCY_CLASSIFICATIONS.put("org.eclipse.cdo", "internal-cdo");
+      DEPENDENCY_CLASSIFICATIONS.put(publicationModel().groupId, "internal-cdo");
       DEPENDENCY_CLASSIFICATIONS.put("org.eclipse.emf", "emf");
       DEPENDENCY_CLASSIFICATIONS.put("org.eclipse.platform", "eclipse-platform");
       DEPENDENCY_CLASSIFICATIONS.put("com.h2database", "jdbc-external");
@@ -3292,7 +3377,7 @@ public final class CDOAggregationTool
           continue;
         }
 
-        if (!"org.eclipse.cdo".equals(group) || !BUNDLES.contains(artifact) || version.isEmpty())
+        if (!publicationModel().groupId.equals(group) || !publicationModel().artifactIds.contains(artifact) || version.isEmpty())
         {
           findings.add("Unapproved CDO publication coordinate in " + pom + ": " + group + ":" + artifact + ":" + version);
           continue;
@@ -3301,7 +3386,7 @@ public final class CDOAggregationTool
         coordinates.add(group + ":" + artifact + ":" + version);
         coordinateCounts.merge(artifact, 1, Integer::sum);
 
-        String expectedPomPath = "org/eclipse/cdo/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
+        String expectedPomPath = publicationGroupPath() + "/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
         if (!expectedPomPath.equals(relativePath(repository, pom)))
         {
           findings.add("CDO POM does not match its Maven coordinate path: " + pom);
@@ -3400,7 +3485,7 @@ public final class CDOAggregationTool
               findings.add("Synthetic p2 dependency coordinate: " + dependencyGroup + ":" + dependencyArtifact + " in " + pom);
             }
 
-            if ("org.eclipse.cdo".equals(dependencyGroup) && !BUNDLES.contains(dependencyArtifact))
+            if (publicationModel().groupId.equals(dependencyGroup) && !publicationModel().artifactIds.contains(dependencyArtifact))
             {
               findings.add("Unpublished internal CDO dependency: " + dependencyArtifact + " in " + pom);
             }
@@ -3409,9 +3494,9 @@ public final class CDOAggregationTool
       }
 
       Set<String> expectedArtifacts = new LinkedHashSet<>();
-      for (String bundle : BUNDLES)
+      for (String bundle : publicationModel().artifactIds)
       {
-        expectedArtifacts.add("org.eclipse.cdo:" + bundle);
+        expectedArtifacts.add(publicationModel().groupId + ":" + bundle);
         if (coordinateCounts.getOrDefault(bundle, 0) != 1)
         {
           findings.add("Expected exactly one Maven coordinate for " + bundle + ", found " + coordinateCounts.getOrDefault(bundle, 0));
@@ -3430,9 +3515,9 @@ public final class CDOAggregationTool
         findings.add("Unexpected CDO coordinates. Expected=" + expectedArtifacts + " actual=" + actualArtifacts);
       }
 
-      if (coordinates.size() != BUNDLES.size())
+      if (coordinates.size() != publicationModel().artifactIds.size())
       {
-        findings.add("Expected exactly " + BUNDLES.size() + " CDO versions, found " + coordinates.size() + ": " + coordinates);
+        findings.add("Expected exactly " + publicationModel().artifactIds.size() + " CDO versions, found " + coordinates.size() + ": " + coordinates);
       }
 
       delete(staging);
@@ -3540,33 +3625,38 @@ public final class CDOAggregationTool
     private static boolean isApprovedPublicationPath(String path)
     {
       String[] segments = path.split("/");
-      if (segments.length == 6 && "org".equals(segments[0]) && "eclipse".equals(segments[1]) && "cdo".equals(segments[2])
-          && EXAMPLES_DISTRIBUTION.equals(segments[3]) && EXAMPLES_DISTRIBUTION_VERSION.equals(segments[4]))
+      String[] examplesGroup = examplesDistributionPath().split("/");
+      if (segments.length == examplesGroup.length + 3 && path.startsWith(examplesDistributionPath() + "/")
+          && examplesDistribution().artifactId.equals(segments[examplesGroup.length])
+          && EXAMPLES_DISTRIBUTION_VERSION.equals(segments[examplesGroup.length + 1]))
       {
-        String base = EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION;
-        return isApprovedArtifactFile(segments[5], base, true);
+        String base = examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION;
+        return isApprovedArtifactFile(segments[examplesGroup.length + 2], base, true);
       }
 
-      if (segments.length == 6 && "org".equals(segments[0]) && "eclipse".equals(segments[1]) && "cdo".equals(segments[2]) && RELEASE_BOM.equals(segments[3])
-          && segments[4].matches("[0-9]+\\.[0-9]+\\.[0-9]+"))
+      String[] publicationGroup = publicationGroupPath().split("/");
+      if (segments.length == publicationGroup.length + 3 && path.startsWith(publicationGroupPath() + "/")
+          && RELEASE_BOM.equals(segments[publicationGroup.length]) && segments[publicationGroup.length + 1].matches("[0-9]+\\.[0-9]+\\.[0-9]+"))
       {
-        String base = RELEASE_BOM + "-" + segments[4];
-        return isApprovedArtifactFile(segments[5], base, true) && !segments[5].equals(base + "-examples.zip");
+        String base = RELEASE_BOM + "-" + segments[publicationGroup.length + 1];
+        String file = segments[publicationGroup.length + 2];
+        return isApprovedArtifactFile(file, base, true) && !file.equals(base + "-examples.zip");
       }
 
-      if (segments.length == 5 && "org".equals(segments[0]) && "eclipse".equals(segments[1]) && "cdo".equals(segments[2]) && BUNDLES.contains(segments[3]))
+      if (segments.length == publicationGroup.length + 2 && path.startsWith(publicationGroupPath() + "/")
+          && publicationModel().artifactIds.contains(segments[publicationGroup.length]))
       {
         return isMavenMetadataPath(path);
       }
 
-      if (segments.length != 6 || !"org".equals(segments[0]) || !"eclipse".equals(segments[1]) || !"cdo".equals(segments[2]) || !BUNDLES.contains(segments[3])
-          || segments[4].isBlank())
+      if (segments.length != publicationGroup.length + 3 || !path.startsWith(publicationGroupPath() + "/")
+          || !publicationModel().artifactIds.contains(segments[publicationGroup.length]) || segments[publicationGroup.length + 1].isBlank())
       {
         return false;
       }
 
-      String base = segments[3] + "-" + segments[4];
-      return isApprovedArtifactFile(segments[5], base, false);
+      String base = segments[publicationGroup.length] + "-" + segments[publicationGroup.length + 1];
+      return isApprovedArtifactFile(segments[publicationGroup.length + 2], base, false);
     }
 
     private static boolean isApprovedArtifactFile(String name, String base, boolean distribution)
@@ -3616,9 +3706,9 @@ public final class CDOAggregationTool
         String group = text(project, "groupId");
         String artifact = text(project, "artifactId");
         String version = text(project, "version");
-        if ("org.eclipse.cdo".equals(group) && EXAMPLES_DISTRIBUTION.equals(artifact) && EXAMPLES_DISTRIBUTION_VERSION.equals(version))
+        if (examplesDistribution().groupId.equals(group) && examplesDistribution().artifactId.equals(artifact) && EXAMPLES_DISTRIBUTION_VERSION.equals(version))
         {
-          String expectedPom = "org/eclipse/cdo/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
+          String expectedPom = examplesDistributionPath() + "/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
           if (distributionPomSeen || !expectedPom.equals(relativePath(staging, pom)))
           {
             throw new IllegalArgumentException("Invalid or duplicate staged examples distribution POM: " + pom);
@@ -3649,9 +3739,9 @@ public final class CDOAggregationTool
           continue;
         }
 
-        if ("org.eclipse.cdo".equals(group) && RELEASE_BOM.equals(artifact))
+        if (publicationModel().groupId.equals(group) && RELEASE_BOM.equals(artifact))
         {
-          String expectedPom = "org/eclipse/cdo/" + RELEASE_BOM + "/" + version + "/" + RELEASE_BOM + "-" + version + ".pom";
+          String expectedPom = publicationGroupPath() + "/" + RELEASE_BOM + "/" + version + "/" + RELEASE_BOM + "-" + version + ".pom";
           if (bomPomSeen || !expectedPom.equals(relativePath(staging, pom)))
           {
             throw new IllegalArgumentException("Invalid or duplicate staged project-release BOM POM: " + pom);
@@ -3662,12 +3752,12 @@ public final class CDOAggregationTool
           continue;
         }
 
-        if (!"org.eclipse.cdo".equals(group) || !BUNDLES.contains(artifact) || version.isBlank())
+        if (!publicationModel().groupId.equals(group) || !publicationModel().artifactIds.contains(artifact) || version.isBlank())
         {
           throw new IllegalArgumentException("Unapproved Maven publication coordinate in staging: " + group + ":" + artifact + ":" + version);
         }
 
-        String expectedPom = "org/eclipse/cdo/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
+        String expectedPom = publicationGroupPath() + "/" + artifact + "/" + version + "/" + artifact + "-" + version + ".pom";
         if (!expectedPom.equals(relativePath(staging, pom)))
         {
           throw new IllegalArgumentException("Staged POM path does not match its Maven coordinate: " + pom);
@@ -3679,10 +3769,10 @@ public final class CDOAggregationTool
         }
       }
 
-      if (!versions.keySet().equals(new LinkedHashSet<>(BUNDLES)))
+      if (!versions.keySet().equals(new LinkedHashSet<>(publicationModel().artifactIds)))
       {
         throw new IllegalArgumentException(
-            "Staging must contain exactly the " + BUNDLES.size() + " approved CDO/Net4j coordinates; found " + versions.keySet());
+            "Staging must contain exactly the " + publicationModel().artifactIds.size() + " approved CDO/Net4j coordinates; found " + versions.keySet());
       }
 
       if (distributionRequired && !distributionPomSeen)
@@ -3697,7 +3787,7 @@ public final class CDOAggregationTool
 
       if (bomPomSeen)
       {
-        if (!versions.keySet().equals(new LinkedHashSet<>(BUNDLES)))
+        if (!versions.keySet().equals(new LinkedHashSet<>(publicationModel().artifactIds)))
         {
           throw new IllegalArgumentException("The project-release BOM requires the complete approved CDO bundle inventory");
         }
@@ -3708,8 +3798,8 @@ public final class CDOAggregationTool
         String dropID = metadata == null ? text(properties, "cdo.drop.id") : BomCommand.requiredMetadata(metadata, "cdo.drop.id");
         String releaseVersion = BomCommand.normalizeProjectReleaseVersion(release);
         String actualVersion = text(project, "version");
-        if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !RELEASE_BOM.equals(text(project, "artifactId")) || !releaseVersion.equals(actualVersion)
-            || !"pom".equals(text(project, "packaging")) || !release.equals(text(properties, "cdo.project.release"))
+        if (!publicationModel().groupId.equals(text(project, "groupId")) || !RELEASE_BOM.equals(text(project, "artifactId"))
+            || !releaseVersion.equals(actualVersion) || !"pom".equals(text(project, "packaging")) || !release.equals(text(properties, "cdo.project.release"))
             || !dropID.equals(text(properties, "cdo.drop.id")))
         {
           throw new IllegalArgumentException("Staged project-release BOM has inconsistent coordinate, release, or drop provenance: " + regularBomPom);
@@ -3724,7 +3814,7 @@ public final class CDOAggregationTool
         }
 
         Map<String, String> approvedVersions = new LinkedHashMap<>();
-        for (String bundle : BUNDLES)
+        for (String bundle : publicationModel().artifactIds)
         {
           approvedVersions.put(bundle, versions.get(bundle));
         }
@@ -3736,10 +3826,10 @@ public final class CDOAggregationTool
 
       Set<String> allowedFiles = new LinkedHashSet<>();
       List<File> artifacts = new ArrayList<>();
-      for (String bundle : BUNDLES)
+      for (String bundle : publicationModel().artifactIds)
       {
         String version = versions.get(bundle);
-        String prefix = "org/eclipse/cdo/" + bundle + "/" + version + "/" + bundle + "-" + version;
+        String prefix = publicationGroupPath() + "/" + bundle + "/" + version + "/" + bundle + "-" + version;
         for (String suffix : new String[] { ".pom", ".jar", "-sources.jar", "-javadoc.jar" })
         {
           String relative = prefix + suffix;
@@ -3772,7 +3862,7 @@ public final class CDOAggregationTool
           }
         }
 
-        String metadataPath = "org/eclipse/cdo/" + bundle + "/maven-metadata.xml";
+        String metadataPath = publicationGroupPath() + "/" + bundle + "/maven-metadata.xml";
         File mavenMetadata = new File(staging, metadataPath.replace('/', File.separatorChar));
         if (mavenMetadata.isFile())
         {
@@ -3791,7 +3881,7 @@ public final class CDOAggregationTool
       if (bomPomSeen)
       {
         String version = text(parse(regularBomPom).getDocumentElement(), "version");
-        String prefix = "org/eclipse/cdo/" + RELEASE_BOM + "/" + version + "/" + RELEASE_BOM + "-" + version;
+        String prefix = publicationGroupPath() + "/" + RELEASE_BOM + "/" + version + "/" + RELEASE_BOM + "-" + version;
         String relative = prefix + ".pom";
         File artifact = new File(staging, relative.replace('/', File.separatorChar));
         if (!artifact.isFile() || artifact.length() == 0)
@@ -3824,8 +3914,8 @@ public final class CDOAggregationTool
 
       if (distributionIncluded)
       {
-        String examplesPrefix = "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION + "/" + EXAMPLES_DISTRIBUTION + "-"
-            + EXAMPLES_DISTRIBUTION_VERSION;
+        String examplesPrefix = examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION + "/"
+            + examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION;
         for (String suffix : new String[] { ".pom", "-examples.zip" })
         {
           String relative = examplesPrefix + suffix;
@@ -4095,9 +4185,9 @@ public final class CDOAggregationTool
         Map<String, String> metadata) throws Exception
     {
       int artifacts = AuditCommand.validatePublicationScope(staging, signaturesRequired, distributionRequired, bomRequired, metadata);
-      File distributionPom = new File(staging, ("org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION + "/" + EXAMPLES_DISTRIBUTION
-          + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom").replace('/', File.separatorChar));
-      int expectedArtifacts = BUNDLES.size() * 4 + (distributionRequired || distributionPom.isFile() ? 2 : 0) + (bomRequired ? 1 : 0);
+      File distributionPom = new File(staging, (examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION + "/"
+          + examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom").replace('/', File.separatorChar));
+      int expectedArtifacts = publicationModel().artifactIds.size() * 4 + (distributionRequired || distributionPom.isFile() ? 2 : 0) + (bomRequired ? 1 : 0);
       if (artifacts != expectedArtifacts)
       {
         throw new IllegalArgumentException("Expected exactly " + expectedArtifacts + " approved Maven artifacts in staging; found " + artifacts);
@@ -4116,7 +4206,7 @@ public final class CDOAggregationTool
 
   private static File singleVersionDirectory(File repository, String bundle)
   {
-    File artifact = new File(repository, "org/eclipse/cdo/" + bundle);
+    File artifact = new File(repository, publicationGroupPath() + "/" + bundle);
     File[] versions = artifact.listFiles(File::isDirectory);
     if (versions == null || versions.length != 1)
     {
@@ -4397,17 +4487,18 @@ public final class CDOAggregationTool
     String release = BomCommand.requiredMetadata(metadata, "cdo.project.release");
     String releaseVersion = BomCommand.normalizeProjectReleaseVersion(release);
     String dropID = BomCommand.requiredMetadata(metadata, "cdo.drop.id");
-    String relativePom = "org/eclipse/cdo/" + RELEASE_BOM + "/" + releaseVersion + "/" + RELEASE_BOM + "-" + releaseVersion + ".pom";
+    String relativePom = publicationGroupPath() + "/" + RELEASE_BOM + "/" + releaseVersion + "/" + RELEASE_BOM + "-" + releaseVersion + ".pom";
     File sourcePom = new File(bomRepository, relativePom.replace('/', File.separatorChar));
     sourcePom = requireFile(sourcePom, "generated release BOM POM");
     Map<String, String> versions = new LinkedHashMap<>();
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
       File versionDirectory = singleVersionDirectory(staging, bundle);
       String version = versionDirectory.getName();
       File bundlePom = requireFile(new File(versionDirectory, bundle + "-" + version + ".pom"), "staged CDO bundle POM");
       Element project = parse(bundlePom).getDocumentElement();
-      if (!"org.eclipse.cdo".equals(text(project, "groupId")) || !bundle.equals(text(project, "artifactId")) || !version.equals(text(project, "version")))
+      if (!publicationModel().groupId.equals(text(project, "groupId")) || !bundle.equals(text(project, "artifactId"))
+          || !version.equals(text(project, "version")))
       {
         throw new IllegalArgumentException("Staged bundle coordinate does not match its Maven path: " + bundlePom);
       }
@@ -4417,7 +4508,7 @@ public final class CDOAggregationTool
 
     Element project = parse(sourcePom).getDocumentElement();
     String coordinate = text(project, "groupId") + ":" + text(project, "artifactId") + ":" + text(project, "version");
-    if (!("org.eclipse.cdo:" + RELEASE_BOM + ":" + releaseVersion).equals(coordinate) || !"pom".equals(text(project, "packaging")))
+    if (!(publicationModel().groupId + ":" + RELEASE_BOM + ":" + releaseVersion).equals(coordinate) || !"pom".equals(text(project, "packaging")))
     {
       throw new IllegalArgumentException("Generated release BOM has invalid coordinates or packaging: " + sourcePom);
     }
@@ -4493,10 +4584,11 @@ public final class CDOAggregationTool
     extractZip(deploymentZip, repository, null, true);
 
     File bomPom = new File(repository.toFile(),
-        ("org/eclipse/cdo/" + RELEASE_BOM + "/" + releaseVersion + "/" + RELEASE_BOM + "-" + releaseVersion + ".pom").replace('/', File.separatorChar));
+        (publicationGroupPath() + "/" + RELEASE_BOM + "/" + releaseVersion + "/" + RELEASE_BOM + "-" + releaseVersion + ".pom").replace('/',
+            File.separatorChar));
     bomPom = requireFile(bomPom, "project-release BOM in final deployment ZIP");
     Map<String, String> versions = new LinkedHashMap<>();
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
       File versionDirectory = singleVersionDirectory(repository.toFile(), bundle);
       String version = versionDirectory.getName();
@@ -4512,8 +4604,8 @@ public final class CDOAggregationTool
     }
 
     CentralClassificationCommand.validateBomMembers(bomPom, versions);
-    File examplesZip = new File(repository.toFile(), "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION + "/"
-        + EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
+    File examplesZip = new File(repository.toFile(), examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION
+        + "/" + examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
     examplesZip = requireFile(examplesZip, "standalone examples ZIP in final deployment ZIP");
     extractZip(examplesZip, examples, null, false);
     validateStandaloneExamples(examples.toFile(), releaseVersion);
@@ -4544,7 +4636,7 @@ public final class CDOAggregationTool
 
   private static void verifyStandaloneArtifactProvenance(Path repository, Path examples, String releaseVersion) throws Exception
   {
-    Path cdoGroup = repository.resolve("org/eclipse/cdo");
+    Path cdoGroup = repository.resolve(publicationGroupPath());
     if (!Files.isDirectory(cdoGroup, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(cdoGroup))
     {
       throw new IllegalArgumentException("No CDO artifacts were resolved in the isolated Maven repository; expected repository ID " + "cdo-deployment-bundle");
@@ -4593,7 +4685,7 @@ public final class CDOAggregationTool
       }
 
       Element pom = parse(artifactPom.toFile()).getDocumentElement();
-      if (!"org.eclipse.cdo".equals(text(pom, "groupId")) || !artifactId.equals(text(pom, "artifactId")) || !version.equals(text(pom, "version")))
+      if (!publicationModel().groupId.equals(text(pom, "groupId")) || !artifactId.equals(text(pom, "artifactId")) || !version.equals(text(pom, "version")))
       {
         throw new IllegalArgumentException("Resolved CDO artifact POM coordinate does not match its repository path: " + artifactEntry.getKey());
       }
@@ -4632,7 +4724,7 @@ public final class CDOAggregationTool
       for (int i = 0; dependencyNodes != null && i < dependencyNodes.getLength(); i++)
       {
         Element dependency = (Element)dependencyNodes.item(i);
-        if ("org.eclipse.cdo".equals(text(dependency, "groupId")))
+        if (publicationModel().groupId.equals(text(dependency, "groupId")))
         {
           requiredArtifacts.add(text(dependency, "artifactId"));
         }
@@ -4723,7 +4815,7 @@ public final class CDOAggregationTool
       for (int i = 0; i < dependencyNodes.getLength(); i++)
       {
         Element dependency = (Element)dependencyNodes.item(i);
-        if (RELEASE_BOM.equals(text(dependency, "artifactId")) && "org.eclipse.cdo".equals(text(dependency, "groupId"))
+        if (RELEASE_BOM.equals(text(dependency, "artifactId")) && publicationModel().groupId.equals(text(dependency, "groupId"))
             && "${cdo.project.release}".equals(text(dependency, "version")) && "pom".equals(text(dependency, "type"))
             && "import".equals(text(dependency, "scope")) && releaseVersion.equals(text(properties, "cdo.project.release")))
         {
@@ -4940,7 +5032,7 @@ public final class CDOAggregationTool
       }
     }
 
-    int expectedArtifacts = BUNDLES.size() * 4 + 3;
+    int expectedArtifacts = publicationModel().artifactIds.size() * 4 + 3;
     if (artifacts.size() != expectedArtifacts)
     {
       throw new IllegalArgumentException("Expected " + expectedArtifacts + " main, POM, sources, and Javadoc artifacts; found " + artifacts.size());
@@ -4964,7 +5056,7 @@ public final class CDOAggregationTool
 
       String bundle = path[3];
       String version = path[4];
-      boolean distribution = EXAMPLES_DISTRIBUTION.equals(bundle);
+      boolean distribution = examplesDistribution().artifactId.equals(bundle);
       boolean bom = RELEASE_BOM.equals(bundle);
       if (distribution)
       {
@@ -4985,7 +5077,7 @@ public final class CDOAggregationTool
         String group = text(project, "groupId");
         String artifactID = text(project, "artifactId");
         String pomVersion = text(project, "version");
-        if (!"org.eclipse.cdo".equals(group) || !bundle.equals(artifactID) || !version.equals(pomVersion))
+        if (!publicationModel().groupId.equals(group) || !bundle.equals(artifactID) || !version.equals(pomVersion))
         {
           throw new IllegalArgumentException("POM coordinates do not match repository path: " + relative);
         }
@@ -5040,13 +5132,14 @@ public final class CDOAggregationTool
       }
     }
 
-    if (bundles.size() != BUNDLES.size() || !bundles.equals(new LinkedHashSet<>(BUNDLES)) || coordinates.size() != BUNDLES.size() + 2)
+    if (bundles.size() != publicationModel().artifactIds.size() || !bundles.equals(new LinkedHashSet<>(publicationModel().artifactIds))
+        || coordinates.size() != publicationModel().artifactIds.size() + 2)
     {
-      throw new IllegalArgumentException(
-          "Maven repository does not contain exactly one version of each of the " + BUNDLES.size() + " approved bundles: " + coordinates);
+      throw new IllegalArgumentException("Maven repository does not contain exactly one version of each of the " + publicationModel().artifactIds.size()
+          + " approved bundles: " + coordinates);
     }
 
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
       File artifactDirectory = new File(orgDirectory, "eclipse/cdo/" + bundle);
       File[] versionDirectories = artifactDirectory.listFiles(File::isDirectory);
@@ -5056,7 +5149,7 @@ public final class CDOAggregationTool
       }
 
       String version = versionDirectories[0].getName();
-      String prefix = "org/eclipse/cdo/" + bundle + "/" + version + "/" + bundle + "-" + version;
+      String prefix = publicationGroupPath() + "/" + bundle + "/" + version + "/" + bundle + "-" + version;
       for (String suffix : new String[] { ".jar", "-sources.jar", "-javadoc.jar", ".pom" })
       {
         if (!expectedFiles.contains(prefix + suffix))
@@ -5146,9 +5239,10 @@ public final class CDOAggregationTool
 
     Map<String, String> manifest = readProperties(manifestFile);
     int componentCount = integerProperty(manifest, "release.component.count");
-    if (componentCount != BUNDLES.size() + 2)
+    if (componentCount != publicationModel().artifactIds.size() + 2)
     {
-      throw new IllegalArgumentException("Classification manifest must identify exactly " + (BUNDLES.size() + 2) + " release coordinates");
+      throw new IllegalArgumentException(
+          "Classification manifest must identify exactly " + (publicationModel().artifactIds.size() + 2) + " release coordinates");
     }
 
     Map<String, String> classifications = new LinkedHashMap<>();
@@ -5177,13 +5271,13 @@ public final class CDOAggregationTool
       }
 
       String[] coordinateParts = coordinate.split(":", -1);
-      if (coordinateParts.length != 3 || !"org.eclipse.cdo".equals(coordinateParts[0]))
+      if (coordinateParts.length != 3 || !(publicationModel().groupId.equals(coordinateParts[0]) || examplesDistribution().groupId.equals(coordinateParts[0])))
       {
         throw new IllegalArgumentException("Invalid coordinate in Central classification manifest: " + coordinate);
       }
 
       String expectedKind;
-      if (BUNDLES.contains(coordinateParts[1]))
+      if (publicationModel().artifactIds.contains(coordinateParts[1]))
       {
         expectedKind = "bundle";
         File versionDirectory = singleVersionDirectory(staging, coordinateParts[1]);
@@ -5201,8 +5295,13 @@ public final class CDOAggregationTool
           throw new IllegalArgumentException("Classified BOM version does not match normalized project release: " + coordinate);
         }
       }
-      else if (EXAMPLES_DISTRIBUTION.equals(coordinateParts[1]))
+      else if (examplesDistribution().artifactId.equals(coordinateParts[1]))
       {
+        if (!examplesDistribution().groupId.equals(coordinateParts[0]))
+        {
+          throw new IllegalArgumentException("Examples distribution coordinate has the wrong group: " + coordinate);
+        }
+
         expectedKind = "examples";
         String selectedExamplesVersion = requiredProperty(manifest, "examples.distribution.version");
         if (!selectedExamplesVersion.matches(Pattern.quote(EXAMPLES_DISTRIBUTION_VERSION_LINE) + "\\.[0-9]+")
@@ -5294,19 +5393,24 @@ public final class CDOAggregationTool
     for (String coordinate : newCoordinates)
     {
       String[] parts = coordinate.split(":", -1);
-      if (parts.length != 3 || !"org.eclipse.cdo".equals(parts[0]))
+      if (parts.length != 3 || !(publicationModel().groupId.equals(parts[0]) || examplesDistribution().groupId.equals(parts[0])))
       {
         throw new IllegalArgumentException("Invalid or unapproved publication coordinate: " + coordinate);
       }
 
       String artifact = parts[1];
       String version = parts[2];
-      if (!BUNDLES.contains(artifact) && !RELEASE_BOM.equals(artifact) && !EXAMPLES_DISTRIBUTION.equals(artifact))
+      if (examplesDistribution().artifactId.equals(artifact) && !examplesDistribution().groupId.equals(parts[0]))
+      {
+        throw new IllegalArgumentException("Examples distribution coordinate has the wrong group: " + coordinate);
+      }
+
+      if (!publicationModel().artifactIds.contains(artifact) && !RELEASE_BOM.equals(artifact) && !examplesDistribution().artifactId.equals(artifact))
       {
         throw new IllegalArgumentException("Unapproved publication coordinate: " + coordinate);
       }
 
-      if (EXAMPLES_DISTRIBUTION.equals(artifact) && !EXAMPLES_DISTRIBUTION_VERSION.equals(version))
+      if (examplesDistribution().artifactId.equals(artifact) && !EXAMPLES_DISTRIBUTION_VERSION.equals(version))
       {
         throw new IllegalArgumentException("Examples distribution coordinate does not match package.properties: " + coordinate);
       }
@@ -5316,9 +5420,10 @@ public final class CDOAggregationTool
         throw new IllegalArgumentException("Duplicate artifact in NEW coordinate inventory: " + artifact);
       }
 
-      String base = "org/eclipse/cdo/" + artifact + "/" + version + "/" + artifact + "-" + version;
+      String artifactGroupPath = examplesDistribution().artifactId.equals(artifact) ? examplesDistributionPath() : publicationGroupPath();
+      String base = artifactGroupPath + "/" + artifact + "/" + version + "/" + artifact + "-" + version;
       List<String> artifactSuffixes = RELEASE_BOM.equals(artifact) ? List.of(".pom")
-          : EXAMPLES_DISTRIBUTION.equals(artifact) ? List.of(".pom", "-examples.zip") : List.of(".pom", ".jar", "-sources.jar", "-javadoc.jar");
+          : examplesDistribution().artifactId.equals(artifact) ? List.of(".pom", "-examples.zip") : List.of(".pom", ".jar", "-sources.jar", "-javadoc.jar");
       Set<String> coordinateFiles = new LinkedHashSet<>();
       for (String suffix : artifactSuffixes)
       {
@@ -5349,24 +5454,25 @@ public final class CDOAggregationTool
       validateNoUnexpectedCoordinateFiles(staging, artifact, version, coordinateFiles);
     }
 
-    String bomCoordinate = "org.eclipse.cdo:" + RELEASE_BOM + ":"
+    String bomCoordinate = publicationModel().groupId + ":" + RELEASE_BOM + ":"
         + BomCommand.normalizeProjectReleaseVersion(requiredProperty(manifest, "cdo.project.release"));
-    String examplesCoordinate = "org.eclipse.cdo:" + EXAMPLES_DISTRIBUTION + ":" + EXAMPLES_DISTRIBUTION_VERSION;
+    String examplesCoordinate = examplesDistribution().groupId + ":" + examplesDistribution().artifactId + ":" + EXAMPLES_DISTRIBUTION_VERSION;
     if (!classifications.containsKey(bomCoordinate) || !classifications.containsKey(examplesCoordinate))
     {
       throw new IllegalArgumentException("Classification manifest omits or misidentifies the release BOM or examples coordinate");
     }
 
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
-      if (!classifications.containsKey("org.eclipse.cdo:" + bundle + ":" + singleVersionDirectory(staging, bundle).getName()))
+      if (!classifications.containsKey(publicationModel().groupId + ":" + bundle + ":" + singleVersionDirectory(staging, bundle).getName()))
       {
         throw new IllegalArgumentException("Classification manifest omits an approved bundle coordinate: " + bundle);
       }
     }
 
-    if (classifications.size() != BUNDLES.size() + 2 || !new LinkedHashSet<>(BUNDLES).equals(classifications.keySet().stream()
-        .map(coordinate -> coordinate.split(":", -1)[1]).filter(BUNDLES::contains).collect(Collectors.toCollection(LinkedHashSet::new))))
+    if (classifications.size() != publicationModel().artifactIds.size() + 2
+        || !new LinkedHashSet<>(publicationModel().artifactIds).equals(classifications.keySet().stream().map(coordinate -> coordinate.split(":", -1)[1])
+            .filter(publicationModel().artifactIds::contains).collect(Collectors.toCollection(LinkedHashSet::new))))
     {
       throw new IllegalArgumentException("Classification manifest does not identify exactly the approved release coordinates");
     }
@@ -5427,7 +5533,7 @@ public final class CDOAggregationTool
 
   private static void validateNoUnexpectedCoordinateFiles(File staging, String artifact, String version, Set<String> expectedFiles) throws IOException
   {
-    File directory = new File(staging, "org/eclipse/cdo/" + artifact + "/" + version);
+    File directory = new File(staging, publicationGroupPath() + "/" + artifact + "/" + version);
     try (Stream<Path> paths = Files.list(directory.toPath()))
     {
       for (Path path : paths.filter(Files::isRegularFile).collect(Collectors.toList()))
@@ -6441,7 +6547,8 @@ public final class CDOAggregationTool
 
   private static boolean isCdoPublicationGroup(String group)
   {
-    return "org.eclipse.cdo".equals(group) || group != null && group.startsWith("org.eclipse.cdo.");
+    return publicationModel().groupId.equals(group) || group != null && group.startsWith(publicationModel().groupId + ".")
+        || examplesDistribution().groupId.equals(group) || group != null && group.startsWith(examplesDistribution().groupId + ".");
   }
 
   private static String relativePath(File root, File file) throws IOException
@@ -6451,7 +6558,8 @@ public final class CDOAggregationTool
 
   private static boolean isMavenMetadataPath(String path)
   {
-    return path.matches("org/eclipse/cdo/[^/]+/maven-metadata\\.xml(?:\\.(?:md5|sha1|sha256|sha512))?");
+    return path.matches(Pattern.quote(publicationGroupPath()) + "/[^/]+/maven-metadata\\.xml(?:\\.(?:md5|sha1|sha256|sha512))?")
+        || path.matches(Pattern.quote(examplesDistributionPath()) + "/[^/]+/maven-metadata\\.xml(?:\\.(?:md5|sha1|sha256|sha512))?");
   }
 
   private static void securePath(Path path, boolean directory) throws IOException
@@ -6541,7 +6649,7 @@ public final class CDOAggregationTool
       String[] valid = packageArguments(staging, signedRepository, zip, metadata, firstFingerprint, firstPublicKey, gpgExecutable, summary);
       verifyPackage(valid);
 
-      File bomPom = new File(staging, "org/eclipse/cdo/" + RELEASE_BOM + "/4.37.0/" + RELEASE_BOM + "-4.37.0.pom");
+      File bomPom = new File(staging, publicationGroupPath() + "/" + RELEASE_BOM + "/4.37.0/" + RELEASE_BOM + "-4.37.0.pom");
       File deployedBomPom = new File(signedRepository, relativePath(staging, bomPom).replace('/', File.separatorChar));
       byte[] originalBom = Files.readAllBytes(bomPom.toPath());
       Files.writeString(bomPom.toPath(), new String(originalBom, StandardCharsets.UTF_8).replace("<version>1.0.0</version>", "<version>1.0.1</version>"),
@@ -6595,8 +6703,10 @@ public final class CDOAggregationTool
       Files.write(bomPom.toPath(), savedBom);
       Files.write(bomSignature.toPath(), savedBomSignature);
 
-      File artifact = new File(staging, "org/eclipse/cdo/" + BUNDLES.get(0) + "/1.0.0/" + BUNDLES.get(0) + "-1.0.0.jar");
-      File deployedArtifact = new File(signedRepository, "org/eclipse/cdo/" + BUNDLES.get(0) + "/1.0.0/" + BUNDLES.get(0) + "-1.0.0.jar");
+      File artifact = new File(staging,
+          publicationGroupPath() + "/" + publicationModel().artifactIds.get(0) + "/1.0.0/" + publicationModel().artifactIds.get(0) + "-1.0.0.jar");
+      File deployedArtifact = new File(signedRepository,
+          publicationGroupPath() + "/" + publicationModel().artifactIds.get(0) + "/1.0.0/" + publicationModel().artifactIds.get(0) + "-1.0.0.jar");
       byte[] originalArtifact = Files.readAllBytes(artifact.toPath());
 
       Files.write(artifact.toPath(), Arrays.copyOf(originalArtifact, originalArtifact.length + 1));
@@ -6765,7 +6875,8 @@ public final class CDOAggregationTool
 
     index.append("</index>\n");
     Files.writeString(drop.resolve("index.xml"), index, StandardCharsets.UTF_8);
-    File bomPom = BomCommand.generate(bomRepository.toFile(), buildMetadata, publishingMetadata, "4.36.0", versions, BUNDLES_436);
+    File bomPom = BomCommand.generate(bomRepository.toFile(), buildMetadata, publishingMetadata, "4.36.0", versions, BUNDLES_436, "org.eclipse.cdo",
+        "org/eclipse/cdo");
     Bom436Command
         .stage(new String[] { "stage-bom-436", bomRepository.toString(), metadata.toString(), publishing.toString(), drop.toString(), staging.toString() });
 
@@ -6893,9 +7004,9 @@ public final class CDOAggregationTool
 
   private static void createSignedFixture(String gpg, Path keyHome, String fingerprint, File staging, File signedRepository) throws Exception
   {
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
-      File versionDirectory = new File(staging, "org/eclipse/cdo/" + bundle + "/1.0.0");
+      File versionDirectory = new File(staging, publicationGroupPath() + "/" + bundle + "/1.0.0");
       Files.createDirectories(versionDirectory.toPath());
 
       String base = bundle + "-1.0.0";
@@ -6930,9 +7041,9 @@ public final class CDOAggregationTool
 
     createSignedReleaseBomFixture(staging);
     createSignedExamplesFixture(staging);
-    for (String relative : new String[] { "org/eclipse/cdo/" + RELEASE_BOM + "/4.37.0/" + RELEASE_BOM + "-4.37.0.pom",
-        "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/1.0.0/" + EXAMPLES_DISTRIBUTION + "-1.0.0.pom",
-        "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/1.0.0/" + EXAMPLES_DISTRIBUTION + "-1.0.0-examples.zip" })
+    for (String relative : new String[] { publicationGroupPath() + "/" + RELEASE_BOM + "/4.37.0/" + RELEASE_BOM + "-4.37.0.pom",
+        examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/1.0.0/" + examplesDistribution().artifactId + "-1.0.0.pom",
+        examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/1.0.0/" + examplesDistribution().artifactId + "-1.0.0-examples.zip" })
     {
       File artifact = new File(staging, relative.replace('/', File.separatorChar));
       File deployed = new File(signedRepository, relative.replace('/', File.separatorChar));
@@ -6947,13 +7058,13 @@ public final class CDOAggregationTool
   private static void createSignedReleaseBomFixture(File staging) throws Exception
   {
     String version = "4.37.0";
-    File directory = new File(staging, "org/eclipse/cdo/" + RELEASE_BOM + "/" + version);
+    File directory = new File(staging, publicationGroupPath() + "/" + RELEASE_BOM + "/" + version);
     Files.createDirectories(directory.toPath());
     StringBuilder pom = new StringBuilder("<project><modelVersion>4.0.0</modelVersion><groupId>org.eclipse.cdo</groupId><artifactId>").append(RELEASE_BOM)
         .append("</artifactId><version>").append(version)
         .append("</version><packaging>pom</packaging><properties><cdo.project.release>4.37</cdo.project.release>").append(
             "<cdo.project.release.source>DROP</cdo.project.release.source><cdo.drop.id>R20990101-0000</cdo.drop.id></properties><dependencyManagement><dependencies>");
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
       pom.append("<dependency><groupId>org.eclipse.cdo</groupId><artifactId>").append(bundle).append("</artifactId><version>1.0.0</version></dependency>");
     }
@@ -6966,10 +7077,11 @@ public final class CDOAggregationTool
 
   private static void createSignedExamplesFixture(File staging) throws Exception
   {
-    File directory = new File(staging, "org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION);
+    File directory = new File(staging, examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION);
     Files.createDirectories(directory.toPath());
     String sourceRevision = "abcdef0123456789abcdef0123456789abcdef01";
-    String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>org.eclipse.cdo</groupId><artifactId>" + EXAMPLES_DISTRIBUTION + "</artifactId>"
+    String pom = "<project><modelVersion>4.0.0</modelVersion><groupId>" + examplesDistribution().groupId + "</groupId><artifactId>"
+        + examplesDistribution().artifactId + "</artifactId>"
         + "<version>1.0.0</version><packaging>pom</packaging><name>CDO Examples</name><description>Examples ZIP</description><url>https://eclipse.dev/cdo/</url>"
         + "<organization><name>Eclipse Foundation</name><url>https://www.eclipse.org</url></organization><licenses><license><name>EPL-2.0</name>"
         + "<url>https://www.eclipse.org/legal/epl-2.0/</url><distribution>repo</distribution></license></licenses><developers><developer><name>CDO</name>"
@@ -6978,8 +7090,8 @@ public final class CDOAggregationTool
         + "</tag></scm><issueManagement><system>GitHub</system><url>https://github.com/eclipse-cdo/cdo/issues</url></issueManagement><properties>"
         + "<cdo.git.commit>deadbeef</cdo.git.commit><cdo.drop.id>R20990101-0000</cdo.drop.id><cdo.project.release>4.37</cdo.project.release>"
         + "<cdo.examples.source.git.commit>" + sourceRevision + "</cdo.examples.source.git.commit></properties></project>";
-    File pomFile = new File(directory, EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom");
-    File zipFile = new File(directory, EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
+    File pomFile = new File(directory, examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom");
+    File zipFile = new File(directory, examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
     Files.writeString(pomFile.toPath(), pom, StandardCharsets.UTF_8);
     Files.writeString(zipFile.toPath(), "signed examples fixture", StandardCharsets.UTF_8);
     ChecksumsCommand.writeChecksums(pomFile);
@@ -7217,9 +7329,11 @@ public final class CDOAggregationTool
       Path validRepository = testRoot.resolve("valid");
       createNativeClassifierFixture(validRepository, commit);
       NativeClassifierValidationCommand.validate(validRepository.toFile(), metadata);
-      File existingChecksum = new File(singleVersionDirectory(validRepository.toFile(), BUNDLES.get(0)), BUNDLES.get(0) + "-1.0.0-sources.jar.sha256");
+      File existingChecksum = new File(singleVersionDirectory(validRepository.toFile(), publicationModel().artifactIds.get(0)),
+          publicationModel().artifactIds.get(0) + "-1.0.0-sources.jar.sha256");
       Files.writeString(existingChecksum.toPath(),
-          ChecksumsCommand.digest(new File(existingChecksum.getParentFile(), BUNDLES.get(0) + "-1.0.0-sources.jar"), "SHA-256"), StandardCharsets.UTF_8);
+          ChecksumsCommand.digest(new File(existingChecksum.getParentFile(), publicationModel().artifactIds.get(0) + "-1.0.0-sources.jar"), "SHA-256"),
+          StandardCharsets.UTF_8);
       byte[] originalChecksum = Files.readAllBytes(existingChecksum.toPath());
       ChecksumsCommand.execute(new String[] { "checksums", validRepository.toString() });
       if (!Arrays.equals(originalChecksum, Files.readAllBytes(existingChecksum.toPath())))
@@ -7227,7 +7341,8 @@ public final class CDOAggregationTool
         throw new AssertionError("Correct CBI checksum sidecar was rewritten");
       }
 
-      File incorrectChecksum = new File(singleVersionDirectory(validRepository.toFile(), BUNDLES.get(1)), BUNDLES.get(1) + "-1.0.0-javadoc.jar.sha1");
+      File incorrectChecksum = new File(singleVersionDirectory(validRepository.toFile(), publicationModel().artifactIds.get(1)),
+          publicationModel().artifactIds.get(1) + "-1.0.0-javadoc.jar.sha1");
       Files.writeString(incorrectChecksum.toPath(), "incorrect", StandardCharsets.UTF_8);
       try
       {
@@ -7378,7 +7493,7 @@ public final class CDOAggregationTool
     Path repository = testRoot.resolve(scenario);
     String commit = metadata.get("cdo.git.commit");
     createNativeClassifierFixture(repository, commit);
-    String artifactId = BUNDLES.get(0);
+    String artifactId = publicationModel().artifactIds.get(0);
     File versionDirectory = singleVersionDirectory(repository.toFile(), artifactId);
     String baseName = artifactId + "-1.0.0";
 
@@ -7457,9 +7572,9 @@ public final class CDOAggregationTool
 
   private static void createNativeClassifierFixture(Path repository, String commit) throws IOException
   {
-    for (String artifactId : BUNDLES)
+    for (String artifactId : publicationModel().artifactIds)
     {
-      Path versionDirectory = repository.resolve("org/eclipse/cdo/" + artifactId + "/1.0.0");
+      Path versionDirectory = repository.resolve(publicationGroupPath() + "/" + artifactId + "/1.0.0");
       Files.createDirectories(versionDirectory);
       String baseName = artifactId + "-1.0.0";
       Files.writeString(versionDirectory.resolve(baseName + ".pom"),
@@ -7576,7 +7691,8 @@ public final class CDOAggregationTool
         throw new AssertionError("Metadata overlay modified the external H2 artifact");
       }
 
-      File cdoPom = new File(repository.toFile(), "org/eclipse/cdo/" + BUNDLES.get(7) + "/1.0.0/" + BUNDLES.get(7) + "-1.0.0.pom");
+      File cdoPom = new File(repository.toFile(),
+          publicationGroupPath() + "/" + publicationModel().artifactIds.get(7) + "/1.0.0/" + publicationModel().artifactIds.get(7) + "-1.0.0.pom");
       if (!Files.readString(cdoPom.toPath()).contains("com.h2database"))
       {
         throw new AssertionError("Metadata overlay removed the legitimate H2 Maven dependency");
@@ -7599,8 +7715,10 @@ public final class CDOAggregationTool
       PublishCheckCommand.execute(new String[] { "publish-check", staging.toString(), metadata.toString(), "VALIDATE", "" });
       assertPublicationStaging(staging, false);
 
-      byte[] cleanStagedPom = Files.readAllBytes(staging.resolve("org/eclipse/cdo/" + BUNDLES.get(7) + "/1.0.0/" + BUNDLES.get(7) + "-1.0.0.pom"));
-      Path stagedPom = staging.resolve("org/eclipse/cdo/" + BUNDLES.get(7) + "/1.0.0/" + BUNDLES.get(7) + "-1.0.0.pom");
+      byte[] cleanStagedPom = Files.readAllBytes(staging
+          .resolve(publicationGroupPath() + "/" + publicationModel().artifactIds.get(7) + "/1.0.0/" + publicationModel().artifactIds.get(7) + "-1.0.0.pom"));
+      Path stagedPom = staging
+          .resolve(publicationGroupPath() + "/" + publicationModel().artifactIds.get(7) + "/1.0.0/" + publicationModel().artifactIds.get(7) + "-1.0.0.pom");
       Files.writeString(stagedPom,
           cleanCdoPom.replace("</properties>", "<" + CDO_LOCATION_PROPERTY + ">file:/workspace/private-drop/</" + CDO_LOCATION_PROPERTY + "></properties>"));
       ChecksumsCommand.writeChecksums(stagedPom.toFile());
@@ -7639,15 +7757,16 @@ public final class CDOAggregationTool
       expectPublicationScopeFailure(staging.toFile(), "Unexpected file in publication staging");
       Files.delete(stagedH2Module);
 
-      File missingPom = new File(repository.toFile(), "org/eclipse/cdo/" + BUNDLES.get(0) + "/1.0.0/" + BUNDLES.get(0) + "-1.0.0.pom");
+      File missingPom = new File(repository.toFile(),
+          publicationGroupPath() + "/" + publicationModel().artifactIds.get(0) + "/1.0.0/" + publicationModel().artifactIds.get(0) + "-1.0.0.pom");
       Path savedMissingPom = testRoot.resolve("missing.pom");
       Files.copy(missingPom.toPath(), savedMissingPom);
       Files.delete(missingPom.toPath());
       expectVerifyFailure(repository.toFile(), metadata.toFile(), "Generated CDO coordinates differ");
       Files.copy(savedMissingPom, missingPom.toPath());
 
-      String duplicateBundle = BUNDLES.get(0);
-      Path duplicatePom = repository.resolve("org/eclipse/cdo/" + duplicateBundle + "/2.0.0/" + duplicateBundle + "-2.0.0.pom");
+      String duplicateBundle = publicationModel().artifactIds.get(0);
+      Path duplicatePom = repository.resolve(publicationGroupPath() + "/" + duplicateBundle + "/2.0.0/" + duplicateBundle + "-2.0.0.pom");
       Files.createDirectories(duplicatePom.getParent());
       String duplicateContent = Files.readString(missingPom.toPath()).replace("<version>1.0.0</version>", "<version>2.0.0</version>");
       Files.writeString(duplicatePom, duplicateContent);
@@ -7670,12 +7789,12 @@ public final class CDOAggregationTool
 
   private static void createPublicationScopeFixture(Path repository) throws Exception
   {
-    for (String bundle : BUNDLES)
+    for (String bundle : publicationModel().artifactIds)
     {
-      Path versionDirectory = repository.resolve("org/eclipse/cdo/" + bundle + "/1.0.0");
+      Path versionDirectory = repository.resolve(publicationGroupPath() + "/" + bundle + "/1.0.0");
       Files.createDirectories(versionDirectory);
 
-      String dependency = BUNDLES.get(7).equals(bundle)
+      String dependency = publicationModel().artifactIds.get(7).equals(bundle)
           ? "<dependencies><dependency><groupId>org.eclipse.platform</groupId><artifactId>org.eclipse.core.runtime</artifactId><version>[3.0.0,4.0.0)</version></dependency>"
               + "<dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><version>2.0.0</version></dependency></dependencies>"
           : "";
@@ -7713,10 +7832,10 @@ public final class CDOAggregationTool
 
   private static void stageExamplesFixture(Path staging) throws Exception
   {
-    String bundle = BUNDLES.get(0);
-    Path sourcePom = staging.resolve("org/eclipse/cdo/" + bundle + "/1.0.0/" + bundle + "-1.0.0.pom");
+    String bundle = publicationModel().artifactIds.get(0);
+    Path sourcePom = staging.resolve(publicationGroupPath() + "/" + bundle + "/1.0.0/" + bundle + "-1.0.0.pom");
     String pom = Files.readString(sourcePom);
-    pom = pom.replace("<artifactId>" + bundle + "</artifactId>", "<artifactId>" + EXAMPLES_DISTRIBUTION + "</artifactId>");
+    pom = pom.replace("<artifactId>" + bundle + "</artifactId>", "<artifactId>" + examplesDistribution().artifactId + "</artifactId>");
     pom = pom.replace("<version>1.0.0</version>", "<version>" + EXAMPLES_DISTRIBUTION_VERSION + "</version>");
     pom = pom.replace("</modelVersion>", "</modelVersion><packaging>pom</packaging>");
     String examplesSourceRevision = "abcdef0123456789abcdef0123456789abcdef01";
@@ -7730,12 +7849,12 @@ public final class CDOAggregationTool
         + "<developerConnection>scm:git:https://github.com/eclipse-cdo/cdo.git</developerConnection><url>https://eclipse.dev/cdo/</url><tag>"
         + examplesSourceRevision
         + "</tag></scm><issueManagement><system>GitHub</system><url>https://github.com/eclipse-cdo/cdo/issues</url></issueManagement></project>");
-    Path versionDirectory = staging.resolve("org/eclipse/cdo/" + EXAMPLES_DISTRIBUTION + "/" + EXAMPLES_DISTRIBUTION_VERSION);
+    Path versionDirectory = staging.resolve(examplesDistributionPath() + "/" + examplesDistribution().artifactId + "/" + EXAMPLES_DISTRIBUTION_VERSION);
     Files.createDirectories(versionDirectory);
-    Path distributionPom = versionDirectory.resolve(EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom");
+    Path distributionPom = versionDirectory.resolve(examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + ".pom");
     Files.writeString(distributionPom, pom);
     ChecksumsCommand.writeChecksums(distributionPom.toFile());
-    Path zip = versionDirectory.resolve(EXAMPLES_DISTRIBUTION + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
+    Path zip = versionDirectory.resolve(examplesDistribution().artifactId + "-" + EXAMPLES_DISTRIBUTION_VERSION + "-examples.zip");
     Files.writeString(zip, "fixture examples ZIP");
     ChecksumsCommand.writeChecksums(zip.toFile());
   }
@@ -7743,7 +7862,7 @@ public final class CDOAggregationTool
   private static void assertPublicationStaging(Path staging, boolean signaturesPresent) throws Exception
   {
     List<File> artifacts = publicationArtifacts(staging.toFile());
-    int expectedArtifacts = BUNDLES.size() * 4 + 2 + (signaturesPresent ? 1 : 0);
+    int expectedArtifacts = publicationModel().artifactIds.size() * 4 + 2 + (signaturesPresent ? 1 : 0);
     if (artifacts.size() != expectedArtifacts || Files.exists(staging.resolve("com/h2database")))
     {
       throw new AssertionError("Publication staging must contain exactly " + expectedArtifacts + " CDO Maven artifacts and no H2 files");
@@ -7761,7 +7880,7 @@ public final class CDOAggregationTool
       for (Path path : files)
       {
         String relative = staging.relativize(path).toString().replace(File.separatorChar, '/');
-        if (!relative.startsWith("org/eclipse/cdo/") || !AuditCommand.isApprovedPublicationPath(relative))
+        if (!relative.startsWith(publicationGroupPath() + "/") || !AuditCommand.isApprovedPublicationPath(relative))
         {
           throw new AssertionError("Unexpected file in publication staging: " + relative);
         }
@@ -8114,23 +8233,30 @@ public final class CDOAggregationTool
     }
 
     Map<String, String> metadata = args.length == 5 && new File(args[4]).isFile() ? readProperties(new File(args[4])) : null;
-    Map<String, String> inventory = readReleaseInventory(args[1], BUNDLES, metadata);
+    Map<String, String> inventory = readReleaseInventory(args[1], publicationModel(), metadata);
     if (!inventory.get("drop.id").equals(args[2]))
     {
       throw new IllegalArgumentException("Selected drop ID " + args[2] + " does not match drop build-info qualifier " + inventory.get("drop.id"));
     }
 
     writeProperties(Path.of(args[3]), inventory);
-    System.out.println("Derived " + BUNDLES.size() + " approved Maven coordinates for project release " + inventory.get("project.release") + " from "
-        + inventory.get("drop.location"));
+    System.out.println("Derived " + publicationModel().artifactIds.size() + " approved Maven coordinates for project release "
+        + inventory.get("project.release") + " from " + inventory.get("drop.location"));
   }
 
-  private static Map<String, String> readReleaseInventory(String location, List<String> approved) throws Exception
+  private static Map<String, String> readReleaseInventory(String location, List<String> approved, String groupId) throws Exception
   {
-    return readReleaseInventory(location, approved, null);
+    List<BundlePublication> publications = approved.stream().map(bundle -> new BundlePublication(bundle, groupId, bundle)).collect(Collectors.toList());
+    return readReleaseInventory(location, publications, groupId, null);
   }
 
-  private static Map<String, String> readReleaseInventory(String location, List<String> approved, Map<String, String> metadata) throws Exception
+  private static Map<String, String> readReleaseInventory(String location, PublicationModel model, Map<String, String> metadata) throws Exception
+  {
+    return readReleaseInventory(location, model.bundles, model.groupId, metadata);
+  }
+
+  private static Map<String, String> readReleaseInventory(String location, List<BundlePublication> publications, String groupId, Map<String, String> metadata)
+      throws Exception
   {
     DropLocation drop = DropLocation.parse(location);
     Properties web = new Properties();
@@ -8204,12 +8330,13 @@ public final class CDOAggregationTool
     inventory.put("cdo.project.release", release);
     inventory.put("cdo.project.release.source", releaseSource);
     inventory.putAll(provenance);
-    inventory.put("bom.groupId", "org.eclipse.cdo");
+    inventory.put("bom.groupId", groupId);
     inventory.put("bom.artifactId", "org.eclipse.cdo.bom");
     inventory.put("bom.version", bomVersion);
     NodeList elements = index.getElementsByTagNameNS("*", "element");
-    for (String bundle : approved)
+    for (BundlePublication publication : publications)
     {
+      String bundle = publication.bundleName;
       List<Element> matches = new ArrayList<>();
       for (int i = 0; i < elements.getLength(); i++)
       {
@@ -8231,7 +8358,8 @@ public final class CDOAggregationTool
 
       String osgiVersion = matches.get(0).getAttribute("version");
       inventory.put("osgi." + bundle, osgiVersion);
-      inventory.put("artifact." + bundle, toMavenReleaseVersion(osgiVersion, bundle));
+      inventory.put("bundle." + publication.artifactId, bundle);
+      inventory.put("artifact." + publication.artifactId, toMavenReleaseVersion(osgiVersion, bundle));
     }
 
     return inventory;
@@ -8402,7 +8530,8 @@ public final class CDOAggregationTool
       rejectSymbolicLinks(repository.toPath(), "raw Maven repository");
       Map<String, String> metadata = readProperties(requireFile(new File(args[2]), "build metadata"));
       validate(repository, metadata);
-      System.out.println("Validated native binary, POM, sources, and Javadoc artifacts for all " + BUNDLES.size() + " approved coordinates.");
+      System.out
+          .println("Validated native binary, POM, sources, and Javadoc artifacts for all " + publicationModel().artifactIds.size() + " approved coordinates.");
     }
 
     private static void validate(File repository, Map<String, String> metadata) throws Exception
@@ -8413,7 +8542,7 @@ public final class CDOAggregationTool
         throw new IllegalArgumentException("Build metadata has no valid cdo.git.commit for native Javadoc reference validation");
       }
 
-      for (String artifactId : BUNDLES)
+      for (String artifactId : publicationModel().artifactIds)
       {
         File versionDirectory = singleVersionDirectory(repository, artifactId);
         String version = versionDirectory.getName();
@@ -8598,6 +8727,222 @@ public final class CDOAggregationTool
 
         return count;
       }
+    }
+  }
+
+  /**
+   * Builds a consumer-test POM from the checked-in test template and selected repository.
+   *
+   * @author Eike Stepper
+   */
+  private static final class ConsumerPomCommand
+  {
+    public static void execute(String[] args) throws Exception
+    {
+      if (args.length != 4 && args.length != 5)
+      {
+        throw new IllegalArgumentException("generate-consumer-pom requires template POM, version repository, output POM, and optional dependency repository");
+      }
+
+      File template = requireFile(new File(args[1]), "consumer POM template");
+      File versionRepository = requireDirectory(args[2], "Maven version repository");
+      File dependencyRepository = args.length == 5 ? requireDirectory(args[4], "Maven dependency repository") : versionRepository;
+      File output = new File(args[3]);
+      requireWorkspaceOutput(output, "generated consumer POM");
+      Document document = parse(template);
+      Element project = document.getDocumentElement();
+      Element properties = child(project, "properties");
+      Element repositoryProperty = child(properties, "cdo.maven.repository");
+      if (repositoryProperty != null)
+      {
+        repositoryProperty.setTextContent(dependencyRepository.getAbsolutePath().replace('\\', '/'));
+      }
+
+      Element dependencies = child(project, "dependencies");
+      if (dependencies == null)
+      {
+        throw new IllegalArgumentException("Consumer POM template has no dependencies section");
+      }
+
+      for (Node node = dependencies.getFirstChild(); node != null;)
+      {
+        Node next = node.getNextSibling();
+        if (node instanceof Element && "dependency".equals(node.getLocalName()) && publicationModel().groupId.equals(text((Element)node, "groupId")))
+        {
+          dependencies.removeChild(node);
+        }
+
+        node = next;
+      }
+
+      for (String bundle : publicationModel().artifactIds)
+      {
+        File artifactDirectory = new File(versionRepository, publicationGroupPath() + "/" + bundle);
+        File[] versions = artifactDirectory.listFiles(File::isDirectory);
+        if (versions == null || versions.length != 1)
+        {
+          throw new IllegalArgumentException("Expected exactly one version directory for " + bundle + " in " + artifactDirectory);
+        }
+
+        Element dependency = document.createElementNS(project.getNamespaceURI(), "dependency");
+        dependencies.appendChild(dependency);
+        append(document, dependency, "groupId", publicationModel().groupId);
+        append(document, dependency, "artifactId", bundle);
+        append(document, dependency, "version", versions[0].getName());
+      }
+
+      Element build = child(project, "build");
+      if (build == null)
+      {
+        build = document.createElementNS(project.getNamespaceURI(), "build");
+        project.appendChild(build);
+      }
+
+      ensure(build, "sourceDirectory").setTextContent(new File(template.getParentFile(), "src/main/java").getAbsolutePath());
+      ensure(build, "testSourceDirectory").setTextContent(new File(template.getParentFile(), "src/test/java").getAbsolutePath());
+      Files.createDirectories(output.toPath().getParent());
+      Transformer transformer = TransformerFactory.newInstance().newTransformer();
+      transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+      transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
+      transformer.transform(new DOMSource(document), new StreamResult(output));
+      System.out.println("Generated consumer POM with " + publicationModel().artifactIds.size() + " aggregation-derived CDO dependencies.");
+    }
+
+    private static Element ensure(Element parent, String name)
+    {
+      Element result = child(parent, name);
+      if (result == null)
+      {
+        result = parent.getOwnerDocument().createElementNS(parent.getNamespaceURI(), name);
+        parent.appendChild(result);
+      }
+
+      return result;
+    }
+
+    private static void append(Document document, Element parent, String name, String value)
+    {
+      Element element = document.createElementNS(parent.getNamespaceURI(), name);
+      element.setTextContent(value);
+      parent.appendChild(element);
+    }
+  }
+
+  /**
+   * Lazily initializes current publication data when a current-scope operation needs it.
+   *
+   * @author Eike Stepper
+   */
+  private static final class PublicationModelHolder
+  {
+    private static final PublicationModel INSTANCE = loadPublicationModel();
+  }
+
+  /**
+   * Contains the publication coordinates derived from one CDO aggregation model.
+   *
+   * @author Eike Stepper
+   */
+  static final class PublicationModel
+  {
+    final String groupId;
+
+    final String groupPath;
+
+    final List<BundlePublication> bundles;
+
+    final List<String> artifactIds;
+
+    PublicationModel(String groupId, List<BundlePublication> bundles)
+    {
+      this.groupId = groupId;
+      groupPath = groupId.replace('.', '/');
+      this.bundles = List.copyOf(bundles);
+      artifactIds = bundles.stream().map(bundle -> bundle.artifactId).collect(Collectors.toUnmodifiableList());
+    }
+  }
+
+  /**
+   * Associates an OSGi bundle identity with its mapped Maven coordinate.
+   *
+   * @author Eike Stepper
+   */
+  static final class BundlePublication
+  {
+    final String bundleName;
+
+    final String groupId;
+
+    final String artifactId;
+
+    BundlePublication(String bundleName, String groupId, String artifactId)
+    {
+      this.bundleName = bundleName;
+      this.groupId = groupId;
+      this.artifactId = artifactId;
+    }
+  }
+
+  /**
+   * Applies one Maven mapping declared by the aggregation model.
+   *
+   * @author Eike Stepper
+   */
+  private static final class MavenMapping
+  {
+    final Pattern pattern;
+
+    final String groupTemplate;
+
+    final String artifactTemplate;
+
+    MavenMapping(Pattern pattern, String groupTemplate, String artifactTemplate)
+    {
+      this.pattern = pattern;
+      this.groupTemplate = groupTemplate;
+      this.artifactTemplate = artifactTemplate;
+    }
+
+    String expand(String template, Matcher matcher)
+    {
+      String value = template;
+      for (int group = matcher.groupCount(); group > 0; group--)
+      {
+        value = value.replace("$" + group, matcher.group(group) == null ? "" : matcher.group(group));
+      }
+
+      return value;
+    }
+  }
+
+  /**
+   * Lazily reads the standalone examples distribution coordinate from its canonical Maven POM.
+   *
+   * @author Eike Stepper
+   */
+  private static final class ExamplesDistributionHolder
+  {
+    private static final ExamplesDistributionCoordinate INSTANCE = loadExamplesDistributionCoordinate();
+  }
+
+  /**
+   * Represents the coordinate owned by the independent examples distribution POM.
+   *
+   * @author Eike Stepper
+   */
+  private static final class ExamplesDistributionCoordinate
+  {
+    final String groupId;
+
+    final String artifactId;
+
+    final String groupPath;
+
+    ExamplesDistributionCoordinate(String groupId, String artifactId)
+    {
+      this.groupId = groupId;
+      this.artifactId = artifactId;
+      groupPath = groupId.replace('.', '/');
     }
   }
 }

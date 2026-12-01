@@ -74,9 +74,13 @@
                 <delete dir="${project.build.directory}/portable-examples"/>
                 <mkdir dir="${project.build.directory}/portable-examples"/>
                 <xslt in="${project.basedir}/../pom.xml" out="${project.build.directory}/portable-examples/pom.xml"
-                  style="${project.basedir}/portable-pom.xsl"/>
+                  style="${project.basedir}/portable-pom.xsl">
+                  <param name="examples.cdo.project.release" expression="${examples.cdo.project.release}"/>
+                </xslt>
                 <xslt basedir="${project.basedir}/.." includes="*/pom.xml" excludes="distribution/pom.xml"
-                  style="${project.basedir}/portable-pom.xsl" destdir="${project.build.directory}/portable-examples" extension=".xml"/>
+                  style="${project.basedir}/portable-pom.xsl" destdir="${project.build.directory}/portable-examples" extension=".xml">
+                  <param name="examples.cdo.project.release" expression="${examples.cdo.project.release}"/>
+                </xslt>
                 <copy todir="${project.build.directory}/portable-examples/src/main/java">
                   <fileset dir="${project.basedir}/../../../../../plugins/org.eclipse.emf.cdo.examples/src">
                     <include name="org/eclipse/emf/cdo/examples/plain/**/*.java"/>

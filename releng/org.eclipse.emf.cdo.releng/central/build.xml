@@ -60,13 +60,14 @@
 	<property name="publishing.metadata.file" location="${basedir}/publishing.properties" />
 	<property name="repositories.file" location="${work.dir}/cdo-validation-repositories.txt" />
 	<property name="model.file" location="${basedir}/CDO.aggr" />
+	<property name="examples.distribution.pom" location="${basedir}/examples/distribution/pom.xml" />
 	<property name="consumer.work.dir" location="${work.dir}/consumer-test" />
-	<property name="consumer.versions.file" location="${consumer.work.dir}/cdo-consumer-versions.properties" />
+	<property name="consumer.generated.pom" location="${consumer.work.dir}/consumer-pom.xml" />
 	<property name="consumer.project.dir" location="${basedir}/consumer-test" />
 	<property name="consumer.central.only.dir" location="${work.dir}/consumer-central-only" />
+	<property name="consumer.central.only.pom" location="${consumer.central.only.dir}/consumer-pom.xml" />
 	<property name="consumer.central.only.repository" location="${consumer.central.only.dir}/deployment-repository" />
 	<property name="consumer.central.only.maven.repository" location="${consumer.central.only.dir}/maven-local" />
-	<property name="consumer.central.only.versions.file" location="${consumer.central.only.dir}/cdo-consumer-versions.properties" />
 	<property name="consumer.central.only.tree.file" location="${consumer.central.only.dir}/dependency-tree.txt" />
 	<!-- Extra path depth keeps checkout-relative example profiles away from the source checkout. -->
 	<property name="consumer.examples.dir" location="${work.dir}/consumer-standalone-examples/portable-check" />
@@ -82,35 +83,14 @@
 		<pathelement location="${classes.dir}" />
 	</path>
 
-	<!-- The consumer test and dependency-tree invocation differ only in their
-	     Maven goals. Keep the repository/version arguments in one portable
-	     macro so both checks use exactly the same resolved coordinates. -->
+	<!-- The consumer test and dependency-tree invocation differ only in their Maven goals. -->
 	<macrodef name="run-consumer-maven">
 		<attribute name="goals" />
 		<sequential>
 			<exec executable="${maven.executable}" dir="${consumer.project.dir}" failifexecutionfails="true" failonerror="true">
+				<arg value="-f" />
+				<arg file="${consumer.generated.pom}" />
 				<arg value="-Dmaven.repo.local=${maven.consumer.repository}" />
-				<arg value="-Dcdo.maven.repository=${cdo.maven.repository}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.util=${cdo.version.org.eclipse.net4j.util}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j=${cdo.version.org.eclipse.net4j}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.tcp=${cdo.version.org.eclipse.net4j.tcp}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.db=${cdo.version.org.eclipse.net4j.db}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.db.jdbc=${cdo.version.org.eclipse.net4j.db.jdbc}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.db.h2=${cdo.version.org.eclipse.net4j.db.h2}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.common=${cdo.version.org.eclipse.emf.cdo.common}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo=${cdo.version.org.eclipse.emf.cdo}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.net4j=${cdo.version.org.eclipse.emf.cdo.net4j}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.server=${cdo.version.org.eclipse.emf.cdo.server}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.net4j=${cdo.version.org.eclipse.emf.cdo.server.net4j}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.db=${cdo.version.org.eclipse.emf.cdo.server.db}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.jvm=${cdo.version.org.eclipse.net4j.jvm}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.ws=${cdo.version.org.eclipse.net4j.ws}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.ws.jetty.server=${cdo.version.org.eclipse.net4j.ws.jetty.server}" />
-				<arg value="-Dcdo.version.org.eclipse.net4j.db.postgresql=${cdo.version.org.eclipse.net4j.db.postgresql}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.embedded=${cdo.version.org.eclipse.emf.cdo.server.embedded}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.expressions=${cdo.version.org.eclipse.emf.cdo.expressions}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.security=${cdo.version.org.eclipse.emf.cdo.security}" />
-				<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.security=${cdo.version.org.eclipse.emf.cdo.server.security}" />
 				<arg line="@{goals}" />
 			</exec>
 		</sequential>
@@ -141,6 +121,8 @@
 
 	<target name="central-verify-prepare" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="central-verify-prepare" />
 			<arg file="${central.verify.inventory}" />
 			<arg file="${central.verify.bom}" />
@@ -153,6 +135,8 @@
 
 	<target name="central-verify-inventory" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="derive-release-inventory" />
 			<arg value="${central.verify.drop}" />
 			<arg value="${central.verify.drop.id}" />
@@ -181,6 +165,8 @@
 
 	<target name="central-verify-report" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="central-verify-report" />
 			<arg file="${central.verify.inventory}" />
 			<arg file="${central.verify.bom}" />
@@ -200,6 +186,8 @@
 
 	<target name="validate-workspace" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="validate-workspace-path" />
 			<arg value="${work.dir}" />
 			<arg value="${workspace.root}" />
@@ -208,6 +196,8 @@
 
 	<target name="publication-scope-check" depends="validate-workspace">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="publication-scope-check" />
 			<arg value="${staging.dir}" />
 			<arg value="${metadata.file}" />
@@ -218,6 +208,8 @@
 		<echo message="Aggregation work directory: ${work.dir}" />
 		<mkdir dir="${configuration.dir}" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="prepare" />
 			<arg value="${cdo.drop.location}" />
 			<arg value="${metadata.file}" />
@@ -271,6 +263,7 @@
 			<arg value="VALIDATE" />
 			<arg line="${build.root.option}" />
 			<arg value="-vmargs" />
+			<arg value="-Dcdo.aggregation.model=${model.file}" />
 			<arg value="-Dorg.eclipse.cbi.p2repo.cdo-location=${org.eclipse.cbi.p2repo.cdo-location}" />
 			<arg value="-Dorg.eclipse.cbi.p2repo.simrel-location=${org.eclipse.cbi.p2repo.simrel-location}" />
 		</exec>
@@ -289,6 +282,7 @@
 			<arg value="CLEAN_BUILD" />
 			<arg line="${build.root.option}" />
 			<arg value="-vmargs" />
+			<arg value="-Dcdo.aggregation.model=${model.file}" />
 			<arg value="-Dorg.eclipse.cbi.p2repo.cdo-location=${org.eclipse.cbi.p2repo.cdo-location}" />
 			<arg value="-Dorg.eclipse.cbi.p2repo.simrel-location=${org.eclipse.cbi.p2repo.simrel-location}" />
 		</exec>
@@ -296,6 +290,8 @@
 
 	<target name="native-classifier-validation" depends="execute-clean-build,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="native-classifier-validation" />
 			<arg value="${cdo.maven.repository}" />
 			<arg value="${metadata.file}" />
@@ -304,6 +300,8 @@
 
 	<target name="overlay" depends="validate-workspace,native-classifier-validation">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="overlay" />
 			<arg value="${build.root}/final" />
 			<arg value="${metadata.file}" />
@@ -314,6 +312,8 @@
 	<!-- Generates the regular project-release BOM from the selected drop's approved bundle artifacts. -->
 	<target name="generate-bom" depends="verify,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="generate-bom" />
 			<arg value="${cdo.maven.repository}" />
 			<arg value="${metadata.file}" />
@@ -326,6 +326,8 @@
 	<target name="stage-release-bom" if="package.release.bom">
 		<antcall target="generate-bom" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="stage-release-bom" />
 			<arg value="${work.dir}/bom-repository" />
 			<arg value="${metadata.file}" />
@@ -336,6 +338,8 @@
 	<!-- One-time CDO 4.36 retrofit path: derives its expected versions from the selected release drop. -->
 	<target name="bom-436-prepare" depends="prepare,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="generate-bom-436" />
 			<arg value="${metadata.file}" />
 			<arg value="${publishing.metadata.file}" />
@@ -343,6 +347,8 @@
 			<arg value="${cdo.drop.location}" />
 		</java>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="stage-bom-436" />
 			<arg value="${bom436.repository}" />
 			<arg value="${metadata.file}" />
@@ -354,6 +360,8 @@
 
 	<target name="check-bom-436-central" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="check-bom-central" />
 			<arg value="${metadata.file}" />
 			<arg value="${cdo.drop.location}" />
@@ -363,6 +371,8 @@
 
 	<target name="verify-bom-436-package" depends="validate-workspace,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="verify-bom-package" />
 			<arg value="${bom436.staging.dir}" />
 			<arg value="${bom436.signed.repository}" />
@@ -380,6 +390,8 @@
 	<!-- Read-only Central classification report; no signing or deployment staging occurs here. -->
 	<target name="classify-central" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="classify-central" />
 			<arg value="${cdo.maven.repository}" />
 			<arg value="${work.dir}/bom-repository" />
@@ -392,6 +404,8 @@
 
 	<target name="incremental-package" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="incremental-package" />
 			<arg value="${staging.dir}" />
 			<arg value="${work.dir}/central-coordinate-classification.properties" />
@@ -405,6 +419,8 @@
 
 	<target name="verify" depends="overlay">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="verify" />
 			<arg value="${build.root}/final" />
 			<arg value="${metadata.file}" />
@@ -413,12 +429,16 @@
 
 	<target name="platform-version-range-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="platform-version-range-test" />
 		</java>
 	</target>
 
 	<target name="checksums" depends="verify">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="checksums" />
 			<arg value="${cdo.maven.repository}" />
 		</java>
@@ -435,6 +455,8 @@
 
 	<target name="audit" depends="checksums">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="audit" />
 			<arg value="${cdo.maven.repository}" />
 			<arg value="${metadata.file}" />
@@ -455,17 +477,21 @@
 		<antcall target="stage-release-bom" />
 		<antcall target="stage-examples-distribution" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="publish-check" />
 			<arg value="${staging.dir}" />
 			<arg value="${metadata.file}" />
 			<arg value="${publishing.mode}" />
-			<arg value="" />
+			<arg value="${examples.distribution.pom}" />
 		</java>
 		<echo message="Validated Maven Central staging package: ${staging.dir}" />
 	</target>
 
 	<target name="stage-examples-distribution" if="package.examples.distribution">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="normalize-release" />
 			<arg value="${metadata.file}" />
 			<arg value="${work.dir}/examples-project-release.txt" />
@@ -483,6 +509,8 @@
 			<arg value="HEAD" />
 		</exec>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="select-examples-version" />
 			<arg value="${basedir}/examples/distribution/target/cdo-examples-distribution-${release.version.line}-SNAPSHOT-examples.zip" />
 			<arg value="${basedir}/examples/distribution/pom.xml" />
@@ -494,6 +522,8 @@
 			<arg value="${basedir}/examples/distribution/package.properties" />
 		</java>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="stage-examples-distribution" />
 			<arg value="${workspace.root}" />
 			<arg value="${cdo.maven.repository}" />
@@ -510,6 +540,8 @@
 		<fail unless="cdo.drop.location" message="Required property cdo.drop.location was not supplied. Use -Dcdo.drop.location=&lt;local-drop-directory-or-http(s)-drop-url&gt;." />
 		<fail unless="cdo.drop.id" message="Required property cdo.drop.id was not supplied." />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="drop-info" />
 			<arg value="${cdo.drop.location}" />
 			<arg value="${cdo.drop.id}" />
@@ -518,6 +550,8 @@
 
 	<target name="resolve-drop" depends="validate-workspace">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="resolve-drop" />
 			<arg value="${cdo.drop.requested}" />
 			<arg value="${drop.list.file}" />
@@ -527,12 +561,16 @@
 
 	<target name="drop-selection-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="drop-selection-test" />
 		</java>
 	</target>
 
 	<target name="publish-policy" depends="staging-validate,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="publish-policy" />
 			<arg value="${metadata.file}" />
 			<arg value="${publishing.mode}" />
@@ -542,6 +580,8 @@
 	<!-- Verifies the signed deployment repository and ZIP using an isolated GnuPG keyring. -->
 	<target name="verify-package" depends="validate-workspace">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="verify-package" />
 			<arg value="${staging.dir}" />
 			<arg value="${work.dir}/signed-repository" />
@@ -557,6 +597,8 @@
 	<target name="signature-test" depends="compile-helper">
 		<fail unless="gpg.executable" message="Set -Dgpg.executable=&lt;path-to-gpg&gt;." />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="signature-test" />
 			<arg value="${gpg.executable}" />
 		</java>
@@ -564,12 +606,16 @@
 
 	<target name="signing-subkey-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="signing-subkey-test" />
 		</java>
 	</target>
 
 	<target name="resolve-signing-subkey-fingerprint" depends="validate-workspace,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="resolve-signing-subkey-fingerprint" />
 			<arg value="${gpg.executable}" />
 			<arg value="${gpg.key.file}" />
@@ -581,12 +627,16 @@
 
 	<target name="stream-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="stream-test" />
 		</java>
 	</target>
 
 	<target name="prepare-metadata-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="prepare-metadata-test" />
 			<arg value="${workspace.root}" />
 		</java>
@@ -594,12 +644,16 @@
 
 	<target name="workspace-safety-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="workspace-safety-test" />
 		</java>
 	</target>
 
 	<target name="publication-scope-test" depends="validate-workspace">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="publication-scope-test" />
 			<arg value="${workspace.root}" />
 			<arg value="${publishing.metadata.file}" />
@@ -608,12 +662,16 @@
 
 	<target name="policy-test" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="policy-test" />
 		</java>
 	</target>
 
 	<target name="native-classifier-test" depends="validate-workspace">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="native-classifier-test" />
 			<arg value="${workspace.root}" />
 		</java>
@@ -624,14 +682,15 @@
 		<fail unless="consumer.repository.available" message="Final Maven repository does not exist: ${cdo.maven.repository}" />
 		<mkdir dir="${consumer.work.dir}" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
-			<arg value="consumer-versions" />
-			<arg value="${cdo.maven.repository}" />
-			<arg value="${consumer.versions.file}" />
-			<arg value="${metadata.file}" />
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
+			<arg value="generate-consumer-pom" />
+			<arg file="${consumer.project.dir}/pom.xml" />
+			<arg file="${cdo.maven.repository}" />
+			<arg file="${consumer.generated.pom}" />
 		</java>
-		<property file="${consumer.versions.file}" />
 		<run-consumer-maven goals="clean test" />
-		<echo message="Consumer test succeeded using ${consumer.versions.file}" />
+		<echo message="Consumer test succeeded using ${consumer.generated.pom}" />
 	</target>
 
 	<target name="consumer-dependency-tree" depends="consumer-test">
@@ -640,44 +699,44 @@
 
 	<target name="verify-standalone-examples" depends="verify-package,compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="safe-delete-work" />
 			<arg value="${consumer.examples.dir}" />
 			<arg value="${workspace.root}" />
 		</java>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="prepare-standalone-examples" />
 			<arg value="${deployment.zip}" />
 			<arg value="${consumer.examples.dir}" />
 			<arg value="${metadata.file}" />
 		</java>
 		<loadfile property="consumer.examples.repository.url" srcFile="${consumer.examples.dir}/deployment-repository-url.txt" />
-		<macrodef name="check-portable-example-profiles">
-			<attribute name="module" />
-			<sequential>
-				<exec executable="${maven.executable}" dir="${consumer.examples.root}/@{module}" failifexecutionfails="true" failonerror="true" output="${consumer.examples.dir}/active-profiles-@{module}.txt">
-					<arg value="-gs" />
-					<arg value="${basedir}/standalone-examples-settings.xml" />
-					<arg value="-s" />
-					<arg value="${basedir}/standalone-examples-settings.xml" />
-					<arg value="-Dmaven.repo.local=${consumer.examples.maven.repository}" />
-					<arg value="-Dcdo.deployment.repository=${consumer.examples.repository.url}" />
-					<arg value="help:active-profiles" />
-					<env key="CDO_DEPLOYMENT_REPOSITORY" value="${consumer.examples.repository.url}" />
-					<env key="CDO_CENTRAL_REPOSITORY" value="${central.repository.url}" />
-				</exec>
-				<loadfile property="active.profiles.@{module}" srcFile="${consumer.examples.dir}/active-profiles-@{module}.txt" />
-				<condition property="checkout.profile.active.@{module}">
-					<or>
-						<contains string="${active.profiles.@{module}}" substring="checkout-central-repository" />
-						<contains string="${active.profiles.@{module}}" substring="checkout-source-copy" />
-					</or>
-				</condition>
-				<fail if="checkout.profile.active.@{module}" message="A checkout-specific profile is active for packaged module @{module}" />
-			</sequential>
-		</macrodef>
-		<check-portable-example-profiles module="embedded-h2" />
-		<check-portable-example-profiles module="remote-server" />
-		<check-portable-example-profiles module="remote-client" />
+		<apply executable="${maven.executable}" dir="${consumer.examples.root}" failifexecutionfails="true" failonerror="true"
+			output="${consumer.examples.dir}/active-profiles.txt" append="true">
+			<arg value="-f" />
+			<srcfile />
+			<arg value="-gs" />
+			<arg value="${basedir}/standalone-examples-settings.xml" />
+			<arg value="-s" />
+			<arg value="${basedir}/standalone-examples-settings.xml" />
+			<arg value="-Dmaven.repo.local=${consumer.examples.maven.repository}" />
+			<arg value="-Dcdo.deployment.repository=${consumer.examples.repository.url}" />
+			<arg value="help:active-profiles" />
+			<env key="CDO_DEPLOYMENT_REPOSITORY" value="${consumer.examples.repository.url}" />
+			<env key="CDO_CENTRAL_REPOSITORY" value="${central.repository.url}" />
+			<fileset dir="${consumer.examples.root}" includes="*/pom.xml" />
+		</apply>
+		<loadfile property="active.profiles" srcFile="${consumer.examples.dir}/active-profiles.txt" />
+		<condition property="checkout.profile.active">
+			<or>
+				<contains string="${active.profiles}" substring="checkout-central-repository" />
+				<contains string="${active.profiles}" substring="checkout-source-copy" />
+			</or>
+		</condition>
+		<fail if="checkout.profile.active" message="A checkout-specific profile is active in one of the packaged canonical example modules" />
 		<exec executable="${maven.executable}" dir="${consumer.examples.root}" failifexecutionfails="true" failonerror="true">
 			<arg value="-gs" />
 			<arg value="${basedir}/standalone-examples-settings.xml" />
@@ -693,6 +752,8 @@
 			<env key="CDO_CENTRAL_REPOSITORY" value="${central.repository.url}" />
 		</exec>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="verify-standalone-provenance" />
 			<arg value="${consumer.examples.maven.repository}" />
 			<arg value="${consumer.examples.root}" />
@@ -704,9 +765,13 @@
 	<target name="consumer-central-only" depends="incremental-package,compile-helper">
 		<available file="${deployment.zip}" type="file" property="deployment.package.available" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="consumer-dependency-tree-test" />
 		</java>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="safe-delete-work" />
 			<arg value="${consumer.central.only.dir}" />
 			<arg value="${workspace.root}" />
@@ -714,81 +779,51 @@
 		<mkdir dir="${consumer.central.only.repository}" />
 		<unzip src="${deployment.zip}" dest="${consumer.central.only.repository}" if:set="deployment.package.available" />
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="consumer-repository-metadata" />
 			<arg value="${consumer.central.only.repository}" />
 		</java>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
-			<arg value="consumer-versions" />
-			<arg value="${cdo.maven.repository}" />
-			<arg value="${consumer.central.only.versions.file}" />
-			<arg value="${metadata.file}" />
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
+			<arg value="generate-consumer-pom" />
+			<arg file="${consumer.project.dir}/pom.xml" />
+			<arg file="${cdo.maven.repository}" />
+			<arg file="${consumer.central.only.pom}" />
+			<arg file="${consumer.central.only.repository}" />
 		</java>
-		<property file="${consumer.central.only.versions.file}" />
 		<exec executable="${maven.executable}" dir="${consumer.project.dir}" failifexecutionfails="true" failonerror="true">
+			<arg value="-f" />
+			<arg file="${consumer.central.only.pom}" />
 			<arg value="-gs" />
 			<arg value="${basedir}/central-only-settings.xml" />
 			<arg value="-s" />
 			<arg value="${basedir}/central-only-settings.xml" />
 			<arg value="-Dmaven.repo.local=${consumer.central.only.maven.repository}" />
 			<arg value="-Dcdo.maven.repository=${consumer.central.only.repository}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.util=${cdo.version.org.eclipse.net4j.util}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j=${cdo.version.org.eclipse.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.tcp=${cdo.version.org.eclipse.net4j.tcp}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db=${cdo.version.org.eclipse.net4j.db}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.jdbc=${cdo.version.org.eclipse.net4j.db.jdbc}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.h2=${cdo.version.org.eclipse.net4j.db.h2}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.common=${cdo.version.org.eclipse.emf.cdo.common}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo=${cdo.version.org.eclipse.emf.cdo}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.net4j=${cdo.version.org.eclipse.emf.cdo.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server=${cdo.version.org.eclipse.emf.cdo.server}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.net4j=${cdo.version.org.eclipse.emf.cdo.server.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.db=${cdo.version.org.eclipse.emf.cdo.server.db}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.jvm=${cdo.version.org.eclipse.net4j.jvm}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.ws=${cdo.version.org.eclipse.net4j.ws}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.ws.jetty.server=${cdo.version.org.eclipse.net4j.ws.jetty.server}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.postgresql=${cdo.version.org.eclipse.net4j.db.postgresql}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.embedded=${cdo.version.org.eclipse.emf.cdo.server.embedded}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.expressions=${cdo.version.org.eclipse.emf.cdo.expressions}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.security=${cdo.version.org.eclipse.emf.cdo.security}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.security=${cdo.version.org.eclipse.emf.cdo.server.security}" />
 			<arg value="-B" />
 			<arg value="-ntp" />
 			<arg value="clean" />
 			<arg value="test" />
 		</exec>
 		<exec executable="${maven.executable}" dir="${consumer.project.dir}" failifexecutionfails="true" failonerror="true">
+			<arg value="-f" />
+			<arg file="${consumer.central.only.pom}" />
 			<arg value="-gs" />
 			<arg value="${basedir}/central-only-settings.xml" />
 			<arg value="-s" />
 			<arg value="${basedir}/central-only-settings.xml" />
 			<arg value="-Dmaven.repo.local=${consumer.central.only.maven.repository}" />
 			<arg value="-Dcdo.maven.repository=${consumer.central.only.repository}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.util=${cdo.version.org.eclipse.net4j.util}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j=${cdo.version.org.eclipse.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.tcp=${cdo.version.org.eclipse.net4j.tcp}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db=${cdo.version.org.eclipse.net4j.db}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.jdbc=${cdo.version.org.eclipse.net4j.db.jdbc}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.h2=${cdo.version.org.eclipse.net4j.db.h2}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.common=${cdo.version.org.eclipse.emf.cdo.common}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo=${cdo.version.org.eclipse.emf.cdo}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.net4j=${cdo.version.org.eclipse.emf.cdo.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server=${cdo.version.org.eclipse.emf.cdo.server}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.net4j=${cdo.version.org.eclipse.emf.cdo.server.net4j}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.db=${cdo.version.org.eclipse.emf.cdo.server.db}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.jvm=${cdo.version.org.eclipse.net4j.jvm}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.ws=${cdo.version.org.eclipse.net4j.ws}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.ws.jetty.server=${cdo.version.org.eclipse.net4j.ws.jetty.server}" />
-			<arg value="-Dcdo.version.org.eclipse.net4j.db.postgresql=${cdo.version.org.eclipse.net4j.db.postgresql}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.embedded=${cdo.version.org.eclipse.emf.cdo.server.embedded}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.expressions=${cdo.version.org.eclipse.emf.cdo.expressions}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.security=${cdo.version.org.eclipse.emf.cdo.security}" />
-			<arg value="-Dcdo.version.org.eclipse.emf.cdo.server.security=${cdo.version.org.eclipse.emf.cdo.server.security}" />
 			<arg value="-DoutputFile=${consumer.central.only.tree.file}" />
 			<arg value="-B" />
 			<arg value="-ntp" />
 			<arg value="org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree" />
 		</exec>
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="consumer-dependency-tree-check" />
 			<arg value="${consumer.central.only.tree.file}" />
 		</java>
@@ -807,6 +842,8 @@
 
 	<target name="clean" depends="compile-helper">
 		<java classname="org.eclipse.emf.cdo.releng.CDOAggregationTool" fork="true" failonerror="true" classpathref="helper.classpath">
+			<sysproperty key="cdo.aggregation.model" value="${model.file}" />
+			<sysproperty key="cdo.examples.distribution.pom" value="${examples.distribution.pom}" />
 			<arg value="safe-delete-work" />
 			<arg value="${work.dir}" />
 			<arg value="${workspace.root}" />

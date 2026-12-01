@@ -78,17 +78,48 @@ import java.util.zip.ZipOutputStream;
  */
 public class CDOAggregationToolBomTest
 {
-  private static final String[] BUNDLES = { "org.eclipse.net4j.util", "org.eclipse.net4j", "org.eclipse.net4j.tcp", "org.eclipse.net4j.db",
-      "org.eclipse.net4j.db.jdbc", "org.eclipse.net4j.db.h2", "org.eclipse.emf.cdo.common", "org.eclipse.emf.cdo", "org.eclipse.emf.cdo.net4j",
-      "org.eclipse.emf.cdo.server", "org.eclipse.emf.cdo.server.net4j", "org.eclipse.emf.cdo.server.db", "org.eclipse.net4j.jvm", "org.eclipse.net4j.ws",
-      "org.eclipse.net4j.ws.jetty.server", "org.eclipse.net4j.db.postgresql", "org.eclipse.emf.cdo.server.embedded", "org.eclipse.emf.cdo.expressions",
-      "org.eclipse.emf.cdo.security", "org.eclipse.emf.cdo.server.security", "org.eclipse.emf.cdo.examples.company" };
+  static
+  {
+    try
+    {
+      File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      File model = new File(classes.getParentFile(), "central/CDO.aggr");
+      if (!model.isFile())
+      {
+        throw new IllegalStateException("Missing explicit CDO.aggr test fixture: " + model);
+      }
+
+      System.setProperty("cdo.aggregation.model", model.getAbsolutePath());
+      System.setProperty("cdo.examples.distribution.pom", new File(model.getParentFile(), "examples/distribution/pom.xml").getAbsolutePath());
+    }
+    catch (Exception ex)
+    {
+      throw new ExceptionInInitializerError(ex);
+    }
+  }
+
+  private static final String[] BUNDLES = CDOAggregationTool.approvedBundles().toArray(new String[0]);
+
+  private static final List<String> HISTORICAL_BUNDLES_436 = List.of("org.eclipse.net4j.util", "org.eclipse.net4j", "org.eclipse.net4j.tcp",
+      "org.eclipse.net4j.db", "org.eclipse.net4j.db.jdbc", "org.eclipse.net4j.db.h2", "org.eclipse.emf.cdo.common", "org.eclipse.emf.cdo",
+      "org.eclipse.emf.cdo.net4j", "org.eclipse.emf.cdo.server", "org.eclipse.emf.cdo.server.net4j", "org.eclipse.emf.cdo.server.db");
 
   private static final String[] BOM_436_VERSIONS = { "3.30.0", "4.22.0", "4.5.0", "4.14.0", "4.5.0", "4.6.0", "4.28.0", "4.30.0", "4.9.0", "4.26.0", "4.9.0",
       "4.15.0" };
 
-  private static final String[] FIXTURE_VERSIONS = { "3.30.0", "4.22.0", "4.5.0", "4.14.0", "4.5.0", "4.6.0", "4.28.0", "4.30.0", "4.9.0", "4.26.0", "4.9.0",
-      "4.15.0", "4.4.1", "2.0.0", "1.0.0", "4.5.1", "4.11.1", "4.5.0", "4.8.0", "4.13.0", "4.1.4" };
+  private static final String[] FIXTURE_VERSIONS = fixtureVersions();
+
+  private static String[] fixtureVersions()
+  {
+    String[] versions = new String[BUNDLES.length];
+    for (int i = 0; i < versions.length; i++)
+    {
+      int historicalIndex = HISTORICAL_BUNDLES_436.indexOf(BUNDLES[i]);
+      versions[i] = historicalIndex < 0 ? "1.0." + i : BOM_436_VERSIONS[historicalIndex];
+    }
+
+    return versions;
+  }
 
   private static final String PUBLISHING_METADATA = "project.url=https://eclipse.dev/cdo/\n" + "organization.name=Eclipse Foundation\n"
       + "organization.url=https://www.eclipse.org\n" + "license.name=EPL-2.0\n" + "license.url=https://www.eclipse.org/legal/epl-2.0/\n"
@@ -154,6 +185,140 @@ public class CDOAggregationToolBomTest
   }
 
   @Test
+  public void publicationModelKeepsBundleNameAndMappedArtifactIdDistinct() throws Exception
+  {
+    File model = temporaryFolder.newFile("non-identity-CDO.aggr");
+    Files.writeString(model.toPath(), "<model><mavenMappings namePattern=\"org\\.example\\.(.*)\" groupId=\"org.example.maven\" artifactId=\"published-$1\" />"
+        + "<bundles name=\"org.example.alpha\" /></model>", StandardCharsets.UTF_8);
+
+    CDOAggregationTool.PublicationModel publicationModel = CDOAggregationTool.parsePublicationModel(model);
+    assertEquals("org.example.maven", publicationModel.groupId);
+    assertEquals(1, publicationModel.bundles.size());
+    assertEquals("org.example.alpha", publicationModel.bundles.get(0).bundleName);
+    assertEquals("org.example.maven", publicationModel.bundles.get(0).groupId);
+    assertEquals("published-alpha", publicationModel.bundles.get(0).artifactId);
+    assertEquals(List.of("published-alpha"), publicationModel.artifactIds);
+  }
+
+  @Test
+  public void publicationScopeTracksBundleContributionsAndMavenMappings() throws Exception
+  {
+    File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    File model = new File(new File(classes.getParentFile(), "central"), "CDO.aggr");
+    String source = Files.readString(model.toPath(), StandardCharsets.UTF_8);
+    String fixtureBundle = "org.eclipse.emf.cdo.publication.fixture";
+    String lastBundle = CDOAggregationTool.approvedBundles().get(CDOAggregationTool.approvedBundles().size() - 1);
+    String lastContribution = "<bundles name=\"" + lastBundle + "\"/>";
+    assertTrue(source.contains(lastContribution));
+
+    Path addedModel = temporaryFolder.newFile("added-CDO.aggr").toPath();
+    Files.writeString(addedModel, source.replace(lastContribution, lastContribution + "\n        <bundles name=\"" + fixtureBundle + "\"/>"),
+        StandardCharsets.UTF_8);
+    Path addedFixture = fixture("4.37", "R20260901-1311");
+    Path addedIndex = addedFixture.resolve("drop/index.xml");
+    Files.writeString(addedIndex, Files.readString(addedIndex, StandardCharsets.UTF_8).replace("</index>",
+        "  <element name=\"" + fixtureBundle + "\" type=\"osgi.bundle\" version=\"1.2.3.v20260901-1311\"/>\n</index>"), StandardCharsets.UTF_8);
+    Path addedInventory = temporaryFolder.newFile("added-release-inventory.properties").toPath();
+    deriveInventoryWithAggregationModel(addedModel.toFile(), addedFixture.resolve("drop"), addedInventory);
+    Properties addedProperties = readProperties(addedInventory);
+    assertTrue(addedProperties.containsKey("artifact." + fixtureBundle));
+    assertEquals(BUNDLES.length + 1, addedProperties.stringPropertyNames().stream().filter(key -> key.startsWith("artifact.")).count());
+
+    Path removedModel = temporaryFolder.newFile("removed-CDO.aggr").toPath();
+    Files.writeString(removedModel, source.replace(lastContribution, ""), StandardCharsets.UTF_8);
+    Path removedFixture = fixture("4.37", "R20260901-1311");
+    Path removedInventory = temporaryFolder.newFile("removed-release-inventory.properties").toPath();
+    deriveInventoryWithAggregationModel(removedModel.toFile(), removedFixture.resolve("drop"), removedInventory);
+    Properties removedProperties = readProperties(removedInventory);
+    assertFalse(removedProperties.containsKey("artifact." + lastBundle));
+    assertEquals(BUNDLES.length - 1, removedProperties.stringPropertyNames().stream().filter(key -> key.startsWith("artifact.")).count());
+  }
+
+  @Test
+  public void consumerPomDerivesItsBundleDependenciesAndVersionsFromTheSelectedRepository() throws Exception
+  {
+    Path root = fixture("4.37", "R20260901-1311");
+    File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    File template = new File(new File(classes.getParentFile(), "central"), "consumer-test/pom.xml");
+    Path output = root.resolve("generated-consumer-pom.xml");
+    CDOAggregationTool.main(new String[] { "generate-consumer-pom", template.toString(), root.resolve("bundles").toString(), output.toString() });
+
+    NodeList dependencies = elements(child(parse(output.toFile()).getDocumentElement(), "dependencies"), "dependency");
+    List<String> publicationArtifacts = new ArrayList<>();
+    for (int i = 0; i < dependencies.getLength(); i++)
+    {
+      Element dependency = (Element)dependencies.item(i);
+      if ("org.eclipse.cdo".equals(childText(dependency, "groupId")))
+      {
+        String artifact = childText(dependency, "artifactId");
+        publicationArtifacts.add(artifact);
+        int bundleIndex = Arrays.asList(BUNDLES).indexOf(artifact);
+        assertTrue(bundleIndex >= 0);
+        assertEquals("1.0." + bundleIndex, childText(dependency, "version"));
+      }
+    }
+
+    assertEquals(Arrays.asList(BUNDLES), publicationArtifacts);
+  }
+
+  @Test
+  public void centralOnlyConsumerPomUsesCompleteVersionSourceForEveryClassificationScenario() throws Exception
+  {
+    Path root = fixture("4.37", "R20260901-1311");
+    File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+    File template = new File(new File(classes.getParentFile(), "central"), "consumer-test/pom.xml");
+    Path versionRepository = root.resolve("bundles");
+    int[] newCoordinateCounts = { BUNDLES.length, Math.max(1, BUNDLES.length / 2), 0 };
+    String[] scenarios = { "all-new", "mixed", "all-reusable" };
+
+    for (int scenarioIndex = 0; scenarioIndex < scenarios.length; scenarioIndex++)
+    {
+      Path deploymentRepository = root.resolve(scenarios[scenarioIndex] + "-deployment-repository");
+      Files.createDirectories(deploymentRepository);
+      int newCount = newCoordinateCounts[scenarioIndex];
+      for (int bundleIndex = 0; bundleIndex < newCount; bundleIndex++)
+      {
+        String artifactId = BUNDLES[bundleIndex];
+        Path versionDirectory = deploymentRepository.resolve("org/eclipse/cdo/" + artifactId + "/1.0." + bundleIndex);
+        Files.createDirectories(versionDirectory);
+      }
+
+      Path deploymentZip = root.resolve(scenarios[scenarioIndex] + "-deployment.zip");
+      if (newCount > 0)
+      {
+        Files.write(deploymentZip, new byte[] { 1 });
+      }
+      else
+      {
+        assertFalse("All-reusable incremental publication must not create a deployment ZIP", Files.exists(deploymentZip));
+      }
+
+      Path output = root.resolve(scenarios[scenarioIndex] + "-consumer-pom.xml");
+      CDOAggregationTool.main(
+          new String[] { "generate-consumer-pom", template.toString(), versionRepository.toString(), output.toString(), deploymentRepository.toString() });
+
+      Element project = parse(output.toFile()).getDocumentElement();
+      assertEquals(deploymentRepository.toAbsolutePath().toString().replace('\\', '/'), childText(child(project, "properties"), "cdo.maven.repository"));
+      NodeList dependencies = elements(child(project, "dependencies"), "dependency");
+      List<String> publicationArtifacts = new ArrayList<>();
+      for (int dependencyIndex = 0; dependencyIndex < dependencies.getLength(); dependencyIndex++)
+      {
+        Element dependency = (Element)dependencies.item(dependencyIndex);
+        if ("org.eclipse.cdo".equals(childText(dependency, "groupId")))
+        {
+          String artifact = childText(dependency, "artifactId");
+          publicationArtifacts.add(artifact);
+          int bundleIndex = Arrays.asList(BUNDLES).indexOf(artifact);
+          assertTrue(bundleIndex >= 0);
+          assertEquals("1.0." + bundleIndex, childText(dependency, "version"));
+        }
+      }
+
+      assertEquals(Arrays.asList(BUNDLES), publicationArtifacts);
+    }
+  }
+
+  @Test
   public void generatesTwoSegmentReleaseBomWithExactlyApprovedManagedBundlesAndMetadata() throws Exception
   {
     Path root = fixture("4.36", "R20260901-1311");
@@ -193,13 +358,6 @@ public class CDOAggregationToolBomTest
   }
 
   @Test
-  public void approvedPublicationInventoryContainsExactlyTwentyOneBundles()
-  {
-    assertEquals(21, BUNDLES.length);
-    assertEquals(Arrays.asList(BUNDLES), CDOAggregationTool.approvedBundles());
-  }
-
-  @Test
   public void acceptsThreeSegmentReleaseVersionAndProducesReproduciblePomBytes() throws Exception
   {
     Path root = fixture("4.36.1", "R20260901-1311");
@@ -215,8 +373,20 @@ public class CDOAggregationToolBomTest
     Path root = fixture("4.36", "R20260901-1311");
     Path repository = root.resolve("bom-repository");
     Path staging = root.resolve("bom-staging");
-    CDOAggregationTool.main(new String[] { "generate-bom-436", root.resolve("metadata.properties").toString(), root.resolve("publishing.properties").toString(),
-        repository.toString(), root.resolve("drop").toString() });
+    Path output = root.resolve("historical-helper-output.txt");
+    String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    List<String> command = new ArrayList<>(Arrays.asList(java, "-cp", System.getProperty("java.class.path"), CDOAggregationTool.class.getName(),
+        "generate-bom-436", root.resolve("metadata.properties").toString(), root.resolve("publishing.properties").toString(), repository.toString(),
+        root.resolve("drop").toString()));
+    ProcessBuilder processBuilder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
+    Process process = processBuilder.start();
+    if (!process.waitFor(30, TimeUnit.SECONDS))
+    {
+      process.destroyForcibly();
+      fail("Historical BOM helper did not finish without the current publication model");
+    }
+
+    assertEquals("Historical BOM generation failed without the current publication model: " + Files.readString(output), 0, process.exitValue());
     CDOAggregationTool.main(new String[] { "stage-bom-436", repository.toString(), root.resolve("metadata.properties").toString(),
         root.resolve("publishing.properties").toString(), root.resolve("drop").toString(), staging.toString() });
 
@@ -248,7 +418,7 @@ public class CDOAggregationToolBomTest
     {
       Element dependency = (Element)managed.item(i);
       assertEquals("org.eclipse.cdo", childText(dependency, "groupId"));
-      assertEquals(BUNDLES[i], childText(dependency, "artifactId"));
+      assertEquals(HISTORICAL_BUNDLES_436.get(i), childText(dependency, "artifactId"));
       assertEquals(BOM_436_VERSIONS[i], childText(dependency, "version"));
     }
 
@@ -263,10 +433,11 @@ public class CDOAggregationToolBomTest
     assertEquals("4.36.0", inventoryProperties.getProperty("bom.version"));
     assertEquals("DROP", inventoryProperties.getProperty("cdo.project.release.source"));
     assertEquals("R20260901-1311", inventoryProperties.getProperty("drop.id"));
-    assertEquals(BOM_436_VERSIONS[0], inventoryProperties.getProperty("artifact." + BUNDLES[0]));
-    assertEquals(BOM_436_VERSIONS[0] + ".v20260901-1311", inventoryProperties.getProperty("osgi." + BUNDLES[0]));
+    assertEquals(BOM_436_VERSIONS[0], inventoryProperties.getProperty("artifact." + HISTORICAL_BUNDLES_436.get(0)));
+    assertEquals(BOM_436_VERSIONS[0] + ".v20260901-1311", inventoryProperties.getProperty("osgi." + HISTORICAL_BUNDLES_436.get(0)));
     assertEquals("0123456789abcdef0123456789abcdef01234567", inventoryProperties.getProperty("cdo.git.commit"));
-    assertEquals(21 + BUNDLES.length * 2, inventoryProperties.size());
+    assertEquals(BUNDLES.length, inventoryProperties.stringPropertyNames().stream().filter(key -> key.startsWith("artifact.")).count());
+    assertEquals(BUNDLES.length, inventoryProperties.stringPropertyNames().stream().filter(key -> key.startsWith("osgi.")).count());
     Set<String> unsignedFiles = new LinkedHashSet<>();
     try (Stream<Path> paths = Files.walk(staging))
     {
@@ -1305,8 +1476,8 @@ public class CDOAggregationToolBomTest
     try (CentralFixture central = new CentralFixture())
     {
       Map<String, String> report = classify(root, central, false);
-      assertEquals("23", report.get("release.component.count"));
-      assertEquals("23", report.get("publication.coordinate.count"));
+      assertEquals(Integer.toString(BUNDLES.length + 2), report.get("release.component.count"));
+      assertEquals(Integer.toString(BUNDLES.length + 2), report.get("publication.coordinate.count"));
       for (int i = 1; i <= BUNDLES.length + 2; i++)
       {
         assertEquals("NEW", report.get("release.component." + i + ".classification"));
@@ -1350,7 +1521,7 @@ public class CDOAggregationToolBomTest
       assertEquals("REUSABLE", report.get("release.component.1.classification"));
       assertEquals("REUSABLE", report.get("release.component.2.classification"));
       assertEquals("0", report.get("publication.coordinate.count"));
-      assertEquals("23", report.get("classification.reusable.count"));
+      assertEquals(Integer.toString(BUNDLES.length + 2), report.get("classification.reusable.count"));
       assertEquals("0", report.get("classification.new.count"));
       assertEquals("4.37", report.get("cdo.project.release"));
     }
@@ -1477,9 +1648,11 @@ public class CDOAggregationToolBomTest
         "Selected CDO release BOM metadata does not match the selected drop and project release");
     assertExamplesStagingFailure(candidate, removeBomDependency(validBom, "org.eclipse.net4j.util"),
         "Selected CDO release BOM does not manage the complete approved artifact set");
+    String securityBundle = "org.eclipse.emf.cdo.server.security";
+    String securityVersion = FIXTURE_VERSIONS[Arrays.asList(BUNDLES).indexOf(securityBundle)];
     assertExamplesStagingFailure(candidate,
-        validBom.replace("<artifactId>org.eclipse.emf.cdo.server.security</artifactId><version>4.13.0</version>",
-            "<artifactId>org.eclipse.emf.cdo.server.security</artifactId><version>4.12.0</version>"),
+        validBom.replace("<artifactId>" + securityBundle + "</artifactId><version>" + securityVersion + "</version>",
+            "<artifactId>" + securityBundle + "</artifactId><version>4.12.0</version>"),
         "Examples dependency version for org.eclipse.emf.cdo.server.security does not match the selected CDO drop");
 
     File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
@@ -1521,10 +1694,10 @@ public class CDOAggregationToolBomTest
 
   private static String removeBomDependency(String bom, String artifact)
   {
-    String dependencyStart = "<dependency><groupId>org.eclipse.cdo</groupId><artifactId>" + artifact + "</artifactId>";
-    int start = bom.indexOf(dependencyStart);
+    int artifactIndex = bom.indexOf("<artifactId>" + artifact + "</artifactId>");
+    int start = bom.lastIndexOf("<dependency>", artifactIndex);
     int end = bom.indexOf("</dependency>", start) + "</dependency>".length();
-    if (start < 0 || end < "</dependency>".length())
+    if (artifactIndex < 0 || start < 0 || end < "</dependency>".length())
     {
       throw new IllegalArgumentException("Missing test BOM dependency " + artifact);
     }
@@ -1632,8 +1805,9 @@ public class CDOAggregationToolBomTest
     Path summary = root.resolve("summary.properties");
     createPublicationStaging(staging, true, "1.0.15");
 
-    StringBuilder contents = new StringBuilder("release.component.count=23\npublication.coordinate.count=1\npublication.coordinate.1=org.eclipse.cdo:")
-        .append(BUNDLES[0]).append(":1.0.0\nclassification.new.count=1\nclassification.reusable.count=22\n")
+    StringBuilder contents = new StringBuilder("release.component.count=").append(BUNDLES.length + 2)
+        .append("\npublication.coordinate.count=1\npublication.coordinate.1=org.eclipse.cdo:").append(BUNDLES[0])
+        .append(":1.0.0\nclassification.new.count=1\nclassification.reusable.count=").append(BUNDLES.length + 1).append("\n")
         .append("classification.lookup_error.count=0\ncdo.project.release=4.37\ncdo.drop.id=R20261001-0900\nexamples.distribution.version=1.0.15\n");
     for (int index = 0; index < BUNDLES.length; index++)
     {
@@ -1691,8 +1865,8 @@ public class CDOAggregationToolBomTest
     Path upload = root.resolve("incremental.zip");
     Path summary = root.resolve("summary.properties");
     createPublicationStaging(staging, true, "1.0.15");
-    StringBuilder contents = new StringBuilder("release.component.count=23\npublication.coordinate.count=0\n")
-        .append("classification.new.count=0\nclassification.reusable.count=23\nclassification.lookup_error.count=0\n")
+    StringBuilder contents = new StringBuilder("release.component.count=").append(BUNDLES.length + 2).append("\npublication.coordinate.count=0\n")
+        .append("classification.new.count=0\nclassification.reusable.count=").append(BUNDLES.length + 2).append("\nclassification.lookup_error.count=0\n")
         .append("cdo.project.release=4.37\ncdo.drop.id=R20261001-0900\nexamples.distribution.version=1.0.15\n");
     int index = 1;
     for (int bundleIndex = 0; bundleIndex < BUNDLES.length; bundleIndex++)
@@ -1713,7 +1887,8 @@ public class CDOAggregationToolBomTest
 
     String firstBundle = "org.eclipse.cdo:" + BUNDLES[0] + ":1.0.0";
     String incomplete = contents.toString().replace("publication.coordinate.count=0", "publication.coordinate.count=1")
-        .replace("classification.new.count=0", "classification.new.count=1").replace("classification.reusable.count=23", "classification.reusable.count=22")
+        .replace("classification.new.count=0", "classification.new.count=1")
+        .replace("classification.reusable.count=" + (BUNDLES.length + 2), "classification.reusable.count=" + (BUNDLES.length + 1))
         .replace("release.component.1.classification=REUSABLE", "release.component.1.classification=NEW")
         .replace("release.component.1.reason=Equivalent\n", "release.component.1.reason=New\npublication.coordinate.1=" + firstBundle + "\n");
     Files.writeString(manifest, incomplete, StandardCharsets.UTF_8);
@@ -1808,6 +1983,28 @@ public class CDOAggregationToolBomTest
     index.append("</index>\n");
     Files.writeString(drop.resolve("index.xml"), index, StandardCharsets.UTF_8);
     return root;
+  }
+
+  private void deriveInventoryWithAggregationModel(File model, Path drop, Path inventory) throws Exception
+  {
+    String executable = System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java";
+    Path java = Path.of(System.getProperty("java.home"), "bin", executable);
+    Path log = inventory.resolveSibling(inventory.getFileName() + ".log");
+    ProcessBuilder builder = new ProcessBuilder(java.toString(), "-Dcdo.aggregation.model=" + model.getAbsolutePath(), "-cp",
+        System.getProperty("java.class.path"), CDOAggregationTool.class.getName(), "derive-release-inventory", drop.toString(), "R20260901-1311",
+        inventory.toString());
+    builder.redirectErrorStream(true).redirectOutput(log.toFile());
+    Process process = builder.start();
+    if (!process.waitFor(1, TimeUnit.MINUTES))
+    {
+      process.destroyForcibly();
+      throw new IOException("Timed out deriving inventory from " + model);
+    }
+
+    if (process.exitValue() != 0)
+    {
+      throw new IOException("Could not derive inventory from " + model + ": " + Files.readString(log, StandardCharsets.UTF_8));
+    }
   }
 
   private static String examplesDistributionVersion() throws Exception
@@ -2238,8 +2435,8 @@ public class CDOAggregationToolBomTest
     Path settings = central.resolve("standalone-examples-settings.xml");
     Path output = temporaryFolder.newFolder().toPath().resolve("examples-maven-output.txt");
     List<String> baseCommand = standaloneMavenCommand();
-    baseCommand.addAll(Arrays.asList("-gs", settings.toString(), "-s", settings.toString(), "-B", "-ntp", "-DskipTests", "-Drevision=1.0-SNAPSHOT", "-f",
-        project.resolve("pom.xml").toString(), "package"));
+    baseCommand.addAll(Arrays.asList("-gs", settings.toString(), "-s", settings.toString(), "-B", "-ntp", "-DskipTests", "-Drevision=1.0-SNAPSHOT",
+        "-Dexamples.cdo.project.release=4.36.0", "-f", project.resolve("pom.xml").toString(), "package"));
 
     byte[][] archives = new byte[2][];
     for (int build = 0; build < archives.length; build++)
@@ -2266,7 +2463,7 @@ public class CDOAggregationToolBomTest
       assertEquals(log, 0, process.exitValue());
       Path archive = project.resolve("target/cdo-examples-distribution-1.0-SNAPSHOT-examples.zip");
       assertTrue("Maven did not create the examples distribution ZIP", Files.isRegularFile(archive));
-      verifyPackagedExamplesArchive(archive, central.resolve("examples"));
+      verifyPackagedExamplesArchive(archive, central.resolve("examples"), "4.36.0");
       archives[build] = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(archive));
     }
 
@@ -2586,7 +2783,7 @@ public class CDOAggregationToolBomTest
     return names;
   }
 
-  private static void verifyPackagedExamplesArchive(Path archivePath, Path canonicalExamples) throws Exception
+  private static void verifyPackagedExamplesArchive(Path archivePath, Path canonicalExamples, String selectedProjectRelease) throws Exception
   {
     List<String> modules = canonicalExamplesModules();
     try (ZipFile archive = new ZipFile(archivePath.toFile()))
@@ -2594,8 +2791,11 @@ public class CDOAggregationToolBomTest
       Element portableRoot = parse(new ByteArrayInputStream(zipEntryBytes(archive, "pom.xml")), "portable root POM").getDocumentElement();
       Element canonicalRoot = parse(canonicalExamples.resolve("pom.xml").toFile()).getDocumentElement();
       assertEquals(modules, moduleNames(portableRoot));
-      assertEquals(propertyValues(canonicalRoot), propertyValues(portableRoot));
-      assertEquals("4.37.0", childText(child(portableRoot, "properties"), "cdo.project.release"));
+      Map<String, String> canonicalProperties = propertyValues(canonicalRoot);
+      Map<String, String> portableProperties = propertyValues(portableRoot);
+      assertEquals("4.37.0", canonicalProperties.remove("cdo.project.release"));
+      assertEquals(selectedProjectRelease, portableProperties.remove("cdo.project.release"));
+      assertEquals(canonicalProperties, portableProperties);
       assertEquals(childText(child(canonicalRoot, "build"), "sourceDirectory"), childText(child(portableRoot, "build"), "sourceDirectory"));
       assertTrue(child(child(portableRoot, "build"), "pluginManagement") == null);
       assertTrue(child(portableRoot, "dependencyManagement") != null);

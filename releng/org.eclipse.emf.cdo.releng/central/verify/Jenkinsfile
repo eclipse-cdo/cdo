@@ -260,7 +260,8 @@ pipeline {
           }
           def derivedInventory = inventory.stringPropertyNames().findAll { it.startsWith('artifact.') }.sort().collect { key ->
             def artifactId = key.substring('artifact.'.length())
-            [groupId: 'org.eclipse.cdo', artifactId: artifactId, osgiVersion: inventory.getProperty("osgi.${artifactId}"),
+            def bundleName = inventory.getProperty("bundle.${artifactId}", artifactId)
+            [groupId: inventory.getProperty('bom.groupId', ''), artifactId: artifactId, osgiVersion: inventory.getProperty("osgi.${bundleName}"),
               mavenVersion: inventory.getProperty(key)]
           }
           def failureReport = [sourceDrop: [id: inventory.getProperty('drop.id', env.EFFECTIVE_DROP_ID ?: params.CDO_DROP_ID ?: ''),
@@ -268,7 +269,7 @@ pipeline {
             gitCommit: inventory.getProperty('cdo.git.commit', ''), buildBranch: inventory.getProperty('cdo.build.branch', ''),
             jenkinsJob: inventory.getProperty('cdo.jenkins.job', ''), jenkinsBuild: inventory.getProperty('cdo.jenkins.build', ''),
             buildTimestamp: inventory.getProperty('cdo.build.timestamp', ''), buildType: inventory.getProperty('cdo.build.type', '')],
-            bom: "org.eclipse.cdo:org.eclipse.cdo.bom:pom:${inventory.getProperty('bom.version', env.BOM_VERSION ?: '')}", result: 'FAIL',
+            bom: "${inventory.getProperty('bom.groupId', '')}:org.eclipse.cdo.bom:pom:${inventory.getProperty('bom.version', env.BOM_VERSION ?: '')}", result: 'FAIL',
             derivedInventory: derivedInventory, verifiedArtifacts: []]
           writeFile file: 'central-verification/verification-report.json', text: JsonOutput.prettyPrint(JsonOutput.toJson(failureReport)) + '\n'
           currentBuild.result = 'FAILURE'

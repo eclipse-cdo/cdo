@@ -19,6 +19,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,14 +36,40 @@ import java.util.Set;
  */
 public class CentralVerificationToolTest
 {
-  private static final String[] BUNDLES = { "org.eclipse.net4j.util", "org.eclipse.net4j", "org.eclipse.net4j.tcp", "org.eclipse.net4j.db",
-      "org.eclipse.net4j.db.jdbc", "org.eclipse.net4j.db.h2", "org.eclipse.emf.cdo.common", "org.eclipse.emf.cdo", "org.eclipse.emf.cdo.net4j",
-      "org.eclipse.emf.cdo.server", "org.eclipse.emf.cdo.server.net4j", "org.eclipse.emf.cdo.server.db", "org.eclipse.net4j.jvm", "org.eclipse.net4j.ws",
-      "org.eclipse.net4j.ws.jetty.server", "org.eclipse.net4j.db.postgresql", "org.eclipse.emf.cdo.server.embedded", "org.eclipse.emf.cdo.expressions",
-      "org.eclipse.emf.cdo.security", "org.eclipse.emf.cdo.server.security", "org.eclipse.emf.cdo.examples.company" };
+  static
+  {
+    try
+    {
+      File classes = new File(CDOAggregationTool.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+      File model = new File(classes.getParentFile(), "central/CDO.aggr");
+      if (!model.isFile())
+      {
+        throw new IllegalStateException("Missing explicit CDO.aggr test fixture: " + model);
+      }
 
-  private static final String[] VERSIONS = { "3.30.0", "4.22.0", "4.5.0", "4.14.0", "4.5.0", "4.6.0", "4.28.0", "4.30.0", "4.9.0", "4.26.0", "4.9.0", "4.15.0",
-      "4.4.1", "2.0.0", "1.0.0", "4.5.1", "4.11.1", "4.5.0", "4.8.0", "4.13.0", "4.1.4" };
+      System.setProperty("cdo.aggregation.model", model.getAbsolutePath());
+      System.setProperty("cdo.examples.distribution.pom", new File(model.getParentFile(), "examples/distribution/pom.xml").getAbsolutePath());
+    }
+    catch (Exception ex)
+    {
+      throw new ExceptionInInitializerError(ex);
+    }
+  }
+
+  private static final String[] BUNDLES = CDOAggregationTool.approvedBundles().toArray(new String[0]);
+
+  private static final String[] VERSIONS = fixtureVersions();
+
+  private static String[] fixtureVersions()
+  {
+    String[] versions = new String[BUNDLES.length];
+    for (int i = 0; i < versions.length; i++)
+    {
+      versions[i] = "1.0." + i;
+    }
+
+    return versions;
+  }
 
   @Rule
   public TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -68,7 +95,7 @@ public class CentralVerificationToolTest
     assertTrue(report.contains("\"projectRelease\": \"4.36\""));
     assertTrue(report.contains("org.eclipse.cdo:org.eclipse.cdo.bom:pom:4.36.0"));
     assertTrue(report.contains("\"result\": \"PASS\""));
-    assertTrue(report.contains("\"osgiVersion\": \"3.30.0.v20260901-1311\""));
+    assertTrue(report.contains("\"osgiVersion\": \"" + VERSIONS[0] + ".v20260901-1311\""));
     assertEquals(BUNDLES.length, report.split("\"mavenVersion\"", -1).length - 1);
   }
 
@@ -102,7 +129,7 @@ public class CentralVerificationToolTest
   }
 
   @Test
-  public void verifiesOnlyTheTwentyOneRootDependenciesInMavenTree() throws Exception
+  public void verifiesOnlyTheConfiguredRootDependenciesInMavenTree() throws Exception
   {
     Fixture fixture = new Fixture();
     fixture.deriveInventory();
@@ -132,7 +159,7 @@ public class CentralVerificationToolTest
     fixture.verifyAndWriteMarker();
 
     List<String> lines = Files.readAllLines(fixture.marker, StandardCharsets.UTF_8);
-    assertEquals(22, lines.size());
+    assertEquals(BUNDLES.length + 1, lines.size());
     Set<String> coordinates = new LinkedHashSet<>();
     for (int i = 0; i < BUNDLES.length; i++)
     {
@@ -142,7 +169,7 @@ public class CentralVerificationToolTest
 
     assertEquals("org.eclipse.cdo.bom=4.36.0", lines.get(lines.size() - 1));
     coordinates.add("org.eclipse.cdo.bom");
-    assertEquals(22, coordinates.size());
+    assertEquals(BUNDLES.length + 1, coordinates.size());
   }
 
   @Test

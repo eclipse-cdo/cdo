@@ -218,14 +218,6 @@
   </topic>
   <topic label="Programmer's Guide" href="html/programmers/index.html">
     <topic label="Introduction" href="html/programmers/Doc01_Introduction.html" icon="article" />
-    <topic label="Developing REST Applications" href="html/programmers/Doc30_DevelopingRESTApplications.html" icon="article">
-      <topic label="Getting Started" href="html/programmers/Doc30_DevelopingRESTApplications.html#GettingStarted" icon="chapter" />
-      <topic label="Reading Object Graphs" href="html/programmers/Doc30_DevelopingRESTApplications.html#ReadingObjectGraphs" icon="chapter" />
-      <topic label="Committing Changes" href="html/programmers/Doc30_DevelopingRESTApplications.html#CommittingChanges" icon="chapter" />
-      <topic label="Authentication and Permissions" href="html/programmers/Doc30_DevelopingRESTApplications.html#AuthenticationAndAuthorization" icon="chapter" />
-      <topic label="Building a Web Editor" href="html/programmers/Doc30_DevelopingRESTApplications.html#BuildingAWebEditor" icon="chapter" />
-      <topic label="The Company Example and Further Reading" href="html/programmers/Doc30_DevelopingRESTApplications.html#ExampleAndFurtherReading" icon="chapter" />
-    </topic>
     <topic label="Understanding the Key Concepts" href="html/programmers/Doc02_KeyConcepts.html" icon="article">
       <topic label="Models" href="html/programmers/Doc02_KeyConcepts.html#ConceptModels" icon="chapter" />
       <topic label="Meta Models" href="html/programmers/Doc02_KeyConcepts.html#ConceptMetaModels" icon="chapter" />
@@ -525,6 +517,14 @@
         <topic label="Import and Export" href="html/programmers/server/Doc09_AdvancedServerIntegration.html#ImportAndExport" icon="chapter" />
         <topic label="Net4j and Other Intentional Extensions" href="html/programmers/server/Doc09_AdvancedServerIntegration.html#IntegrationBoundary" icon="chapter" />
       </topic>
+    </topic>
+    <topic label="Developing REST Applications" href="html/programmers/Doc30_DevelopingRESTApplications.html" icon="article">
+      <topic label="Getting Started" href="html/programmers/Doc30_DevelopingRESTApplications.html#GettingStarted" icon="chapter" />
+      <topic label="Reading Object Graphs" href="html/programmers/Doc30_DevelopingRESTApplications.html#ReadingObjectGraphs" icon="chapter" />
+      <topic label="Committing Changes" href="html/programmers/Doc30_DevelopingRESTApplications.html#CommittingChanges" icon="chapter" />
+      <topic label="Authentication and Permissions" href="html/programmers/Doc30_DevelopingRESTApplications.html#AuthenticationAndAuthorization" icon="chapter" />
+      <topic label="Building a Web Editor" href="html/programmers/Doc30_DevelopingRESTApplications.html#BuildingAWebEditor" icon="chapter" />
+      <topic label="The Company Example and Further Reading" href="html/programmers/Doc30_DevelopingRESTApplications.html#ExampleAndFurtherReading" icon="chapter" />
     </topic>
     <topic label="Installing the Sources" href="html/programmers/DocXX_InstallingSources.html" icon="article" />
   </topic>

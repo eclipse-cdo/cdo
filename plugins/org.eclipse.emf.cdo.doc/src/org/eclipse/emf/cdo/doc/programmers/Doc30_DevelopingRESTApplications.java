@@ -29,6 +29,7 @@ package org.eclipse.emf.cdo.doc.programmers;
  * <b>Table of Contents</b> {@toc}
  *
  * @author Eike Stepper
+ * @number 30
  */
 public class Doc30_DevelopingRESTApplications
 {

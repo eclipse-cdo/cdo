@@ -37,6 +37,7 @@
     <cdo.rest.userIDRetentionTimeout>-1</cdo.rest.userIDRetentionTimeout>
     <cdo.rest.userID>rest-reader</cdo.rest.userID>
     <cdo.rest.token></cdo.rest.token>
+    <cdo.web.company.path>${project.basedir}/web/company</cdo.web.company.path>
     <exec.arg.db.password></exec.arg.db.password>
     <exec.arg.wss.truststore></exec.arg.wss.truststore>
     <exec.arg.wss.truststore.password></exec.arg.wss.truststore.password>
@@ -369,6 +370,7 @@
             -Dcdo.rest.userIDRetentionTimeout="${cdo.rest.userIDRetentionTimeout}"
             -Dcdo.rest.userID="${cdo.rest.userID}"
             -Dcdo.rest.token="${cdo.rest.token}"
+            -Dcdo.web.company.path="${cdo.web.company.path}"
             -Djavax.net.ssl.keyStoreType="${cdo.ssl.keystore.type}"
             -Dorg.eclipse.emf.cdo.internal.server.Repository.DISABLE_FEATURE_MAP_CHECKS=true
             ${exec.arg.db.password}

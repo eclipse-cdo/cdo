@@ -12,7 +12,14 @@
     Eike Stepper - initial API and implementation
 -->
 <plugin>
+
+  <extension point="org.eclipse.net4j.util.productGroups">
+    <productGroup id="org.eclipse.emf.cdo.server.rest.jetty.staticResources" name="%productGroup.staticResources"/>
+  </extension>
+
   <extension point="org.eclipse.net4j.util.factories">
     <annotationFactory productGroup="org.eclipse.emf.cdo.server.rest.transports" type="jetty" productClass="org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer"/>
+    <annotationFactory productGroup="org.eclipse.emf.cdo.server.rest.jetty.staticResources" type="mapping" productClass="org.eclipse.emf.cdo.server.rest.jetty.StaticResourceMapping"/>
   </extension>
+
 </plugin>

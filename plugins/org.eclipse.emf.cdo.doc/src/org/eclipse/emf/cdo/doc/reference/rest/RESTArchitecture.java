@@ -37,7 +37,9 @@ public class RESTArchitecture
    * server. The {@code org.eclipse.emf.cdo.server.rest.servlet.jakarta} bundle supplies a thin Jakarta Servlet adapter
    * for a host Servlet container. The adapters depend on the REST core and on their respective host APIs; neither
    * adapter depends on the other. Feature installation and Maven artifact coordinates are covered in the Operator's
-   * Guide.
+   * Guide. The standalone Jetty server can additionally include explicitly configured static resource contexts in its
+   * Jetty handler collection; those public contexts are outside the transport-neutral REST service and do not inherit
+   * repository authentication or object permissions. See the Operator's Guide for configuration.
    * <p>
    * A service resolves route aliases through its configured {@code IRepositoryProvider}. The built-in
    * {@code ContainerRepositoryProvider} spans its managed container, whereas the XML extension creates a provider

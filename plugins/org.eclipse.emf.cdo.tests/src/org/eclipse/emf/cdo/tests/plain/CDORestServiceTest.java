@@ -21,6 +21,7 @@ import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyHandler;
 import org.eclipse.emf.cdo.server.rest.jetty.CDORestJettyServer;
+import org.eclipse.emf.cdo.server.rest.jetty.StaticResourceMapping;
 import org.eclipse.emf.cdo.server.rest.servlet.jakarta.CDORestServlet;
 import org.eclipse.emf.cdo.server.spi.rest.ServletPrincipalAuthenticator;
 import org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator;
@@ -47,6 +48,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.Principal;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -77,6 +80,102 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 public class CDORestServiceTest extends PlainTest
 {
   private final List<CDORestService> activeServices = new ArrayList<>();
+
+  public void testJettyStaticResourcesShareListenerWithREST() throws Exception
+  {
+    CDORestService service = activateService(new CDORestService(Collections.emptyMap()));
+    Path base = Files.createTempDirectory("cdo-rest-static"); //$NON-NLS-1$
+    Files.writeString(base.resolve("index.html"), "<h1>Company</h1>", StandardCharsets.UTF_8); //$NON-NLS-1$
+    Files.writeString(base.resolve("company.js"), "console.log('company');", StandardCharsets.UTF_8); //$NON-NLS-1$
+    Files.writeString(base.resolve("company.css"), "body { color: navy; }", StandardCharsets.UTF_8); //$NON-NLS-1$
+    Files.createDirectory(base.resolve("empty")); //$NON-NLS-1$
+    Path docs = Files.createDirectory(base.resolve("docs")); //$NON-NLS-1$
+    Files.writeString(docs.resolve("index.html"), "<h1>Documentation</h1>", StandardCharsets.UTF_8); //$NON-NLS-1$
+
+    CDORestJettyServer server = new CDORestJettyServer(service, "127.0.0.1", 0, "/cdo", false); //$NON-NLS-1$ //$NON-NLS-2$
+    try
+    {
+      try (server)
+      {
+        server.addStaticResource(new StaticResourceMapping("/company", base.toString())); //$NON-NLS-1$
+        server.addStaticResource(new StaticResourceMapping("/docs", docs.toString())); //$NON-NLS-1$
+        server.start();
+        String origin = "http://127.0.0.1:" + server.getLocalPort(); //$NON-NLS-1$
+        HttpClient client = HttpClient.newHttpClient();
+
+        HttpResponse<String> index = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, index.statusCode());
+        assertTrue(index.body().contains("Company")); //$NON-NLS-1$
+
+        HttpResponse<String> secondContext = client.send(HttpRequest.newBuilder(URI.create(origin + "/docs/")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, secondContext.statusCode());
+        assertTrue(secondContext.body().contains("Documentation")); //$NON-NLS-1$
+
+        HttpResponse<String> script = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/company.js")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, script.statusCode());
+        assertTrue(script.headers().firstValue("Content-Type").orElse("").contains("javascript")); //$NON-NLS-1$ //$NON-NLS-2$
+
+        HttpResponse<String> style = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/company.css")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, style.statusCode());
+        assertTrue(style.headers().firstValue("Content-Type").orElse("").contains("css")); //$NON-NLS-1$ //$NON-NLS-2$
+
+        HttpResponse<String> listing = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/empty/")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertTrue(listing.statusCode() >= 400);
+
+        HttpResponse<String> missing = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/missing.txt")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(404, missing.statusCode());
+
+        HttpResponse<String> outside = client.send(HttpRequest.newBuilder(URI.create(origin + "/company/%2e%2e%2fsecret.txt")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertTrue(outside.statusCode() >= 400);
+
+        HttpResponse<String> rest = client.send(HttpRequest.newBuilder(URI.create(origin + "/cdo/api/cdo/v1/capabilities")).GET().build(), //$NON-NLS-1$
+            HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, rest.statusCode());
+        assertTrue(rest.body().contains("resourceCreation")); //$NON-NLS-1$
+        assertTrue(server.isStarted());
+      }
+
+      assertFalse(server.isStarted());
+    }
+    finally
+    {
+      Files.deleteIfExists(base.resolve("empty")); //$NON-NLS-1$
+      Files.deleteIfExists(base.resolve("index.html")); //$NON-NLS-1$
+      Files.deleteIfExists(base.resolve("company.js")); //$NON-NLS-1$
+      Files.deleteIfExists(base.resolve("company.css")); //$NON-NLS-1$
+      Files.deleteIfExists(docs.resolve("index.html")); //$NON-NLS-1$
+      Files.deleteIfExists(docs);
+      Files.deleteIfExists(base);
+    }
+  }
+
+  public void testJettyStaticResourceContextCollisionIsRejected() throws Exception
+  {
+    CDORestService service = activateService(new CDORestService(Collections.emptyMap()));
+    CDORestJettyServer server = new CDORestJettyServer(service, "127.0.0.1", 0, "/cdo", false); //$NON-NLS-1$ //$NON-NLS-2$
+    server.addStaticResource(new StaticResourceMapping("/cdo", ".")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    try
+    {
+      server.start();
+      fail("A static context must not collide with the REST context"); //$NON-NLS-1$
+    }
+    catch (IllegalArgumentException expected)
+    {
+      assertTrue(expected.getMessage().contains("conflicting")); //$NON-NLS-1$
+    }
+    finally
+    {
+      server.close();
+    }
+  }
 
   public void testDiscoveryAndCapabilities() throws Exception
   {

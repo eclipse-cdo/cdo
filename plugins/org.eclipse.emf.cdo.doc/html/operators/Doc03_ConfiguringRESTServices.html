@@ -73,7 +73,7 @@ function maximize(id)
 <table border="0">
 	<tr>
 		<td width="100%"><h1>Configuring REST Services<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html" target="_top" title="Link to this article in the Help Center">Article Link</a></h1></td>
-		<td align="right" valign="middle" nowrap><a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Backward to Managing Security"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="../programmers/index.html" title="Forward to Programmer's Guide"><img src="../../images/forward.png" border="0"></a></td>
+		<td align="right" valign="middle" nowrap><a href="Doc02_ConfiguringAcceptors.html" title="Backward to Configuring Acceptors"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Forward to Managing Security"><img src="../../images/forward.png" border="0"></a></td>
 	</tr>
 </table>
 <p class="author">Author: Eike Stepper</p>
@@ -90,13 +90,17 @@ contract is available from the generated
 <a href="../../rest-api/index.html" title="Article in CDO Model Repository Documentation">REST API Reference</a> and from the service's static
 OpenAPI document.
 <p>
+Application developers can follow the practical tutorial in
+<a href="../programmers/Doc30_DevelopingRESTApplications.html" title="Article in CDO Model Repository Documentation">Developing REST Applications</a>.
+<p>
 <b>Table of Contents</b> <p>
 <table border="0">
 <tr><td>1&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_Installation" title="Chapter in CDO Model Repository Documentation">Installing and selecting REST components</a></td></tr>
 <tr><td>2&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_RepositoryExposure" title="Chapter in CDO Model Repository Documentation">Configuring repository exposure</a></td></tr>
-<tr><td>3&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_ServiceLimits" title="Chapter in CDO Model Repository Documentation">Configuring service limits</a></td></tr>
-<tr><td>4&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_TransportAndAccessProtection" title="Chapter in CDO Model Repository Documentation">Selecting transports and TLS</a></td></tr>
-<tr><td>5&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_DiscoveryAndTransactions" title="Chapter in CDO Model Repository Documentation">Discovering the API and understanding commit behavior</a></td></tr>
+<tr><td>3&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_StaticResources" title="Chapter in CDO Model Repository Documentation">Serving explicitly configured static resources</a></td></tr>
+<tr><td>4&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_ServiceLimits" title="Chapter in CDO Model Repository Documentation">Configuring service limits</a></td></tr>
+<tr><td>5&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_TransportAndAccessProtection" title="Chapter in CDO Model Repository Documentation">Selecting transports and TLS</a></td></tr>
+<tr><td>6&nbsp;</td><td class="te" colspan="3"><a href="Doc03_ConfiguringRESTServices.html#Doc_DiscoveryAndTransactions" title="Chapter in CDO Model Repository Documentation">Discovering the API and understanding commit behavior</a></td></tr>
 </table>
 </p>
 
@@ -207,7 +211,26 @@ are invalid.<p><b>See Also:</b></p>
 </ul>
 
 
-<h2><a name="Doc_ServiceLimits"></a>3&nbsp;&nbsp;Configuring service limits<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_ServiceLimits" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_StaticResources"></a>3&nbsp;&nbsp;Serving explicitly configured static resources<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_StaticResources" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<p>
+The standalone Jetty transport can serve selected public files beside its REST context. Add one static
+child for each directory; for example <static path="/company" resourceBase="/opt/cdo/web/company"/>.
+An embedder can configure the same mapping before activation with
+server.addStaticResource(new StaticResourceMapping("/company", "/opt/cdo/web/company")).
+The resource base is resolved as a filesystem path by the server process and must be an existing readable
+directory. In the configured-server Maven example, cdo.web.company.path is forwarded to the server JVM
+and defaults to the example's web/company directory, independently of Maven's invocation directory.
+Multiple distinct non-nested paths are supported. The REST context and static paths must not collide. Static
+resources use index.html as the welcome file, disable directory listings, and are served by Jetty's
+resource handler with its MIME type mapping.
+<p>
+Static contexts share the listener's bind address, port, and TLS configuration, so the web application and REST
+API can be same-origin. Static content is public: it does not use a repository authenticator and does not inherit
+CDO object permissions. Expose only dedicated web directories; do not point a mapping at configuration, database,
+credential, or general server directories. These mappings belong to the standalone Jetty adapter, not to the
+transport-neutral Graph REST API. See <a href="../programmers/Doc30_DevelopingRESTApplications.html" title="Article in CDO Model Repository Documentation">Developing REST Applications</a> for the Company editor tutorial.
+
+<h2><a name="Doc_ServiceLimits"></a>4&nbsp;&nbsp;Configuring service limits<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_ServiceLimits" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 A mutable CDORestConfiguration can be adjusted with its setters before it is passed to a service. The
 service adopts a defensive copy, so later caller changes do not alter the running service. XML attributes on
@@ -242,7 +265,7 @@ XML attributes use the same setting names without the property prefix. Operation
 request and response traversal; they do not impose extra limits on the number of existing CDO objects or descendants
 affected indirectly by an otherwise valid repository modification.
 
-<h2><a name="Doc_TransportAndAccessProtection"></a>4&nbsp;&nbsp;Selecting transports and TLS<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_TransportAndAccessProtection" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_TransportAndAccessProtection"></a>5&nbsp;&nbsp;Selecting transports and TLS<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_TransportAndAccessProtection" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 The native Jetty adapter owns its listener when configured as a REST transport. It binds to loopback by default,
 accepts an explicit host and port, and can use TLS with the existing JSSE keystore configuration. TLS is an
@@ -280,7 +303,7 @@ confidentiality and integrity; it does not decide which caller may access a CDO 
 </ul>
 
 
-<h2><a name="Doc_DiscoveryAndTransactions"></a>5&nbsp;&nbsp;Discovering the API and understanding commit behavior<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_DiscoveryAndTransactions" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
+<h2><a name="Doc_DiscoveryAndTransactions"></a>6&nbsp;&nbsp;Discovering the API and understanding commit behavior<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/operators/Doc03_ConfiguringRESTServices.html%23Doc_DiscoveryAndTransactions" target="_top" title="Link to this chapter in the Help Center">Chapter Link</a></h2>
 <p>
 Clients can fetch discovery data from /.well-known/cdo-rest, effective limits from
 /api/cdo/v1/capabilities, and the canonical OpenAPI 3.1 document from /api/cdo/v1/openapi.json. The
@@ -296,7 +319,7 @@ notifications, and optimistic conflict handling. Once the repository commit succ
 failure does not roll back that commit.
 
 <p align="right">
-<a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Backward to Managing Security"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="../programmers/index.html" title="Forward to Programmer's Guide"><img src="../../images/forward.png" border="0"></a></p>
+<a href="Doc02_ConfiguringAcceptors.html" title="Backward to Configuring Acceptors"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="https://wiki.eclipse.org/CDO/Security_Manager" title="Forward to Managing Security"><img src="../../images/forward.png" border="0"></a></p>
 <!-- <div class="help_breadcrumbs breadcrumbs_bottom"><a href="../Overview.html" title="CDO Model Repository Documentation">CDO Model Repository Documentation</a> > <a href="index.html" title="Category in CDO Model Repository Documentation">Operator's Guide</a></div> -->
 
 <div class="copyright">Copyright (c) 2004-2026 Eike Stepper (Loehne, Germany) and others.<br>All rights reserved. This program and the accompanying materials are made available under the terms of the Eclipse Public License v1.0 which accompanies this distribution, and is available at http://www.eclipse.org/legal/epl-v10.html</div>

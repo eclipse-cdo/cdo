@@ -235,6 +235,7 @@
   </article:Plugin>
   <article:Plugin name="org.eclipse.emf.cdo.server.rest.jetty" label="CDO Model Repository Server REST API (Jetty Support)">
     <packages name="org.eclipse.emf.cdo.server.rest.jetty"/>
+    <productGroups id="org.eclipse.emf.cdo.server.rest.jetty.staticResources" name="Jetty REST Static Resources" description=""/>
   </article:Plugin>
   <article:Plugin name="org.eclipse.emf.cdo.server.security" label="CDO Model Repository Server Security Support">
     <packages name="org.eclipse.emf.cdo.server.security"/>

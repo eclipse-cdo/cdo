@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company Editor · CDO</title>
+  <link rel="stylesheet" href="company.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="#">CDO <span>Company Editor</span></a><span id="connection" class="connection">Connecting…</span><button id="settingsToggle" class="quiet">Connection</button></header>
+  <main>
+    <section id="settings" class="settings" hidden>
+      <label>REST mount path<input id="service" value="/cdo"></label><label>Repository alias<input id="repository" value="company"></label><label>Resource path<input id="resource" value="/company"></label><label>Bearer token<input id="token" type="password" autocomplete="off" placeholder="Optional"></label><button id="connect">Connect</button>
+      <small>Token stays in this tab's memory and is never added to the activity log.</small>
+    </section>
+    <div class="title-row"><div><p class="eyebrow">PERSISTED MODEL</p><h1 id="companyName">Company</h1></div><div class="actions"><button id="reload" class="quiet">Reload</button><button id="discard" class="quiet">Discard</button><button id="commit" class="primary">Commit changes</button></div></div>
+    <div id="notice" role="status" class="notice">Loading repository…</div>
+    <div class="changebar"><span id="pending">No pending changes</span><button id="addCategory" class="quiet">＋ Add category</button></div>
+    <div id="editor"></div>
+    <details class="activity"><summary>REST Activity Log <button id="clearLog" class="quiet">Clear</button></summary><div id="log"></div></details>
+    <footer>Changes are committed atomically to the CDO repository. Open this page in two tabs to explore optimistic concurrency.</footer>
+  </main>
+  <script src="company.js"></script>
+</body>
+</html>

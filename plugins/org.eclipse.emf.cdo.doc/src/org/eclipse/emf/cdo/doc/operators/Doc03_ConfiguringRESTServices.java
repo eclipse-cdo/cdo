@@ -26,9 +26,11 @@ package org.eclipse.emf.cdo.doc.operators;
  * {@link org.eclipse.emf.cdo.doc.reference.rest.RESTAPI REST API Reference} and from the service's static
  * OpenAPI document.
  * <p>
+ * Application developers can follow the practical tutorial in
+ * {@link org.eclipse.emf.cdo.doc.programmers.Doc30_DevelopingRESTApplications Developing REST Applications}.
+ * <p>
  * <b>Table of Contents</b> {@toc}
  *
- * @number 4
  * @author Eike Stepper
  */
 public class Doc03_ConfiguringRESTServices
@@ -88,6 +90,31 @@ public class Doc03_ConfiguringRESTServices
     public void restConfigurationXML()
     {
     }
+  }
+
+  /**
+   * Serving explicitly configured static resources
+   * <p>
+   * The standalone Jetty transport can serve selected public files beside its REST context. Add one {@code static}
+   * child for each directory; for example {@code <static path="/company" resourceBase="/opt/cdo/web/company"/>}.
+   * An embedder can configure the same mapping before activation with
+   * {@code server.addStaticResource(new StaticResourceMapping("/company", "/opt/cdo/web/company"))}.
+   * The resource base is resolved as a filesystem path by the server process and must be an existing readable
+   * directory. In the configured-server Maven example, {@code cdo.web.company.path} is forwarded to the server JVM
+   * and defaults to the example's {@code web/company} directory, independently of Maven's invocation directory.
+   * Multiple distinct non-nested paths are supported. The REST context and static paths must not collide. Static
+   * resources use {@code index.html} as the welcome file, disable directory listings, and are served by Jetty's
+   * resource handler with its MIME type mapping.
+   * <p>
+   * Static contexts share the listener's bind address, port, and TLS configuration, so the web application and REST
+   * API can be same-origin. Static content is public: it does not use a repository authenticator and does not inherit
+   * CDO object permissions. Expose only dedicated web directories; do not point a mapping at configuration, database,
+   * credential, or general server directories. These mappings belong to the standalone Jetty adapter, not to the
+   * transport-neutral Graph REST API. See {@link org.eclipse.emf.cdo.doc.programmers.Doc30_DevelopingRESTApplications
+   * Developing REST Applications} for the Company editor tutorial.
+   */
+  public class Doc_StaticResources
+  {
   }
 
   /**

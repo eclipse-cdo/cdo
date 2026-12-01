@@ -43,10 +43,11 @@ import org.eclipse.emf.cdo.doc.programmers.server.Doc02_ServerApplicationAndStar
  * server. Workspace preparation and source installation cover development setup; operating a
  * deployed server, including its configuration and maintenance, belongs to the Operator's Guide.
  * <p>
- * The guide has two main programming parts:
+ * The guide has three main programming parts:
  * <ul>
  * <li>{@link org.eclipse.emf.cdo.doc.programmers.client}: A guide for developing client applications that use CDO to store and manage EMF models in a distributed environment.
  * <li>{@link org.eclipse.emf.cdo.doc.programmers.server}: A guide for developing server applications that provide CDO repositories for client applications.
+ * <li>{@link Doc30_DevelopingRESTApplications}: A guide for developing applications  that read and modify CDO object graphs through the Graph REST API.
  * </ul>
  * <p>
  * Before diving into CDO programming, it is essential to understand some key concepts that form the foundation of CDO.
@@ -62,7 +63,8 @@ import org.eclipse.emf.cdo.doc.programmers.server.Doc02_ServerApplicationAndStar
  * then open a {@link Doc04_WorkingWithViews view} for reading or a transaction for changes. Follow
  * {@link Doc05_WorkingWithTransactions} for commit, rollback, and cleanup. The remaining client
  * chapters explain specific topics such as synchronization, locking, history, notifications, and
- * integration with other EMF-based frameworks.
+ * integration with other EMF-based frameworks. For browser and other HTTP clients, continue with
+ * {@link Doc30_DevelopingRESTApplications}.
  * <p>
  * For server development, start with {@link Architecture} to understand the components and their
  * ownership, then read {@link Doc02_ServerApplicationAndStartup} for the packaged server lifecycle.

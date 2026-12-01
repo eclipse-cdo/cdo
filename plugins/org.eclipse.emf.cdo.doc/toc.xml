@@ -206,17 +206,26 @@
       <topic label="Element acceptor" href="html/operators/Doc02_ConfiguringAcceptors.html#Element_acceptor" icon="chapter" />
       <topic label="Element negotiator" href="html/operators/Doc02_ConfiguringAcceptors.html#Element_negotiator" icon="chapter" />
     </topic>
-    <topic label="Managing Security" href="https://wiki.eclipse.org/CDO/Security_Manager" icon="external" />
     <topic label="Configuring REST Services" href="html/operators/Doc03_ConfiguringRESTServices.html" icon="article">
       <topic label="Installing and selecting REST components" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_Installation" icon="chapter" />
       <topic label="Configuring repository exposure" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_RepositoryExposure" icon="chapter" />
+      <topic label="Serving explicitly configured static resources" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_StaticResources" icon="chapter" />
       <topic label="Configuring service limits" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_ServiceLimits" icon="chapter" />
       <topic label="Selecting transports and TLS" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_TransportAndAccessProtection" icon="chapter" />
       <topic label="Discovering the API and understanding commit behavior" href="html/operators/Doc03_ConfiguringRESTServices.html#Doc_DiscoveryAndTransactions" icon="chapter" />
     </topic>
+    <topic label="Managing Security" href="https://wiki.eclipse.org/CDO/Security_Manager" icon="external" />
   </topic>
   <topic label="Programmer's Guide" href="html/programmers/index.html">
     <topic label="Introduction" href="html/programmers/Doc01_Introduction.html" icon="article" />
+    <topic label="Developing REST Applications" href="html/programmers/Doc30_DevelopingRESTApplications.html" icon="article">
+      <topic label="Getting Started" href="html/programmers/Doc30_DevelopingRESTApplications.html#GettingStarted" icon="chapter" />
+      <topic label="Reading Object Graphs" href="html/programmers/Doc30_DevelopingRESTApplications.html#ReadingObjectGraphs" icon="chapter" />
+      <topic label="Committing Changes" href="html/programmers/Doc30_DevelopingRESTApplications.html#CommittingChanges" icon="chapter" />
+      <topic label="Authentication and Permissions" href="html/programmers/Doc30_DevelopingRESTApplications.html#AuthenticationAndAuthorization" icon="chapter" />
+      <topic label="Building a Web Editor" href="html/programmers/Doc30_DevelopingRESTApplications.html#BuildingAWebEditor" icon="chapter" />
+      <topic label="The Company Example and Further Reading" href="html/programmers/Doc30_DevelopingRESTApplications.html#ExampleAndFurtherReading" icon="chapter" />
+    </topic>
     <topic label="Understanding the Key Concepts" href="html/programmers/Doc02_KeyConcepts.html" icon="article">
       <topic label="Models" href="html/programmers/Doc02_KeyConcepts.html#ConceptModels" icon="chapter" />
       <topic label="Meta Models" href="html/programmers/Doc02_KeyConcepts.html#ConceptMetaModels" icon="chapter" />
@@ -2354,6 +2363,7 @@
         <topic label="org.eclipse.emf.cdo.server.rest.jetty" href="javadoc/org/eclipse/emf/cdo/server/rest/jetty/package-summary.html" icon="package">
           <topic label="CDORestJettyHandler" href="javadoc/org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyHandler.html" icon="class" />
           <topic label="CDORestJettyServer" href="javadoc/org/eclipse/emf/cdo/server/rest/jetty/CDORestJettyServer.html" icon="class" />
+          <topic label="StaticResourceMapping" href="javadoc/org/eclipse/emf/cdo/server/rest/jetty/StaticResourceMapping.html" icon="class" />
         </topic>
       </topic>
       <topic label="CDO Model Repository Server Security Support" href="javadoc/org/eclipse/emf/cdo/server/security/package-summary.html" icon="plugin">
@@ -2531,6 +2541,9 @@
       <topic label="CDO Model Repository Server REST API" href="productdoc/org.eclipse.emf.cdo.server.rest.transports.html" icon="plugin">
         <topic label="CDO REST Transports" href="productdoc/org.eclipse.emf.cdo.server.rest.transports.html" icon="productgroup" />
         <topic label="REST authenticators" href="productdoc/org.eclipse.emf.cdo.server.rest.authenticators.html" icon="productgroup" />
+      </topic>
+      <topic label="CDO Model Repository Server REST API (Jetty Support)" href="productdoc/org.eclipse.emf.cdo.server.rest.jetty.staticResources.html" icon="plugin">
+        <topic label="Jetty REST Static Resources" href="productdoc/org.eclipse.emf.cdo.server.rest.jetty.staticResources.html" icon="productgroup" />
       </topic>
       <topic label="CDO Model Repository Server Security Support" href="productdoc/org.eclipse.emf.cdo.server.security.commitHandlers.html" icon="plugin">
         <topic label="CDO Commit Handlers" href="productdoc/org.eclipse.emf.cdo.server.security.commitHandlers.html" icon="productgroup" />

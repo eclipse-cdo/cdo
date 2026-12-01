@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin id="org.eclipse.emf.cdo.server.rest.jetty" label="CDO Model Repository Server REST API (Jetty Support)">
+	<productGroup id="org.eclipse.emf.cdo.server.rest.jetty.staticResources" name="Jetty REST Static Resources" description="" deprecated="false">
+		<factory type="mapping" class="org.eclipse.net4j.util.factory.AnnotationFactory" info="product=org.eclipse.emf.cdo.server.rest.jetty.StaticResourceMapping" contributor="org.eclipse.emf.cdo.server.rest.jetty"/>
+	</productGroup>
+</plugin>

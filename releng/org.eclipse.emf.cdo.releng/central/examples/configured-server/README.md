@@ -279,6 +279,31 @@ address. When TLS is enabled, provide a JSSE keystore; `cdo.wss.keystore` and
 `cdo.wss.keystore.password` use this example's existing keystore forwarding. The server must be
 restarted for configuration changes to take effect.
 
+### Company Web Editor
+
+The REST profiles also expose the plain HTML, CSS, and JavaScript editor on the same Jetty listener:
+
+```text
+http://127.0.0.1:8081/company/
+```
+
+Its API base defaults to the same-origin `/cdo`, repository alias `company`, and resource `/company`. Open Connection
+to change those values or enter an optional bearer token. A fresh repository is initialized with the same Company,
+Hardware category, Keyboard, and Mouse data used by `RemoteClient`, in one REST commit. Edit the graph locally, then
+use Commit changes to submit one atomic batch; Reload or Discard restores persisted data. The REST Activity Log shows
+request and response JSON but never logs Authorization headers or the token.
+
+Start anonymous access with `mvn -pl configured-server -Prest exec:exec`. For bearer access, use the `rest-bearer`
+profile and provide the required local token and user ID as shown above; enter that token in the editor's Connection
+panel. Static files are public and are not protected by repository authentication. Use two tabs to demonstrate a
+conflict: load both, edit the same product in each, commit the first, then commit the stale second tab. The editor keeps
+the second tab's pending changes and requires an explicit reload or discard. The native `RemoteClient` and browser
+editor share `repo1` and `/company`, so either client sees committed updates made by the other.
+
+The transport mapping is configured by `cdo.web.company.path`, defaulting to the example's `web/company` directory.
+Override it when launching from another packaged or extracted location if needed. The path is forwarded to the server
+JVM and resolved independently of Maven's current directory.
+
 For a local bearer-token demonstration, provide a token and user ID to the child server JVM:
 
 ```powershell

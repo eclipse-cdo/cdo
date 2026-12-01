@@ -23,7 +23,7 @@ function windowTitle()
 <table border="0">
 	<tr>
 		<td width="100%"><h1>Introduction<a class="help-center-link" href="../../../index.html?topic=org.eclipse.emf.cdo.doc/html/programmers/Doc01_Introduction.html" target="_top" title="Link to this article in the Help Center">Article Link</a></h1></td>
-		<td align="right" valign="middle" nowrap><a href="index.html" title="Backward to Programmer's Guide"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="Doc02_KeyConcepts.html" title="Forward to Understanding the Key Concepts"><img src="../../images/forward.png" border="0"></a></td>
+		<td align="right" valign="middle" nowrap><a href="index.html" title="Backward to Programmer's Guide"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="Doc30_DevelopingRESTApplications.html" title="Forward to Developing REST Applications"><img src="../../images/forward.png" border="0"></a></td>
 	</tr>
 </table>
 <p class="author">Author: Eike Stepper</p>
@@ -51,10 +51,11 @@ observing, and changing models. Server programming covers embedding or extending
 server. Workspace preparation and source installation cover development setup; operating a
 deployed server, including its configuration and maintenance, belongs to the Operator's Guide.
 <p>
-The guide has two main programming parts:
+The guide has three main programming parts:
 <ul>
 <li><a href="client/index.html" title="Category in CDO Model Repository Documentation">Developing Client Applications</a>: A guide for developing client applications that use CDO to store and manage EMF models in a distributed environment.
 <li><a href="server/index.html" title="Category in CDO Model Repository Documentation">Developing Server Applications</a>: A guide for developing server applications that provide CDO repositories for client applications.
+<li><a href="Doc30_DevelopingRESTApplications.html" title="Article in CDO Model Repository Documentation">Developing REST Applications</a>: A guide for developing applications  that read and modify CDO object graphs through the Graph REST API.
 </ul>
 <p>
 Before diving into CDO programming, it is essential to understand some key concepts that form the foundation of CDO.
@@ -70,7 +71,8 @@ For a first client application, continue with the client <a href="client/Doc03_W
 then open a <a href="client/Doc04_WorkingWithViews.html" title="Article in CDO Model Repository Documentation">view</a> for reading or a transaction for changes. Follow
 <a href="client/Doc05_WorkingWithTransactions.html" title="Article in CDO Model Repository Documentation">Working with Transactions</a> for commit, rollback, and cleanup. The remaining client
 chapters explain specific topics such as synchronization, locking, history, notifications, and
-integration with other EMF-based frameworks.
+integration with other EMF-based frameworks. For browser and other HTTP clients, continue with
+<a href="Doc30_DevelopingRESTApplications.html" title="Article in CDO Model Repository Documentation">Developing REST Applications</a>.
 <p>
 For server development, start with <a href="server/Architecture.html" title="Article in CDO Model Repository Documentation">Server Architecture</a> to understand the components and their
 ownership, then read <a href="server/Doc02_ServerApplicationAndStartup.html" title="Article in CDO Model Repository Documentation">CDO Server Application and Startup</a> for the packaged server lifecycle.
@@ -82,7 +84,7 @@ instructions for installing the CDO sources into your workspace. This is only ne
 work on CDO itself or want to analyze the commit history of CDO.
 
 <p align="right">
-<a href="index.html" title="Backward to Programmer's Guide"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="Doc02_KeyConcepts.html" title="Forward to Understanding the Key Concepts"><img src="../../images/forward.png" border="0"></a></p>
+<a href="index.html" title="Backward to Programmer's Guide"><img src="../../images/backward.png" border="0"></a>&nbsp;<a href="Doc30_DevelopingRESTApplications.html" title="Forward to Developing REST Applications"><img src="../../images/forward.png" border="0"></a></p>
 <!-- <div class="help_breadcrumbs breadcrumbs_bottom"><a href="../Overview.html" title="CDO Model Repository Documentation">CDO Model Repository Documentation</a> > <a href="index.html" title="Category in CDO Model Repository Documentation">Programmer's Guide</a></div> -->
 
 <div class="copyright">Copyright (c) 2004-2026 Eike Stepper (Loehne, Germany) and others.<br>All rights reserved. This program and the accompanying materials are made available under the terms of the Eclipse Public License v1.0 which accompanies this distribution, and is available at http://www.eclipse.org/legal/epl-v10.html</div>

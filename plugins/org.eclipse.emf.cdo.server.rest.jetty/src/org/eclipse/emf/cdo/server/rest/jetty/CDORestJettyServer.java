@@ -15,19 +15,31 @@ import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.server.rest.CDORestTransport;
 
 import org.eclipse.net4j.util.factory.AnnotationFactory.InjectAttribute;
+import org.eclipse.net4j.util.factory.AnnotationFactory.InjectElement;
 import org.eclipse.net4j.util.lifecycle.Lifecycle;
 
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.UriCompliance;
+import org.eclipse.jetty.server.Handler;
 import org.eclipse.jetty.server.HttpConfiguration;
 import org.eclipse.jetty.server.HttpConnectionFactory;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.ContextHandler;
+import org.eclipse.jetty.server.handler.ContextHandlerCollection;
+import org.eclipse.jetty.server.handler.ResourceHandler;
+import org.eclipse.jetty.util.resource.Resource;
+import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Owns an optional standalone Jetty 12 listener for a CDO REST service. It creates a native Jetty Core handler tree
@@ -42,6 +54,8 @@ import java.util.Objects;
  */
 public final class CDORestJettyServer extends Lifecycle implements CDORestTransport, AutoCloseable
 {
+  private final List<StaticResourceMapping> staticResources = new ArrayList<>();
+
   private CDORestService service;
 
   private String host = "127.0.0.1"; //$NON-NLS-1$
@@ -156,6 +170,18 @@ public final class CDORestJettyServer extends Lifecycle implements CDORestTransp
   }
 
   /**
+   * Adds a public static resource context before the listener is activated.
+   *
+   * @param mapping the context path and resource directory to expose
+   */
+  @InjectElement(name = "static", productGroup = StaticResourceMapping.PRODUCT_GROUP, defaultFactoryType = "mapping")
+  public void addStaticResource(StaticResourceMapping mapping)
+  {
+    checkInactive();
+    staticResources.add(Objects.requireNonNull(mapping, "mapping"));
+  }
+
+  /**
    * Starts the listener. This convenience method delegates to the component lifecycle.
    *
    * @throws Exception if Jetty cannot bind, initialize, or start
@@ -221,9 +247,56 @@ public final class CDORestJettyServer extends Lifecycle implements CDORestTransp
 
     try
     {
-      ContextHandler context = new ContextHandler(contextPath);
-      context.setHandler(new CDORestJettyHandler(service));
-      newServer.setHandler(context);
+      ContextHandler restContext = new ContextHandler(contextPath);
+      restContext.setHandler(new CDORestJettyHandler(service));
+
+      if (staticResources.isEmpty())
+      {
+        newServer.setHandler(restContext);
+      }
+      else
+      {
+        Set<String> paths = new HashSet<>();
+        paths.add(contextPath);
+
+        List<Handler> handlers = new ArrayList<>();
+        handlers.add(restContext);
+
+        for (StaticResourceMapping mapping : staticResources)
+        {
+          String staticPath = normalizeContextPath(mapping.getPath());
+          if ("/".equals(staticPath) //$NON-NLS-1$
+              || "/".equals(contextPath) //$NON-NLS-1$
+              || !paths.add(staticPath) //
+              || paths.stream().anyMatch(existing -> !existing.equals(staticPath) //
+                  && (existing.startsWith(staticPath + "/") //$NON-NLS-1$
+                      || staticPath.startsWith(existing + "/")))) //$NON-NLS-1$
+          {
+            throw new IllegalArgumentException("Duplicate or conflicting Jetty context path: " + staticPath);
+          }
+
+          Path resourcePath = Path.of(mapping.getResourceBase()).toAbsolutePath().normalize();
+          if (!Files.isDirectory(resourcePath) || !Files.isReadable(resourcePath))
+          {
+            throw new IllegalArgumentException("Static resource base is not a readable directory: " + mapping.getResourceBase());
+          }
+
+          Resource base = ResourceFactory.of(newServer).newResource(resourcePath.toRealPath());
+
+          ResourceHandler resourceHandler = new ResourceHandler();
+          resourceHandler.setBaseResource(base);
+          resourceHandler.setDirAllowed(false);
+          resourceHandler.setWelcomeFiles("index.html");
+
+          ContextHandler staticContext = new ContextHandler(staticPath);
+          staticContext.setHandler(resourceHandler);
+          handlers.add(staticContext);
+        }
+
+        ContextHandlerCollection contexts = new ContextHandlerCollection();
+        contexts.setHandlers(handlers.toArray(Handler[]::new));
+        newServer.setHandler(contexts);
+      }
 
       ServerConnector newConnector = createConnector(newServer);
       newConnector.setHost(host);
@@ -236,7 +309,6 @@ public final class CDORestJettyServer extends Lifecycle implements CDORestTransp
     }
     catch (Exception | Error ex)
     {
-
       try
       {
         newServer.stop();

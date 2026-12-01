@@ -25,9 +25,13 @@
       <authenticator if:true="$$$equals_ignore_case($$$system_property(cdo.rest.auth.enabled,false)$$$,true)$$$" type="bearer">
         <token value="$$$system_property(cdo.rest.token)$$$" userID="$$$system_property(cdo.rest.userID,rest-reader)$$$"/>
       </authenticator>
-      <transport type="jetty" host="$$$system_property(cdo.rest.host,127.0.0.1)$$$"
-        port="$$$system_property(cdo.rest.port,8081)$$$" path="$$$system_property(cdo.rest.path,/cdo)$$$"
-        tls="$$$system_property(cdo.rest.tls,false)$$$"/>
+      <transport type="jetty"
+          host="$$$system_property(cdo.rest.host,127.0.0.1)$$$"
+          port="$$$system_property(cdo.rest.port,8081)$$$"
+          path="$$$system_property(cdo.rest.path,/cdo)$$$"
+          tls="$$$system_property(cdo.rest.tls,false)$$$">
+        <static path="/company" resourceBase="$$$system_property(cdo.web.company.path,web/company)$$$"/>
+      </transport>
     </rest>
     
     <store type="db">

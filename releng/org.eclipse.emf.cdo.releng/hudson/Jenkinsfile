@@ -135,6 +135,8 @@ pipeline {
             mvn \
               -f git/pom.xml \
               --no-transfer-progress \
+              -X \
+              -Dtycho.debug.resolver=true \
               -DBUILD_INFO_PROPERTIES=$WORKSPACE/build-info.properties \
               -DCDO_TESTS=IntegrationTests \
               -DSIGNING_MARKER=$WORKSPACE/signing.marker \

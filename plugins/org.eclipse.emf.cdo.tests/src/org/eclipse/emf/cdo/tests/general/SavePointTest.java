@@ -422,6 +422,195 @@ public class SavePointTest extends AbstractCDOTest
     assertNewState(company, id, transaction);
   }
 
+  public void testNewObjectReparentingDoesNotDuplicateContainedChildren() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("/newObjectReparenting"));
+
+    Company first = getModel1Factory().createCompany();
+    Company second = getModel1Factory().createCompany();
+    Category parent = getModel1Factory().createCategory();
+    Category firstChild = getModel1Factory().createCategory();
+    Category secondChild = getModel1Factory().createCategory();
+    parent.setName("set while attached");
+    parent.getCategories().add(firstChild);
+    parent.getCategories().add(secondChild);
+    first.getCategories().add(parent);
+    resource.getContents().add(first);
+    resource.getContents().add(second);
+
+    CDOID parentID = CDOUtil.getCDOObject(parent).cdoID();
+    CDOUserSavepoint beforeDetach = transaction.setSavepoint();
+    first.getCategories().remove(parent);
+    parent.getCategories().clear();
+    parent.eUnset(getModel1Package().getCategory_Name());
+    parent.getCategories().add(secondChild);
+    parent.getCategories().add(firstChild);
+    second.getCategories().add(parent);
+
+    assertEquals(parentID, CDOUtil.getCDOObject(parent).cdoID());
+    assertEquals(1, second.getCategories().size());
+    assertSame(parent, second.getCategories().get(0));
+    assertEquals(2, parent.getCategories().size());
+    assertSame(secondChild, parent.getCategories().get(0));
+    assertSame(firstChild, parent.getCategories().get(1));
+    assertNull(parent.getName());
+
+    beforeDetach.rollback();
+    assertEquals(parentID, CDOUtil.getCDOObject(parent).cdoID());
+    assertEquals(1, first.getCategories().size());
+    assertSame(parent, first.getCategories().get(0));
+    assertEquals(2, parent.getCategories().size());
+    assertSame(firstChild, parent.getCategories().get(0));
+    assertSame(secondChild, parent.getCategories().get(1));
+    assertEquals("set while attached", parent.getName());
+
+    first.getCategories().remove(parent);
+    parent.getCategories().clear();
+    parent.eUnset(getModel1Package().getCategory_Name());
+    parent.getCategories().add(secondChild);
+    parent.getCategories().add(firstChild);
+    second.getCategories().add(parent);
+
+    transaction.commit();
+    transaction.close();
+
+    CDOTransaction reader = session.openTransaction();
+    CDOResource reloaded = reader.getResource(getResourcePath("/newObjectReparenting"));
+    Company loadedSecond = (Company)reloaded.getContents().get(1);
+    Category loadedParent = loadedSecond.getCategories().get(0);
+    assertEquals(1, loadedSecond.getCategories().size());
+    assertEquals(2, loadedParent.getCategories().size());
+    assertNull(loadedParent.getName());
+    reader.close();
+    session.close();
+  }
+
+  public void testNewObjectRemoveThenAddReparentingPreservesTemporaryIDs() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("/newObjectRemoveThenAddReparenting"));
+
+    Company first = getModel1Factory().createCompany();
+    Company second = getModel1Factory().createCompany();
+    Category parent = getModel1Factory().createCategory();
+    Category child = getModel1Factory().createCategory();
+    Category grandchild = getModel1Factory().createCategory();
+    parent.getCategories().add(child);
+    child.getCategories().add(grandchild);
+    first.getCategories().add(parent);
+    resource.getContents().add(first);
+    resource.getContents().add(second);
+
+    CDOID parentID = CDOUtil.getCDOObject(parent).cdoID();
+    CDOID childID = CDOUtil.getCDOObject(child).cdoID();
+    CDOID grandchildID = CDOUtil.getCDOObject(grandchild).cdoID();
+    first.getCategories().remove(parent);
+    second.getCategories().add(parent);
+
+    assertEquals(parentID, CDOUtil.getCDOObject(parent).cdoID());
+    assertEquals(childID, CDOUtil.getCDOObject(child).cdoID());
+    assertEquals(grandchildID, CDOUtil.getCDOObject(grandchild).cdoID());
+    assertTrue(first.getCategories().isEmpty());
+    assertEquals(1, second.getCategories().size());
+    assertSame(parent, second.getCategories().get(0));
+    assertEquals(1, parent.getCategories().size());
+    assertSame(child, parent.getCategories().get(0));
+    assertEquals(1, child.getCategories().size());
+    assertSame(grandchild, child.getCategories().get(0));
+
+    transaction.commit();
+    transaction.close();
+
+    CDOTransaction reader = session.openTransaction();
+    CDOResource reloaded = reader.getResource(getResourcePath("/newObjectRemoveThenAddReparenting"));
+    Company loadedSecond = (Company)reloaded.getContents().get(1);
+    Category loadedParent = loadedSecond.getCategories().get(0);
+    assertEquals(1, loadedSecond.getCategories().size());
+    assertEquals(1, loadedParent.getCategories().size());
+    assertEquals(1, loadedParent.getCategories().get(0).getCategories().size());
+    reader.close();
+    session.close();
+  }
+
+  public void testNewObjectReparentingAfterClearingContainedChildren() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("/newObjectReparentingAfterClear"));
+
+    Company first = getModel1Factory().createCompany();
+    Company second = getModel1Factory().createCompany();
+    Category parent = getModel1Factory().createCategory();
+    parent.getCategories().add(getModel1Factory().createCategory());
+    first.getCategories().add(parent);
+    resource.getContents().add(first);
+    resource.getContents().add(second);
+
+    first.getCategories().remove(parent);
+    parent.getCategories().clear();
+    second.getCategories().add(parent);
+
+    assertTrue(parent.getCategories().isEmpty());
+    transaction.commit();
+    transaction.close();
+
+    CDOTransaction reader = session.openTransaction();
+    CDOResource reloaded = reader.getResource(getResourcePath("/newObjectReparentingAfterClear"));
+    Company loadedSecond = (Company)reloaded.getContents().get(1);
+    assertTrue(loadedSecond.getCategories().get(0).getCategories().isEmpty());
+    reader.close();
+    session.close();
+  }
+
+  public void testDirectAddReparentingForNewAndCommittedObjects() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("/directAddReparenting"));
+
+    Company first = getModel1Factory().createCompany();
+    Company second = getModel1Factory().createCompany();
+    Category parent = getModel1Factory().createCategory();
+    Category child = getModel1Factory().createCategory();
+    parent.getCategories().add(child);
+    first.getCategories().add(parent);
+    resource.getContents().add(first);
+    resource.getContents().add(second);
+
+    CDOID parentID = CDOUtil.getCDOObject(parent).cdoID();
+    second.getCategories().add(parent);
+    assertEquals(parentID, CDOUtil.getCDOObject(parent).cdoID());
+    assertTrue(first.getCategories().isEmpty());
+    assertEquals(1, second.getCategories().size());
+    assertSame(parent, second.getCategories().get(0));
+    assertEquals(1, parent.getCategories().size());
+    assertSame(child, parent.getCategories().get(0));
+
+    transaction.commit();
+    parentID = CDOUtil.getCDOObject(parent).cdoID();
+    first.getCategories().add(parent);
+    assertEquals(parentID, CDOUtil.getCDOObject(parent).cdoID());
+    assertTrue(second.getCategories().isEmpty());
+    assertEquals(1, first.getCategories().size());
+    assertSame(parent, first.getCategories().get(0));
+    assertEquals(1, parent.getCategories().size());
+
+    transaction.commit();
+    transaction.close();
+
+    CDOTransaction reader = session.openTransaction();
+    CDOResource reloaded = reader.getResource(getResourcePath("/directAddReparenting"));
+    Company loadedFirst = (Company)reloaded.getContents().get(0);
+    Category loadedParent = loadedFirst.getCategories().get(0);
+    assertEquals(1, loadedFirst.getCategories().size());
+    assertEquals(1, loadedParent.getCategories().size());
+    reader.close();
+    session.close();
+  }
+
   public void testEffectiveObjectStateAcrossLifecycleAndSavepointRollback() throws Exception
   {
     try (CDOSession session = openSession(); CDOTransaction transaction = session.openTransaction())

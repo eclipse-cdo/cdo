@@ -748,7 +748,14 @@ public final class CDOStateMachine extends FiniteStateMachine<CDOState, CDOEvent
       {
         object.cdoInternalSetView(transaction);
         object.cdoInternalSetID(beforeImageID);
-        object.cdoInternalSetRevision(transaction.getLifecycleBeforeImageRevision(object));
+
+        // Restore the before-image ID, but start with an empty revision. The EObject still holds the
+        // current feature values, and cdoInternalPostAttach() will copy them into the revision.
+        CDORevisionFactory factory = transaction.getSession().getRevisionManager().getFactory();
+        InternalCDORevision revision = (InternalCDORevision)factory.createRevision(object.eClass());
+        revision.setID(beforeImageID);
+        revision.setBranchPoint(transaction.getBranch().getHead());
+        object.cdoInternalSetRevision(revision);
         transaction.registerObject(object);
       }
 

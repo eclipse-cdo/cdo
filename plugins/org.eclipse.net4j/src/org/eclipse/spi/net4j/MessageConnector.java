@@ -24,6 +24,8 @@ import org.eclipse.net4j.util.security.NegotiationException;
 import org.eclipse.internal.net4j.ControlChannel;
 import org.eclipse.internal.net4j.bundle.OM;
 
+import org.eclipse.spi.net4j.MessageConnector.IMessageConnection;
+
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -31,7 +33,9 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -49,8 +53,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * serial queues so a blocking handler on one channel does not stall another. Receive demand is replenished after ingress acceptance,
  * independently of handler completion and buffer release. The connector retains provider storage without copying within a per-activation
  * byte budget, then copies under a second byte budget; exhausting both fails the connection. Activation generations identify callbacks
- * and send records belonging to a particular provider binding, so stale callbacks cannot advance a later connection. Shutdown detaches
- * accepted sends but cannot reclaim their buffers until terminal completion; aborting a connection does not itself end a provider's borrow.
+ * and send records belonging to a particular provider binding, so stale callbacks cannot advance a later connection. Regular lifecycle
+ * deactivation requests dynamic send drainage and provider graceful closure before falling back to abort after a bounded timeout. The
+ * default timeout is 2,000 milliseconds and can be set with the {@code org.eclipse.net4j.MessageConnector.gracefulCloseTimeout} system
+ * property or {@link #setGracefulCloseTimeout(long)}; zero selects immediate abort. Drainage permits control messages produced during
+ * shutdown and does not establish a strict boundary against concurrent producers, so it is best effort. Providers must report terminal
+ * closure and accepted-send completion independently. The timeout does not reclaim provider-borrowed buffers, bound unrelated lifecycle
+ * cleanup, or limit a provider method that blocks synchronously.
+ * <p>
+ * Shutdown detaches accepted sends but cannot reclaim their buffers until terminal completion; aborting a connection does not itself end a
+ * provider's borrow.
  *
  * @author Eike Stepper
  * @since 4.23
@@ -62,6 +74,8 @@ public class MessageConnector extends SchedulingConnector
   private static final long DEFAULT_ZERO_COPY_RECEIVE_BUDGET = 1024L * 1024L;
 
   private static final long DEFAULT_COPY_RECEIVE_BUDGET = 4L * 1024L * 1024L;
+
+  private static final long DEFAULT_GRACEFUL_CLOSE_TIMEOUT = getDefaultGracefulCloseTimeout();
 
   private static final int ACTIVATION_PENDING = 0;
 
@@ -209,6 +223,16 @@ public class MessageConnector extends SchedulingConnector
    * The provider's orderly close operation has been initiated after the scheduler drained.
    */
   private boolean gracefulCloseStarted;
+
+  private volatile long gracefulCloseTimeout = DEFAULT_GRACEFUL_CLOSE_TIMEOUT;
+
+  private CountDownLatch transportTermination;
+
+  private long transportTerminationGeneration;
+
+  private boolean deactivationOwnsTermination;
+
+  private boolean deactivationInterrupted;
 
   /**
    * Creates a message connector with bounded per-activation receive storage budgets.
@@ -363,10 +387,78 @@ public class MessageConnector extends SchedulingConnector
     }
   }
 
+  /**
+   * Returns the timeout used by regular lifecycle deactivation to await orderly transport closure.
+   *
+   * @return the automatic graceful-close timeout in milliseconds
+   * @since 4.23
+   */
+  public final long getGracefulCloseTimeout()
+  {
+    return gracefulCloseTimeout;
+  }
+
+  /**
+   * Sets the timeout used by regular lifecycle deactivation to await orderly transport closure. A value of zero selects immediate
+   * abort. This timeout covers send drainage and provider closure as one best-effort budget; it does not bound unrelated lifecycle
+   * cleanup or a provider method that blocks synchronously.
+   *
+   * @param gracefulCloseTimeout timeout in milliseconds, or zero for immediate abort
+   * @throws IllegalArgumentException if the timeout is negative
+   * @since 4.23
+   */
+  public final void setGracefulCloseTimeout(long gracefulCloseTimeout)
+  {
+    if (gracefulCloseTimeout < 0)
+    {
+      throw new IllegalArgumentException("gracefulCloseTimeout must not be negative"); //$NON-NLS-1$
+    }
+
+    this.gracefulCloseTimeout = gracefulCloseTimeout;
+  }
+
+  /**
+   * Called after a provider terminates while this connector is still undergoing deferred activation. Subclasses that are tracked by
+   * an owner can remove themselves from that owner's registry here because the failed deferred activation does not publish a normal
+   * {@code DEACTIVATED} lifecycle event.
+   *
+   * @since 4.23
+   */
+  protected void onActivationFailed()
+  {
+  }
+
   @Override
   protected void onSendingRequired()
   {
     schedulePump();
+  }
+
+  @Override
+  protected void onSendingNoLongerRequired()
+  {
+    boolean gracefulClose;
+    long expectedGeneration;
+
+    synchronized (transportLock)
+    {
+      gracefulClose = gracefulCloseRequested;
+      expectedGeneration = generation;
+    }
+
+    if (gracefulClose)
+    {
+      schedulePump(expectedGeneration, false);
+    }
+  }
+
+  @Override
+  protected void onControlHandshakeCompleted(long generation)
+  {
+    if (controlHandshakeGeneration == generation)
+    {
+      schedulePump(controlHandshakeTransportGeneration);
+    }
   }
 
   @Override
@@ -428,19 +520,23 @@ public class MessageConnector extends SchedulingConnector
     }
   }
 
-  @Override
-  protected void onControlHandshakeCompleted(long generation)
+  /**
+   * Ends a deferred activation when its owner explicitly aborts the provider connection. The method arbitrates against readiness and
+   * negotiation completion, detaches the current provider generation, and completes the lifecycle attempt as failed. It is safe to call
+   * after a provider has already reported closure and does not depend on {@link IMessageConnection#abort()} producing a callback.
+   *
+   * @since 4.23
+   */
+  protected final void terminatePendingActivation()
   {
-    if (controlHandshakeGeneration == generation)
-    {
-      schedulePump(controlHandshakeTransportGeneration);
-    }
-  }
+    long expectedGeneration;
 
-  @Override
-  protected void onSendingNoLongerRequired()
-  {
-    // The message provider has no write-interest switch; work resumes from a completion or writable callback.
+    synchronized (transportLock)
+    {
+      expectedGeneration = generation;
+    }
+
+    terminatePendingActivation(expectedGeneration);
   }
 
   @Override
@@ -535,6 +631,12 @@ public class MessageConnector extends SchedulingConnector
   }
 
   @Override
+  protected void doCancelActivation()
+  {
+    terminatePendingActivation();
+  }
+
+  @Override
   protected void doBeforeActivate() throws Exception
   {
     synchronized (activationLock)
@@ -592,6 +694,10 @@ public class MessageConnector extends SchedulingConnector
           receiveRequestScheduled = false;
           gracefulCloseRequested = false;
           gracefulCloseStarted = false;
+          transportTermination = new CountDownLatch(1);
+          transportTerminationGeneration = currentGeneration;
+          deactivationOwnsTermination = false;
+          deactivationInterrupted = false;
           pumpRequested = false;
           pumpScheduled = false;
           pumpRunning = false;
@@ -634,6 +740,7 @@ public class MessageConnector extends SchedulingConnector
     {
       boolean abortCurrent;
       boolean currentAttempt;
+      ReceiveState detached = null;
 
       synchronized (this)
       {
@@ -645,6 +752,7 @@ public class MessageConnector extends SchedulingConnector
             if (currentAttempt)
             {
               ++generation;
+              detached = detachReceiveQueuesLocked();
               ready = false;
               closing = true;
               receiveCredit = false;
@@ -666,7 +774,7 @@ public class MessageConnector extends SchedulingConnector
         throw ex;
       }
 
-      closeReceiveQueues();
+      releaseReceiveState(detached);
 
       try
       {
@@ -694,11 +802,99 @@ public class MessageConnector extends SchedulingConnector
   }
 
   @Override
+  protected void doBeforeDeactivate() throws Exception
+  {
+    super.doBeforeDeactivate();
+
+    long expectedGeneration;
+    long timeout = gracefulCloseTimeout;
+    CountDownLatch termination;
+    boolean closeInProgress;
+
+    synchronized (transportLock)
+    {
+      expectedGeneration = generation;
+
+      if (!ready || connection == null || closing || !isActive())
+      {
+        return;
+      }
+
+      deactivationOwnsTermination = true;
+      termination = transportTerminationGeneration == expectedGeneration ? transportTermination : null;
+      closeInProgress = gracefulCloseStarted;
+
+      if (timeout == 0)
+      {
+        return;
+      }
+
+      gracefulCloseRequested = true;
+    }
+
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
+    startGracefulCloseIfIdle(expectedGeneration);
+
+    synchronized (transportLock)
+    {
+      closeInProgress = generation == expectedGeneration && gracefulCloseStarted;
+    }
+
+    if (!closeInProgress)
+    {
+      schedulePump(expectedGeneration);
+    }
+
+    if (termination != null)
+    {
+      boolean interrupted = false;
+
+      try
+      {
+        long remaining = deadline - System.nanoTime();
+        if (remaining > 0)
+        {
+          try
+          {
+            termination.await(remaining, TimeUnit.NANOSECONDS);
+          }
+          catch (InterruptedException ex)
+          {
+            interrupted = true;
+
+            synchronized (transportLock)
+            {
+              if (generation == expectedGeneration)
+              {
+                deactivationInterrupted = true;
+              }
+            }
+          }
+        }
+
+        if (!interrupted && termination.getCount() != 0)
+        {
+          OM.LOG.warn("Timed out waiting for graceful message connection shutdown after " + timeout + " ms"); //$NON-NLS-1$
+        }
+      }
+      finally
+      {
+        if (interrupted)
+        {
+          Thread.currentThread().interrupt();
+        }
+      }
+    }
+  }
+
+  @Override
   protected void doDeactivate() throws Exception
   {
     IMessageConnection current;
     InFlight pending;
     boolean abort;
+    boolean restoreInterrupt;
+    ReceiveState detached;
 
     synchronized (this)
     {
@@ -707,12 +903,14 @@ public class MessageConnector extends SchedulingConnector
         synchronized (transportLock)
         {
           ++generation;
+          detached = detachReceiveQueuesLocked();
           ready = false;
           closing = true;
           receiveCredit = false;
           receiveRequestScheduled = false;
           gracefulCloseRequested = false;
           gracefulCloseStarted = false;
+          deactivationOwnsTermination = false;
           rejected = false;
 
           pending = inFlight;
@@ -729,11 +927,15 @@ public class MessageConnector extends SchedulingConnector
           connection = null;
           abort = current != null && !abortIssued;
           abortIssued = true;
+
+          boolean interrupted = Thread.interrupted();
+          restoreInterrupt = deactivationInterrupted || interrupted;
+          deactivationInterrupted = false;
         }
       }
     }
 
-    closeReceiveQueues();
+    releaseReceiveState(detached);
 
     try
     {
@@ -746,14 +948,18 @@ public class MessageConnector extends SchedulingConnector
     }
     finally
     {
-      super.doDeactivate();
+      try
+      {
+        super.doDeactivate();
+      }
+      finally
+      {
+        if (restoreInterrupt)
+        {
+          Thread.currentThread().interrupt();
+        }
+      }
     }
-  }
-
-  @Override
-  protected void doCancelActivation()
-  {
-    terminatePendingActivation();
   }
 
   /**
@@ -780,6 +986,11 @@ public class MessageConnector extends SchedulingConnector
    */
   private void schedulePump(long expectedGeneration)
   {
+    schedulePump(expectedGeneration, true);
+  }
+
+  private void schedulePump(long expectedGeneration, boolean requestIfBusy)
+  {
     ExecutorService executor = getConfig().getReceiveExecutor();
     long scheduledGeneration = expectedGeneration;
 
@@ -792,7 +1003,11 @@ public class MessageConnector extends SchedulingConnector
 
       if (pumpRunning || pumpScheduled)
       {
-        pumpRequested = true;
+        if (requestIfBusy)
+        {
+          pumpRequested = true;
+        }
+
         return;
       }
 
@@ -812,6 +1027,8 @@ public class MessageConnector extends SchedulingConnector
     try
     {
       ConcurrencyUtil.execute(executor, () -> {
+        boolean eligible;
+
         synchronized (transportLock)
         {
           if (generation != scheduledGeneration)
@@ -821,18 +1038,26 @@ public class MessageConnector extends SchedulingConnector
 
           pumpScheduled = false;
 
-          if (!ready //
-              || closing //
-              || gracefulCloseStarted //
-              || inFlight != null //
-              || rejected //
-              || !isSendPumpAvailable())
+          eligible = ready //
+              && !closing //
+              && !gracefulCloseStarted //
+              && inFlight == null //
+              && !rejected //
+              && isSendPumpAvailable();
+          if (!eligible)
           {
             pumpRequested = false;
-            return;
           }
+          else
+          {
+            pumpRunning = true;
+          }
+        }
 
-          pumpRunning = true;
+        if (!eligible)
+        {
+          startGracefulCloseIfIdle(scheduledGeneration);
+          return;
         }
 
         try
@@ -961,11 +1186,6 @@ public class MessageConnector extends SchedulingConnector
 
     if (channel == null)
     {
-      if (isActive())
-      {
-        startGracefulCloseIfIdle(expectedGeneration);
-      }
-
       finishPump(expectedGeneration, true);
       return;
     }
@@ -1177,10 +1397,6 @@ public class MessageConnector extends SchedulingConnector
       send.state = SendState.TERMINAL;
       currentGeneration = send.generation == generation && inFlight == send && !send.detached;
 
-      if (inFlight == send)
-      {
-        inFlight = null;
-      }
     }
 
     controlHello = failure == null && currentGeneration && isControlHelloBuffer(send.channel, send.buffer);
@@ -1205,7 +1421,7 @@ public class MessageConnector extends SchedulingConnector
     {
       synchronized (transportLock)
       {
-        currentGeneration = send.generation == generation && !closing;
+        currentGeneration = send.generation == generation && inFlight == send && !send.detached && !closing;
       }
 
       if (!currentGeneration)
@@ -1219,14 +1435,22 @@ public class MessageConnector extends SchedulingConnector
       }
 
       completeScheduledChannel(send.channel, true);
-    }
 
-    finishPump(send.generation, true);
+      synchronized (transportLock)
+      {
+        if (inFlight == send)
+        {
+          inFlight = null;
+        }
+      }
+    }
 
     if (controlHello)
     {
       controlHelloSent(send.generation);
     }
+
+    finishPump(send.generation, true);
   }
 
   /**
@@ -1280,6 +1504,10 @@ public class MessageConnector extends SchedulingConnector
     if (rerun)
     {
       schedulePump();
+    }
+    else
+    {
+      startGracefulCloseIfIdle(expectedGeneration);
     }
   }
 
@@ -1446,11 +1674,6 @@ public class MessageConnector extends SchedulingConnector
         dispatcher.start();
       }
     }
-  }
-
-  private static boolean isControlHello(ByteBuffer data)
-  {
-    return ControlChannel.isWellFormedHelloFrame(data.duplicate());
   }
 
   private List<ChannelReceiveQueue> dispatchReceivedBuffers(long callbackGeneration)
@@ -1709,33 +1932,31 @@ public class MessageConnector extends SchedulingConnector
     }
   }
 
-  private void closeReceiveQueues()
+  private ReceiveState detachReceiveQueuesLocked()
   {
-    List<IBuffer> buffers;
-    List<ChannelReceiveQueue> dispatchers;
+    List<IBuffer> buffers = new ArrayList<>(receiveQueue);
+    buffers.addAll(pendingReceiveQueue);
 
-    synchronized (transportLock)
-    {
-      buffers = new ArrayList<>(receiveQueue);
-      buffers.addAll(pendingReceiveQueue);
+    receiveQueue.clear();
+    pendingReceiveQueue.clear();
+    receiveControlBarrierSequence = 0;
+    receiveControlBarrierChannelID = IBuffer.NO_CHANNEL;
+    receiveControlBarrierOpcode = NO_RECEIVE_CONTROL_BARRIER_OPCODE;
 
-      receiveQueue.clear();
-      pendingReceiveQueue.clear();
+    List<ChannelReceiveQueue> dispatchers = new ArrayList<>(channelReceiveQueues.values());
+    channelReceiveQueues.clear();
+    receiveDispatchScheduled = false;
+    return new ReceiveState(buffers, dispatchers);
+  }
 
-      receiveControlBarrierSequence = 0;
-      receiveControlBarrierChannelID = IBuffer.NO_CHANNEL;
-      receiveControlBarrierOpcode = NO_RECEIVE_CONTROL_BARRIER_OPCODE;
-      dispatchers = new ArrayList<>(channelReceiveQueues.values());
-      channelReceiveQueues.clear();
-      receiveDispatchScheduled = false;
-    }
-
-    for (IBuffer buffer : buffers)
+  private void releaseReceiveState(ReceiveState detached)
+  {
+    for (IBuffer buffer : detached.buffers)
     {
       releaseReceivedBuffer(buffer);
     }
 
-    for (ChannelReceiveQueue dispatcher : dispatchers)
+    for (ChannelReceiveQueue dispatcher : detached.dispatchers)
     {
       dispatcher.close();
     }
@@ -1848,25 +2069,27 @@ public class MessageConnector extends SchedulingConnector
   private void startGracefulCloseIfIdle(long expectedGeneration)
   {
     IMessageConnection current;
-    long currentGeneration;
 
-    synchronized (transportLock)
+    synchronized (activationLock)
     {
-      if (generation != expectedGeneration //
-          || !gracefulCloseRequested //
-          || gracefulCloseStarted //
-          || closing //
-          || !ready //
-          || inFlight != null //
-          || !isActive() //
-          || !getScheduler().isEmpty())
+      synchronized (transportLock)
       {
-        return;
-      }
+        if (generation != expectedGeneration //
+            || !gracefulCloseRequested //
+            || gracefulCloseStarted //
+            || closing //
+            || !ready //
+            || !isActive() //
+            || pumpRunning //
+            || inFlight != null //
+            || !getScheduler().isEmpty())
+        {
+          return;
+        }
 
-      gracefulCloseStarted = true;
-      current = connection;
-      currentGeneration = expectedGeneration;
+        gracefulCloseStarted = true;
+        current = connection;
+      }
     }
 
     if (current != null)
@@ -1877,7 +2100,7 @@ public class MessageConnector extends SchedulingConnector
       }
       catch (RuntimeException | Error ex)
       {
-        transportFailed(currentGeneration, ex);
+        transportFailed(expectedGeneration, ex);
       }
     }
   }
@@ -1893,6 +2116,7 @@ public class MessageConnector extends SchedulingConnector
   {
     IMessageConnection current;
     boolean activationPending;
+    ReceiveState detached;
 
     synchronized (transportLock)
     {
@@ -1920,7 +2144,12 @@ public class MessageConnector extends SchedulingConnector
         current = connection;
         abortIssued = current != null;
       }
+
+      detached = detachReceiveQueuesLocked();
+      signalTransportTermination(expectedGeneration);
     }
+
+    releaseReceiveState(detached);
 
     if (activationPending)
     {
@@ -1937,8 +2166,6 @@ public class MessageConnector extends SchedulingConnector
       terminatePendingActivation(expectedGeneration);
       return;
     }
-
-    closeReceiveQueues();
 
     if (current != null)
     {
@@ -1964,11 +2191,16 @@ public class MessageConnector extends SchedulingConnector
       OM.LOG.error("Message connection failed", failure); //$NON-NLS-1$
     }
 
-    scheduleDeactivation(expectedGeneration);
+    if (!ownsLifecycleDeactivation(expectedGeneration))
+    {
+      scheduleDeactivation(expectedGeneration);
+    }
   }
 
   private void transportClosed(long expectedGeneration, Throwable cause)
   {
+    ReceiveState detached;
+
     synchronized (transportLock)
     {
       if (generation != expectedGeneration || closing || !isActive())
@@ -1980,16 +2212,38 @@ public class MessageConnector extends SchedulingConnector
       ready = false;
       receiveCredit = false;
       abortIssued = true;
+
+      detached = detachReceiveQueuesLocked();
+      signalTransportTermination(expectedGeneration);
     }
 
-    closeReceiveQueues();
+    releaseReceiveState(detached);
 
     if (cause != null)
     {
       OM.LOG.error("Message connection closed", cause); //$NON-NLS-1$
     }
 
-    scheduleDeactivation(expectedGeneration);
+    if (!ownsLifecycleDeactivation(expectedGeneration))
+    {
+      scheduleDeactivation(expectedGeneration);
+    }
+  }
+
+  private void signalTransportTermination(long expectedGeneration)
+  {
+    if (transportTerminationGeneration == expectedGeneration && transportTermination != null)
+    {
+      transportTermination.countDown();
+    }
+  }
+
+  private boolean ownsLifecycleDeactivation(long expectedGeneration)
+  {
+    synchronized (transportLock)
+    {
+      return generation == expectedGeneration && deactivationOwnsTermination;
+    }
   }
 
   private void scheduleDeactivation(long expectedGeneration)
@@ -2128,7 +2382,7 @@ public class MessageConnector extends SchedulingConnector
   private void terminatePendingActivation(long expectedGeneration)
   {
     boolean terminate = false;
-    boolean closeReceives = false;
+    ReceiveState detached = null;
 
     synchronized (activationLock)
     {
@@ -2145,7 +2399,7 @@ public class MessageConnector extends SchedulingConnector
           ready = false;
           receiveCredit = false;
           terminationPending = true;
-          closeReceives = true;
+          detached = detachReceiveQueuesLocked();
         }
         else if (activationOutcome == ACTIVATION_PENDING)
         {
@@ -2155,14 +2409,14 @@ public class MessageConnector extends SchedulingConnector
           receiveCredit = false;
           receiveRequestScheduled = false;
           terminate = true;
-          closeReceives = true;
+          detached = detachReceiveQueuesLocked();
         }
       }
     }
 
-    if (closeReceives)
+    if (detached != null)
     {
-      closeReceiveQueues();
+      releaseReceiveState(detached);
     }
 
     if (terminate)
@@ -2183,42 +2437,28 @@ public class MessageConnector extends SchedulingConnector
     }
   }
 
-  /**
-   * Ends a deferred activation when its owner explicitly aborts the provider connection. The method arbitrates against readiness and
-   * negotiation completion, detaches the current provider generation, and completes the lifecycle attempt as failed. It is safe to call
-   * after a provider has already reported closure and does not depend on {@link IMessageConnection#abort()} producing a callback.
-   *
-   * @since 4.23
-   */
-  protected final void terminatePendingActivation()
-  {
-    long expectedGeneration;
-
-    synchronized (transportLock)
-    {
-      expectedGeneration = generation;
-    }
-
-    terminatePendingActivation(expectedGeneration);
-  }
-
-  /**
-   * Called after a provider terminates while this connector is still undergoing deferred activation. Subclasses that are tracked by
-   * an owner can remove themselves from that owner's registry here because the failed deferred activation does not publish a normal
-   * {@code DEACTIVATED} lifecycle event.
-   *
-   * @since 4.23
-   */
-  protected void onActivationFailed()
-  {
-  }
-
   private boolean isCurrentConnection(IMessageConnection source, long callbackGeneration)
   {
     synchronized (transportLock)
     {
       return isCurrent(source, callbackGeneration) && !closing;
     }
+  }
+
+  private static long getDefaultGracefulCloseTimeout()
+  {
+    long timeout = Long.getLong("org.eclipse.net4j.MessageConnector.gracefulCloseTimeout", 2000L); //$NON-NLS-1$
+    if (timeout < 0)
+    {
+      throw new IllegalArgumentException("The default graceful-close timeout must not be negative"); //$NON-NLS-1$
+    }
+
+    return timeout;
+  }
+
+  private static boolean isControlHello(ByteBuffer data)
+  {
+    return ControlChannel.isWellFormedHelloFrame(data.duplicate());
   }
 
   private static ControlMessage readControlMessage(IBuffer buffer)
@@ -2358,6 +2598,7 @@ public class MessageConnector extends SchedulingConnector
       boolean terminateActivation;
       boolean activationIncomplete;
       boolean handshakePending;
+      ReceiveState detached = null;
 
       synchronized (transportLock)
       {
@@ -2377,6 +2618,8 @@ public class MessageConnector extends SchedulingConnector
           receiveCredit = false;
           activationIncomplete = true;
           terminateActivation = false;
+          detached = detachReceiveQueuesLocked();
+          signalTransportTermination(callbackGeneration);
         }
         else
         {
@@ -2393,7 +2636,7 @@ public class MessageConnector extends SchedulingConnector
 
       if (activationIncomplete)
       {
-        closeReceiveQueues();
+        releaseReceiveState(detached);
         return;
       }
 
@@ -2720,6 +2963,24 @@ public class MessageConnector extends SchedulingConnector
   }
 
   /**
+   * Owns receive resources detached atomically from one connector generation and released after the connector lock is dropped.
+   *
+   * @author Eike Stepper
+   */
+  private static final class ReceiveState
+  {
+    private final List<IBuffer> buffers;
+
+    private final List<ChannelReceiveQueue> dispatchers;
+
+    public ReceiveState(List<IBuffer> buffers, List<ChannelReceiveQueue> dispatchers)
+    {
+      this.buffers = buffers;
+      this.dispatchers = dispatchers;
+    }
+  }
+
+  /**
    * @author Eike Stepper
    */
   private static final class ControlMessage
@@ -2800,8 +3061,13 @@ public class MessageConnector extends SchedulingConnector
     public void request(long messages);
 
     /**
-     * Starts graceful local closure after all sends already accepted by the provider have completed. Once closure begins, the provider
-     * rejects new sends and later reports closure through its listener.
+     * Starts graceful local closure after scheduler drainage and after all sends already accepted by the provider have completed. New
+     * work may still be produced while drainage is in progress, so this is a bounded best-effort operation rather than a transactional
+     * admission boundary. Once closure begins, the provider rejects new sends and later reports terminal closure through its listener.
+     * After provider closure begins, a provider may discard valid incoming binary messages for which no receive credit is available, so
+     * close-handshake progress does not depend on Net4j receive demand. This does not change receive behavior during the preceding
+     * connector send-drain phase. Providers must continue delivering terminal callbacks for accepted sends even after closure or abort.
+     * Successful completion of a close-handshake initiation is not itself terminal closure.
      */
     public void closeGracefully();
 

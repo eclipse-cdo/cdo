@@ -12,9 +12,13 @@ import org.eclipse.emf.cdo.tests.AbstractCDOTest;
 import org.eclipse.emf.cdo.tests.config.ISessionConfig;
 import org.eclipse.emf.cdo.tests.config.impl.SessionConfig;
 
+import org.eclipse.net4j.connector.ConnectorState;
 import org.eclipse.net4j.connector.IConnector;
 import org.eclipse.net4j.util.lifecycle.LifecycleState;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
+import org.eclipse.net4j.util.om.OMPlatform;
+import org.eclipse.net4j.util.om.log.OMLogHandler;
+import org.eclipse.net4j.util.om.log.OMLogger;
 import org.eclipse.net4j.ws.IWSAcceptor;
 import org.eclipse.net4j.ws.IWSConnector;
 import org.eclipse.net4j.ws.WSSUtil;
@@ -33,6 +37,8 @@ public class WebSocketTeardownTest extends AbstractCDOTest
 {
   private final List<IConnector> connectors = new ArrayList<>();
 
+  private IWSAcceptor acceptor;
+
   @Requires(ISessionConfig.CAPABILITY_NET4J_WS)
   public void testWSClosesMultipleConnectors() throws Exception
   {
@@ -48,15 +54,53 @@ public class WebSocketTeardownTest extends AbstractCDOTest
   @Override
   protected void doTearDown() throws Exception
   {
+    List<String> teardownDiagnostics = new ArrayList<>();
+    OMLogHandler logHandler = new OMLogHandler()
+    {
+      @Override
+      public void logged(OMLogger logger, OMLogger.Level level, String message, Throwable failure)
+      {
+        StringBuilder diagnostic = new StringBuilder(message == null ? "" : message); //$NON-NLS-1$
+        for (Throwable cause = failure; cause != null; cause = cause.getCause())
+        {
+          diagnostic.append('\n').append(cause.getClass().getName()).append(": ").append(cause.getMessage()); //$NON-NLS-1$
+        }
+
+        synchronized (teardownDiagnostics)
+        {
+          teardownDiagnostics.add(diagnostic.toString());
+        }
+      }
+    };
+
+    OMPlatform.INSTANCE.addLogHandler(logHandler);
     try
     {
       super.doTearDown();
     }
     finally
     {
+      OMPlatform.INSTANCE.removeLogHandler(logHandler);
+
+      synchronized (teardownDiagnostics)
+      {
+        for (String diagnostic : teardownDiagnostics)
+        {
+          assertFalse("Normal WebSocket teardown logged a ClosedChannelException: " + diagnostic, diagnostic.contains("ClosedChannelException")); //$NON-NLS-1$
+          assertFalse("Normal WebSocket teardown logged an abnormal peer closure: " + diagnostic,
+              diagnostic.contains("WebSocket closed with status 1006") || diagnostic.toLowerCase().contains("abnormal closure")); //$NON-NLS-1$
+        }
+      }
+
       for (IConnector connector : connectors)
       {
         assertEquals("Connector remained active after CDO fixture teardown", LifecycleState.INACTIVE, LifecycleUtil.getLifecycleState(connector));
+        assertEquals("Transport did not reach its terminal disconnected state", ConnectorState.DISCONNECTED, connector.getState()); //$NON-NLS-1$
+      }
+
+      if (acceptor != null)
+      {
+        assertEquals("Accepted connectors remained registered after CDO fixture teardown", 0, acceptor.getAcceptedConnectors().length); //$NON-NLS-1$
       }
     }
   }
@@ -84,17 +128,17 @@ public class WebSocketTeardownTest extends AbstractCDOTest
 
     LifecycleUtil.activate(connectors.get(0));
     LifecycleUtil.activate(connectors.get(1));
-    assertEquals(LifecycleState.ACTIVE, LifecycleUtil.getLifecycleState(connectors.get(0)));
-    assertEquals(LifecycleState.ACTIVE, LifecycleUtil.getLifecycleState(connectors.get(1)));
+    assertActive(connectors.get(0));
+    assertActive(connectors.get(1));
 
-    IWSAcceptor acceptor = (IWSAcceptor)sessionConfig.getAcceptor();
+    acceptor = (IWSAcceptor)sessionConfig.getAcceptor();
     List<IConnector> acceptedConnectors = new ArrayList<>(Arrays.asList(acceptor.getAcceptedConnectors()));
     assertEquals("Expected an accepted server connector for each client connector", 2, acceptedConnectors.size());
     connectors.addAll(acceptedConnectors);
 
     for (IConnector connector : acceptedConnectors)
     {
-      assertEquals(LifecycleState.ACTIVE, LifecycleUtil.getLifecycleState(connector));
+      assertActive(connector);
     }
   }
 }

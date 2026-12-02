@@ -88,18 +88,11 @@ public abstract class AbstractConfigTest extends AbstractOMTest
 
       try
       {
-        config.beforeContainerDeactivation(connectorContainer, acceptorContainer);
+        LifecycleUtil.deactivate(connectorContainer);
       }
       finally
       {
-        try
-        {
-          LifecycleUtil.deactivate(connectorContainer);
-        }
-        finally
-        {
-          LifecycleUtil.deactivate(acceptorContainer);
-        }
+        LifecycleUtil.deactivate(acceptorContainer);
       }
     }
     finally

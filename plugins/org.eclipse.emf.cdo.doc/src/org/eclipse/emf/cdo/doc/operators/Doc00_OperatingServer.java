@@ -91,6 +91,12 @@ public class Doc00_OperatingServer
    * To gracefully shut down a running CDO server enter the command "<code>close</code>" into the console and confirm with "<code>yes</code>":
    * <p align="center">{@image server-stop.png}
    * <p>
+   * Net4j message connectors make a bounded best-effort attempt to drain scheduled messages and close their transport during regular
+   * lifecycle deactivation. The default wait is 2,000 milliseconds. Operators can set the {@code org.eclipse.net4j.MessageConnector.gracefulCloseTimeout}
+   * system property or configure an individual connector with {@link org.eclipse.spi.net4j.MessageConnector#setGracefulCloseTimeout(long)};
+   * zero selects immediate abort. Message production may continue during drainage, and the timeout does not bound unrelated cleanup or a
+   * provider call that blocks synchronously. Transport executors and other resources needed by providers must remain available until shutdown completes.
+   * <p>
    * Please note that the {@link Element_store DBStore} supports automatic crash detection and recovery at startup time.
    * Other store may or may not support similar functionality.
    */

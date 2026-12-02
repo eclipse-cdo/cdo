@@ -287,8 +287,9 @@ public final class JettyWebSocketMessageConnection implements IMessageConnection
 
   /**
    * Stops accepting sends and begins graceful closure after all accepted sends and their Net4j completion callbacks have settled. A
-   * pending Jetty callback permit is retained: its binary callback must still be processed if it was demanded before closure, and
-   * closure demand is replenished after that callback so the peer close notification can progress.
+   * pending Jetty callback permit is retained. Once provider closure starts, uncredited binary messages are deliberately discarded and
+   * credited messages are copied before completing Jetty's callback; closure demand is replenished so the peer close notification can
+   * progress without waiting for Net4j receive demand or application processing.
    */
   @Override
   public void closeGracefully()
@@ -401,12 +402,12 @@ public final class JettyWebSocketMessageConnection implements IMessageConnection
   }
 
   /**
-   * Admits a complete binary WebSocket message only when Net4j receive credit is available; Jetty invokes this callback under its demand
-   * protocol. The payload is expected to contain one complete Net4j frame, whose framing and size validation are performed by the Net4j
-   * receive path rather than by this adapter. The read-only view is passed to Net4j with a release action that calls Jetty's callback
-   * exactly once. Jetty's callback remains pending until Net4j releases its storage lease; failing it on graceful-close entry would
-   * discard input for which credit was already
-   * consumed.
+   * Admits a complete binary WebSocket message when Net4j receive credit is available; Jetty invokes this callback under its demand
+   * protocol. During provider closure, a valid message arriving without Net4j credit is deliberately discarded and Jetty's callback is
+   * completed immediately so close progress does not depend on application receive demand. This discard rule does not apply during the
+   * preceding connector send-drain phase. A credited payload during provider closure is copied before its Jetty callback is completed,
+   * so terminal close delivery does not wait for application processing. Outside provider closure, the zero-copy read-only view remains
+   * leased until Net4j releases it. The Net4j receive path validates the frame header and payload length.
    *
    * @param payload complete WebSocket binary-message payload
    * @param callback Jetty completion for this demanded message
@@ -417,6 +418,8 @@ public final class JettyWebSocketMessageConnection implements IMessageConnection
     Listener target;
     Session current;
     boolean accepted;
+    boolean discard;
+    boolean closingDelivery;
 
     synchronized (lock)
     {
@@ -428,8 +431,20 @@ public final class JettyWebSocketMessageConnection implements IMessageConnection
         receiveDemand--;
       }
 
+      discard = !terminated && closing && !accepted;
+      closingDelivery = accepted && closing;
+
       target = listener;
       current = session;
+    }
+
+    if (discard)
+    {
+      // Jetty retains the callback until it is completed. Discarding settles that ownership immediately and renews
+      // close demand.
+      callback.succeed();
+      demandForClose(current);
+      return;
     }
 
     if (!accepted)
@@ -440,6 +455,28 @@ public final class JettyWebSocketMessageConnection implements IMessageConnection
     }
 
     AtomicBoolean completed = new AtomicBoolean();
+
+    if (closingDelivery)
+    {
+      ByteBuffer owned = ByteBuffer.allocate(payload.remaining());
+      owned.put(payload.duplicate()).flip();
+
+      try
+      {
+        callback.succeed();
+
+        target.received(owned.asReadOnlyBuffer(), () -> {
+        });
+
+        demandForClose(current);
+      }
+      catch (RuntimeException | Error ex)
+      {
+        terminate(ex, true);
+      }
+
+      return;
+    }
 
     Runnable release = () -> {
       if (completed.compareAndSet(false, true))

@@ -134,6 +134,11 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
   private boolean closing;
 
   /**
+   * Whether the local WebSocket close frame has been claimed. Guarded by {@link #lock}.
+   */
+  private boolean closeInitiated;
+
+  /**
    * Periodic unsolicited Pong task; guarded by {@link #lock}.
    */
   private TimerTask heartbeatTask;
@@ -372,13 +377,16 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
   }
 
   /**
-   * Stops accepting new sends and sends a normal WebSocket close after an accepted send finishes. The call is idempotent. Closure is
-   * reported later through {@code closed(Throwable)} when the WebSocket reports its close event.
+   * Stops accepting new sends and sends a normal WebSocket close after an accepted send finishes. The call is idempotent. After this
+   * provider-close phase begins, valid binary messages without Net4j receive credit are discarded so terminal close callbacks can
+   * progress; credited messages keep their ordinary receive path. Closure is reported through {@code closed(Throwable)} as soon as the
+   * WebSocket reports its terminal event.
    */
   @Override
   public void closeGracefully()
   {
     WebSocket socket;
+    WebSocket request;
 
     synchronized (lock)
     {
@@ -390,6 +398,12 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
       closing = true;
       cancelHeartbeatLocked();
       socket = pendingSend == null && !heartbeatInFlight ? webSocket : null;
+      request = requestNextLocked();
+    }
+
+    if (request != null)
+    {
+      request.request(1);
     }
 
     if (socket != null)
@@ -416,8 +430,8 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
         return;
       }
 
-      terminated = true;
-      cancelHeartbeatLocked();
+      terminateLocked(null);
+
       socket = webSocket;
       upgrade = pendingUpgrade;
       pendingUpgrade = null;
@@ -445,9 +459,11 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
   @Override
   public void onOpen(WebSocket webSocket)
   {
-    Listener target;
     boolean close;
     boolean abort;
+
+    Listener target;
+    WebSocket request;
     Throwable heartbeatFailure = null;
 
     synchronized (lock)
@@ -457,13 +473,15 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
       {
         target = null;
         close = false;
+        request = null;
       }
       else
       {
         this.webSocket = webSocket;
         pendingUpgrade = null;
         target = listener;
-        close = closing;
+        close = claimCloseLocked();
+        request = requestNextLocked();
 
         if (!close && heartbeatTimer != null)
         {
@@ -489,22 +507,31 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
       webSocket.abort();
       notifyClosed(heartbeatFailure);
     }
-    else if (close)
+    else
     {
-      webSocket.sendClose(WebSocket.NORMAL_CLOSURE, ""); //$NON-NLS-1$
-    }
-    else if (target != null)
-    {
-      target.ready();
+      if (request != null)
+      {
+        request.request(1);
+      }
+
+      if (close)
+      {
+        sendClose(webSocket);
+      }
+      else if (target != null)
+      {
+        target.ready();
+      }
     }
   }
 
   /**
    * Accumulates one binary fragment. The final fragment consumes one message credit and produces one copied buffer containing the
    * complete WebSocket message. The delivered {@link ByteBuffer} wraps a heap copy. Its release action advances callback demand and
-   * does not recycle that storage. Oversized messages and complete messages delivered without demand terminate the connection. The
-   * downstream {@link Net4jUtil#wrapBuffer(ByteBuffer, Runnable)} validates Net4j header fields and declared payload length;
-   * malformed frames therefore fail in that framing layer.
+   * does not recycle that storage. During provider closure, complete messages without Net4j credit are discarded so close callbacks
+   * can progress; outside provider closure, such messages are protocol errors. Oversized messages remain errors. The downstream
+   * {@link Net4jUtil#wrapBuffer(ByteBuffer, Runnable)} validates Net4j header fields and declared payload length; malformed frames
+   * therefore fail in that framing layer.
    *
    * @param webSocket socket that delivered the fragment
    * @param data fragment bytes to append
@@ -518,6 +545,7 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
     Listener target = null;
     WebSocket request = null;
     Throwable failure = null;
+    boolean messageCreditAvailable = false;
 
     synchronized (lock)
     {
@@ -553,21 +581,45 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
       if (failure == null)
       {
         fragments.put(data);
+        messageCreditAvailable = receiveDemand > 0;
 
-        if (last && receiveDemand == 0)
+        if (last && receiveDemand == 0 && !closing)
         {
           failure = new IllegalStateException("WebSocket delivered a message without receive demand"); //$NON-NLS-1$
           terminateLocked(failure);
         }
         else if (last)
         {
-          receiveDemand--;
-          fragments.flip();
-          byte[] owned = new byte[fragments.remaining()];
-          fragments.get(owned);
-          completed = ByteBuffer.wrap(owned);
-          fragments = null;
-          target = listener;
+          if (receiveDemand > 0)
+          {
+            receiveDemand--;
+          }
+
+          if (messageCreditAvailable)
+          {
+            fragments.flip();
+
+            byte[] owned = new byte[fragments.remaining()];
+
+            fragments.get(owned);
+            completed = ByteBuffer.wrap(owned);
+
+            fragments = null;
+            target = listener;
+
+            if (closing)
+            {
+              request = requestNextLocked();
+            }
+          }
+          else
+          {
+            // The JDK callback owns these bytes only until return. During close, discard the complete message without
+            // consuming Net4j credit, then continue callback demand so the peer's terminal close notification can
+            // progress.
+            fragments = null;
+            request = requestNextLocked();
+          }
         }
         else
         {
@@ -583,14 +635,8 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
       return null;
     }
 
-    if (request != null)
-    {
-      request.request(1);
-    }
-
     if (completed != null)
     {
-      AtomicBoolean released = new AtomicBoolean();
       boolean deliver;
 
       synchronized (lock)
@@ -600,23 +646,13 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
 
       if (deliver)
       {
-        target.received(completed, () -> {
-          if (released.compareAndSet(false, true))
-          {
-            WebSocket socket;
-
-            synchronized (lock)
-            {
-              socket = requestNextLocked();
-            }
-
-            if (socket != null)
-            {
-              socket.request(1);
-            }
-          }
-        });
+        deliver(completed, target);
       }
+    }
+
+    if (request != null)
+    {
+      request.request(1);
     }
 
     return null;
@@ -701,7 +737,8 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
   @Override
   public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason)
   {
-    terminate(statusCode == WebSocket.NORMAL_CLOSURE ? null : new IllegalStateException("WebSocket closed: " + reason)); //$NON-NLS-1$
+    Throwable cause = statusCode == WebSocket.NORMAL_CLOSURE ? null : new IllegalStateException("WebSocket closed: " + reason); //$NON-NLS-1$
+    terminate(cause);
     return null;
   }
 
@@ -725,13 +762,35 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
    */
   private WebSocket requestNextLocked()
   {
-    if (!terminated && webSocket != null && !callbackDemand && (receiveDemand > 0 || fragments != null))
+    if (!terminated && webSocket != null && !callbackDemand && (receiveDemand > 0 || fragments != null || closing))
     {
       callbackDemand = true;
       return webSocket;
     }
 
     return null;
+  }
+
+  private void deliver(ByteBuffer completed, Listener target)
+  {
+    AtomicBoolean released = new AtomicBoolean();
+
+    target.received(completed, () -> {
+      if (released.compareAndSet(false, true))
+      {
+        WebSocket socket;
+
+        synchronized (lock)
+        {
+          socket = requestNextLocked();
+        }
+
+        if (socket != null)
+        {
+          socket.request(1);
+        }
+      }
+    });
   }
 
   /**
@@ -810,12 +869,42 @@ public final class JDKWebSocketMessageConnection implements IMessageConnection, 
 
     synchronized (lock)
     {
-      socket = terminated || !closing || pendingSend != null || heartbeatInFlight ? null : webSocket;
+      socket = terminated || !closing || pendingSend != null || heartbeatInFlight || !claimCloseLocked() ? null : webSocket;
     }
 
     if (socket != null)
     {
-      socket.sendClose(WebSocket.NORMAL_CLOSURE, ""); //$NON-NLS-1$
+      sendClose(socket);
+    }
+  }
+
+  private boolean claimCloseLocked()
+  {
+    if (!closing || terminated || closeInitiated || pendingSend != null || heartbeatInFlight || webSocket == null)
+    {
+      return false;
+    }
+
+    closeInitiated = true;
+    return true;
+  }
+
+  private void sendClose(WebSocket socket)
+  {
+    try
+    {
+      socket //
+          .sendClose(WebSocket.NORMAL_CLOSURE, "") //
+          .whenComplete((ignored, failure) -> {
+            if (failure != null)
+            {
+              terminate(failure);
+            }
+          });
+    }
+    catch (RuntimeException | Error ex)
+    {
+      terminate(ex);
     }
   }
 

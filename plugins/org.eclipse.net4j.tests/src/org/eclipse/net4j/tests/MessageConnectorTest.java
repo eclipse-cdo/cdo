@@ -50,6 +50,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -60,6 +61,183 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class MessageConnectorTest extends AbstractOMTest
 {
+  public void testRegularCloseUsesGracefulTransportShutdown() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    TestConnector connector = activate(connection);
+
+    try
+    {
+      connector.close();
+
+      assertTrue("Regular close did not request provider graceful closure", connection.gracefulCloseRequested); //$NON-NLS-1$
+      assertEquals("Successful graceful closure aborted the provider", 0, connection.abortCount.get()); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(connector);
+    }
+  }
+
+  public void testRegularDeactivateUsesGracefulTransportShutdown() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    TestConnector connector = activate(connection);
+
+    LifecycleUtil.deactivate(connector);
+
+    assertTrue("Regular deactivation did not request provider graceful closure", connection.gracefulCloseRequested); //$NON-NLS-1$
+    assertEquals("Successful graceful closure aborted the provider", 0, connection.abortCount.get()); //$NON-NLS-1$
+  }
+
+  public void testConcurrentExplicitAndAutomaticGracefulCloseStartsProviderOnce() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    connection.suppressGracefulCloseNotification = true;
+    TestConnector connector = activate(connection);
+    connector.closeGracefully();
+    AtomicReference<Throwable> deactivationFailure = new AtomicReference<>();
+    Thread deactivation = new Thread(() -> {
+      try
+      {
+        LifecycleUtil.deactivate(connector);
+      }
+      catch (Throwable ex)
+      {
+        deactivationFailure.set(ex);
+      }
+    }, "MessageConnectorTest concurrent graceful close"); //$NON-NLS-1$
+
+    deactivation.start();
+    try
+    {
+      assertTrue("The provider close did not start", connection.gracefulCloseEntered.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+      assertEquals("Explicit and automatic close both started the provider handshake", 1, connection.gracefulCloseCount.get()); //$NON-NLS-1$
+      connection.listener.closed(null);
+      deactivation.join(5000);
+
+      assertFalse("Deactivation did not complete after the close callback", deactivation.isAlive()); //$NON-NLS-1$
+      assertNull(deactivationFailure.get());
+      assertEquals("Successful graceful closure aborted the provider", 0, connection.abortCount.get()); //$NON-NLS-1$
+    }
+    finally
+    {
+      if (deactivation.isAlive())
+      {
+        connection.listener.closed(null);
+        deactivation.join(5000);
+      }
+
+      LifecycleUtil.deactivate(connector);
+    }
+  }
+
+  public void testRegularDeactivateDrainsTheFinalSendBeforeProviderClosure() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    TestConnector connector = activate(connection);
+    IBuffer buffer = enqueue(connector, connector.getControlChannel());
+    assertTrue("The pending message was not submitted", connection.sent.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+
+    AtomicReference<Throwable> deactivationFailure = new AtomicReference<>();
+    Thread deactivation = new Thread(() -> {
+      try
+      {
+        LifecycleUtil.deactivate(connector);
+      }
+      catch (Throwable ex)
+      {
+        deactivationFailure.set(ex);
+      }
+    }, "MessageConnectorTest graceful deactivation"); //$NON-NLS-1$
+
+    deactivation.start();
+    try
+    {
+      assertTrue("Deactivation did not enter its lifecycle hook", connector.deactivationEntered.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+      assertFalse("Provider closure began while a send was still pending", connection.gracefulCloseRequested); //$NON-NLS-1$
+
+      connection.complete();
+      deactivation.join(5000);
+
+      assertFalse("Deactivation did not finish after terminal closure", deactivation.isAlive()); //$NON-NLS-1$
+      assertNull(deactivationFailure.get());
+      assertTrue("Graceful closure did not progress after the final send completion", connection.gracefulCloseRequested); //$NON-NLS-1$
+      assertEquals("Successful graceful closure aborted the provider", 0, connection.abortCount.get()); //$NON-NLS-1$
+      assertReleased(buffer);
+    }
+    finally
+    {
+      if (deactivation.isAlive())
+      {
+        connection.complete();
+        deactivation.join(5000);
+      }
+
+      LifecycleUtil.deactivate(connector);
+    }
+  }
+
+  public void testAutomaticGracefulCloseTimeoutFallsBackToAbort() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    connection.suppressGracefulCloseNotification = true;
+    TestConnector connector = activate(connection);
+    connector.setGracefulCloseTimeout(50);
+
+    LifecycleUtil.deactivate(connector);
+
+    assertTrue("Automatic shutdown did not initiate provider graceful closure", connection.gracefulCloseRequested); //$NON-NLS-1$
+    assertEquals("Timeout did not fall back to provider abort", 1, connection.abortCount.get()); //$NON-NLS-1$
+  }
+
+  public void testZeroGracefulCloseTimeoutAbortsImmediately() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    TestConnector connector = activate(connection);
+    connector.setGracefulCloseTimeout(0);
+
+    LifecycleUtil.deactivate(connector);
+
+    assertFalse("Zero timeout unexpectedly requested graceful closure", connection.gracefulCloseRequested); //$NON-NLS-1$
+    assertEquals("Zero timeout did not abort exactly once", 1, connection.abortCount.get()); //$NON-NLS-1$
+  }
+
+  public void testInterruptedGracefulCloseWaitRestoresInterruptStatus() throws Exception
+  {
+    MemoryConnection connection = new MemoryConnection();
+    connection.suppressGracefulCloseNotification = true;
+    TestConnector connector = activate(connection);
+    connector.setGracefulCloseTimeout(10000);
+    AtomicBoolean interruptRestored = new AtomicBoolean();
+    Thread deactivation = new Thread(() -> {
+      LifecycleUtil.deactivate(connector);
+      interruptRestored.set(Thread.currentThread().isInterrupted());
+    }, "MessageConnectorTest interrupted graceful deactivation"); //$NON-NLS-1$
+
+    deactivation.start();
+    try
+    {
+      assertTrue("Provider graceful closure was not entered", connection.gracefulCloseEntered.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+      deactivation.interrupt();
+      deactivation.join(5000);
+
+      assertFalse("Interrupted deactivation did not finish", deactivation.isAlive()); //$NON-NLS-1$
+      assertTrue("Deactivation did not preserve the interrupt status", interruptRestored.get()); //$NON-NLS-1$
+      assertEquals("Interrupted deactivation did not abort the provider", 1, connection.abortCount.get()); //$NON-NLS-1$
+    }
+    finally
+    {
+      if (deactivation.isAlive())
+      {
+        deactivation.interrupt();
+        deactivation.join(5000);
+      }
+
+      LifecycleUtil.deactivate(connector);
+    }
+  }
+
   public void testDataFrameWaitsForPrecedingControlChannelRegistration() throws Exception
   {
     MemoryConnection connection = new MemoryConnection();
@@ -512,6 +690,7 @@ public class MessageConnectorTest extends AbstractOMTest
     RuntimeException abortFailure = new IllegalStateException("controlled abort failure"); //$NON-NLS-1$
     failedConnection.abortFailure = abortFailure;
     TestConnector connector = new TestConnector();
+    connector.setGracefulCloseTimeout(0);
     CountingBufferProvider bufferProvider = new CountingBufferProvider(Net4jUtil.createBufferFactory((short)128));
     connector.getConfig().setBufferProvider(bufferProvider);
     connector.setConnection(failedConnection);
@@ -614,10 +793,24 @@ public class MessageConnectorTest extends AbstractOMTest
     LifecycleUtil.activate(connector);
     connector.waitForConnection(5000);
     assertEquals(ConnectorState.CONNECTED, connector.getState());
+
+    IChannel replacementChannel = connector.openInverse((short)-80);
+    CountDownLatch replacementFrameReceived = new CountDownLatch(1);
+    replacementChannel.setReceiveHandler(buffer -> {
+      buffer.release();
+      replacementFrameReceived.countDown();
+    });
+    secondConnection.receive(dataFrame((short)-80), () -> {
+    });
+    assertTrue("The replacement generation did not establish receive state", replacementFrameReceived.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+    int replacementReceiveQueueCount = connector.getReceiveQueueCountForTest();
+
     firstConnection.listener.ready();
     firstConnection.listener.writable();
     firstConnection.listener.closed(new IllegalStateException("stale")); //$NON-NLS-1$
     assertTrue(connector.isActive());
+    assertEquals("An old terminal callback detached replacement-generation receive state", replacementReceiveQueueCount,
+        connector.getReceiveQueueCountForTest());
 
     IBuffer pending = enqueue(connector, connector.getControlChannel());
     assertTrue("Queued message was not submitted", secondConnection.sent.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
@@ -627,6 +820,108 @@ public class MessageConnectorTest extends AbstractOMTest
     awaitInactive(connector);
     assertTrue(secondConnection.gracefulCloseRequested);
     assertReleased(pending);
+  }
+
+  public void testLateOldTerminalCallbackCannotDetachReplacementReceiveState() throws Exception
+  {
+    MemoryConnection oldConnection = new MemoryConnection();
+    TestConnector connector = activate(oldConnection);
+    connector.setGracefulCloseTimeout(0);
+    IMessageConnection.Listener oldListener = oldConnection.listener;
+    CountDownLatch firstFrameEntered = new CountDownLatch(1);
+    CountDownLatch resumeFirstFrame = new CountDownLatch(1);
+    IChannel oldChannel = connector.openInverse((short)-81);
+    oldChannel.setReceiveHandler(buffer -> {
+      try
+      {
+        firstFrameEntered.countDown();
+        if (!resumeFirstFrame.await(5, TimeUnit.SECONDS))
+        {
+          throw new AssertionError("The first receive handler did not resume"); //$NON-NLS-1$
+        }
+      }
+      catch (InterruptedException ex)
+      {
+        Thread.currentThread().interrupt();
+        throw new AssertionError(ex);
+      }
+      finally
+      {
+        buffer.release();
+      }
+    });
+
+    oldConnection.receive(dataFrame((short)-81), () -> {
+    });
+    assertTrue("The first old-generation frame did not enter its handler", firstFrameEntered.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+
+    CountDownLatch oldCleanupPaused = new CountDownLatch(1);
+    CountDownLatch resumeOldCleanup = new CountDownLatch(1);
+    oldConnection.receive(dataFrame((short)-81), () -> {
+      oldCleanupPaused.countDown();
+      try
+      {
+        if (!resumeOldCleanup.await(5, TimeUnit.SECONDS))
+        {
+          throw new AssertionError("The old receive-buffer release did not resume"); //$NON-NLS-1$
+        }
+      }
+      catch (InterruptedException ex)
+      {
+        Thread.currentThread().interrupt();
+        throw new AssertionError(ex);
+      }
+    });
+
+    AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
+    Thread oldTerminal = new Thread(() -> {
+      try
+      {
+        oldListener.closed(new IllegalStateException("old generation closed")); //$NON-NLS-1$
+      }
+      catch (Throwable ex)
+      {
+        callbackFailure.set(ex);
+      }
+    }, "Old-generation terminal callback"); //$NON-NLS-1$
+    oldTerminal.start();
+
+    try
+    {
+      assertTrue("Old terminal processing did not reach receive-buffer cleanup", oldCleanupPaused.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+      LifecycleUtil.deactivate(connector);
+
+      MemoryConnection replacement = new MemoryConnection();
+      connector.setConnection(replacement);
+      LifecycleUtil.activate(connector);
+      connector.waitForConnection(5000);
+
+      IChannel replacementChannel = connector.openInverse((short)-82);
+      CountDownLatch replacementFrameReceived = new CountDownLatch(1);
+      replacementChannel.setReceiveHandler(buffer -> {
+        buffer.release();
+        replacementFrameReceived.countDown();
+      });
+      replacement.receive(dataFrame((short)-82), () -> {
+      });
+      assertTrue("Replacement generation did not install receive state", replacementFrameReceived.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
+      int receiveQueueCount = connector.getReceiveQueueCountForTest();
+
+      resumeOldCleanup.countDown();
+      oldTerminal.join(5000);
+
+      assertFalse("Old terminal callback did not finish", oldTerminal.isAlive()); //$NON-NLS-1$
+      assertNull(callbackFailure.get());
+      assertTrue("Old terminal callback deactivated the replacement generation", connector.isActive()); //$NON-NLS-1$
+      assertEquals("Old terminal callback detached replacement receive queues", receiveQueueCount, connector.getReceiveQueueCountForTest()); //$NON-NLS-1$
+    }
+    finally
+    {
+      resumeFirstFrame.countDown();
+      resumeOldCleanup.countDown();
+      oldTerminal.join(5000);
+      LifecycleUtil.deactivate(connector);
+    }
   }
 
   public void testFailureDuringActivationCleansUpAndAllowsNewConnection() throws Exception
@@ -662,6 +957,7 @@ public class MessageConnectorTest extends AbstractOMTest
     oldConnection.blockStart = true;
     oldConnection.autoReadyOnStart = false;
     TestConnector connector = new TestConnector();
+    connector.setGracefulCloseTimeout(0);
     connector.getConfig().setBufferProvider(Net4jUtil.createBufferFactory((short)128));
     connector.setConnection(oldConnection);
     AtomicReference<Throwable> oldActivationFailure = new AtomicReference<>();
@@ -723,6 +1019,7 @@ public class MessageConnectorTest extends AbstractOMTest
     oldConnection.autoReadyOnStart = false;
     oldConnection.startFailure = new IllegalStateException("obsolete start failure"); //$NON-NLS-1$
     TestConnector connector = new TestConnector();
+    connector.setGracefulCloseTimeout(0);
     connector.getConfig().setBufferProvider(Net4jUtil.createBufferFactory((short)128));
     connector.setConnection(oldConnection);
     AtomicReference<Throwable> oldActivationFailure = new AtomicReference<>();
@@ -784,18 +1081,6 @@ public class MessageConnectorTest extends AbstractOMTest
     }
 
     assertTrue(newConnection.aborted);
-  }
-
-  private static void activateAndCapture(TestConnector connector, AtomicReference<Throwable> failure)
-  {
-    try
-    {
-      LifecycleUtil.activate(connector);
-    }
-    catch (Throwable ex)
-    {
-      failure.set(ex);
-    }
   }
 
   public void testImmediateCompletionAndDeferredShutdownOwnership() throws Exception
@@ -1033,6 +1318,7 @@ public class MessageConnectorTest extends AbstractOMTest
   {
     MemoryConnection firstConnection = new MemoryConnection();
     TestConnector connector = new TestConnector();
+    connector.setGracefulCloseTimeout(0);
     connector.getConfig().setBufferProvider(Net4jUtil.createBufferFactory((short)128));
     connector.setConnection(firstConnection);
     CountDownLatch firstConnectedEvent = new CountDownLatch(1);
@@ -1113,6 +1399,7 @@ public class MessageConnectorTest extends AbstractOMTest
   {
     MemoryConnection connection = new MemoryConnection();
     TestConnector connector = activate(connection);
+    connector.setGracefulCloseTimeout(0);
     try
     {
       IChannel channel = connector.openInverse((short)-42);
@@ -1141,6 +1428,7 @@ public class MessageConnectorTest extends AbstractOMTest
   {
     MemoryConnection connection = new MemoryConnection();
     TestConnector connector = new TestConnector();
+    connector.setGracefulCloseTimeout(0);
     connector.getConfig().setBufferProvider(Net4jUtil.createBufferFactory((short)128));
     connector.setConnection(connection);
     CountDownLatch deactivated = new CountDownLatch(1);
@@ -1280,73 +1568,6 @@ public class MessageConnectorTest extends AbstractOMTest
       connector.removeListener(stateListener);
       LifecycleUtil.deactivate(connector);
     }
-  }
-
-  private static Negotiator<IChallengeResponse.State, IChallengeResponse.Event> createDeferredNegotiator()
-  {
-    return new Negotiator<>(IChallengeResponse.State.class, IChallengeResponse.Event.class, IChallengeResponse.State.INITIAL, IChallengeResponse.State.SUCCESS,
-        IChallengeResponse.State.FAILURE, IChallengeResponse.Event.START, IChallengeResponse.Event.BUFFER, true)
-    {
-      {
-        init(IChallengeResponse.State.INITIAL, IChallengeResponse.Event.START, (context, state, event, buffer) -> {
-          ByteBuffer challenge = context.getBuffer();
-          challenge.put((byte)0x42);
-          context.transmitBuffer(challenge);
-          context.setState(IChallengeResponse.State.CHALLENGE);
-        });
-        init(IChallengeResponse.State.CHALLENGE, IChallengeResponse.Event.BUFFER,
-            (context, state, event, buffer) -> context.setState(IChallengeResponse.State.SUCCESS));
-      }
-
-      @Override
-      protected IChallengeResponse.State getState(INegotiationContext context)
-      {
-        return (IChallengeResponse.State)context.getState();
-      }
-
-      @Override
-      protected void setState(INegotiationContext context, IChallengeResponse.State state)
-      {
-        context.setState(state);
-      }
-    };
-  }
-
-  private static ByteBuffer negotiationFrame()
-  {
-    ByteBuffer frame = ByteBuffer.allocate(IBuffer.HEADER_SIZE + 2).order(ByteOrder.BIG_ENDIAN);
-    frame.position(IBuffer.HEADER_SIZE);
-    frame.put(SchedulingConnector.CONTROL_OPCODE_NEGOTIATION).put((byte)0x43);
-    int messageSize = frame.position();
-    frame.putShort(IBuffer.CHANNEL_ID_POS, SchedulingConnector.CONTROL_CHANNEL_ID);
-    frame.putShort(IBuffer.PAYLOAD_SIZE_POS, (short)(messageSize - IBuffer.HEADER_SIZE));
-    frame.position(0);
-    frame.limit(messageSize);
-    return frame;
-  }
-
-  private static Negotiator<IChallengeResponse.State, IChallengeResponse.Event> createNegotiator(boolean success)
-  {
-    IChallengeResponse.State target = success ? IChallengeResponse.State.SUCCESS : IChallengeResponse.State.FAILURE;
-    return new Negotiator<>(IChallengeResponse.State.class, IChallengeResponse.Event.class, IChallengeResponse.State.INITIAL, IChallengeResponse.State.SUCCESS,
-        IChallengeResponse.State.FAILURE, IChallengeResponse.Event.START, IChallengeResponse.Event.BUFFER, true)
-    {
-      {
-        init(IChallengeResponse.State.INITIAL, IChallengeResponse.Event.START, target);
-      }
-
-      @Override
-      protected IChallengeResponse.State getState(INegotiationContext context)
-      {
-        return (IChallengeResponse.State)context.getState();
-      }
-
-      @Override
-      protected void setState(INegotiationContext context, IChallengeResponse.State state)
-      {
-        context.setState(state);
-      }
-    };
   }
 
   public void testReceiveLeaseAndDemandReplenishment() throws Exception
@@ -1805,6 +2026,85 @@ public class MessageConnectorTest extends AbstractOMTest
     return connector;
   }
 
+  private static void activateAndCapture(TestConnector connector, AtomicReference<Throwable> failure)
+  {
+    try
+    {
+      LifecycleUtil.activate(connector);
+    }
+    catch (Throwable ex)
+    {
+      failure.set(ex);
+    }
+  }
+
+  private static Negotiator<IChallengeResponse.State, IChallengeResponse.Event> createDeferredNegotiator()
+  {
+    return new Negotiator<>(IChallengeResponse.State.class, IChallengeResponse.Event.class, IChallengeResponse.State.INITIAL, IChallengeResponse.State.SUCCESS,
+        IChallengeResponse.State.FAILURE, IChallengeResponse.Event.START, IChallengeResponse.Event.BUFFER, true)
+    {
+      {
+        init(IChallengeResponse.State.INITIAL, IChallengeResponse.Event.START, (context, state, event, buffer) -> {
+          ByteBuffer challenge = context.getBuffer();
+          challenge.put((byte)0x42);
+          context.transmitBuffer(challenge);
+          context.setState(IChallengeResponse.State.CHALLENGE);
+        });
+        init(IChallengeResponse.State.CHALLENGE, IChallengeResponse.Event.BUFFER,
+            (context, state, event, buffer) -> context.setState(IChallengeResponse.State.SUCCESS));
+      }
+
+      @Override
+      protected IChallengeResponse.State getState(INegotiationContext context)
+      {
+        return (IChallengeResponse.State)context.getState();
+      }
+
+      @Override
+      protected void setState(INegotiationContext context, IChallengeResponse.State state)
+      {
+        context.setState(state);
+      }
+    };
+  }
+
+  private static ByteBuffer negotiationFrame()
+  {
+    ByteBuffer frame = ByteBuffer.allocate(IBuffer.HEADER_SIZE + 2).order(ByteOrder.BIG_ENDIAN);
+    frame.position(IBuffer.HEADER_SIZE);
+    frame.put(SchedulingConnector.CONTROL_OPCODE_NEGOTIATION).put((byte)0x43);
+    int messageSize = frame.position();
+    frame.putShort(IBuffer.CHANNEL_ID_POS, SchedulingConnector.CONTROL_CHANNEL_ID);
+    frame.putShort(IBuffer.PAYLOAD_SIZE_POS, (short)(messageSize - IBuffer.HEADER_SIZE));
+    frame.position(0);
+    frame.limit(messageSize);
+    return frame;
+  }
+
+  private static Negotiator<IChallengeResponse.State, IChallengeResponse.Event> createNegotiator(boolean success)
+  {
+    IChallengeResponse.State target = success ? IChallengeResponse.State.SUCCESS : IChallengeResponse.State.FAILURE;
+    return new Negotiator<>(IChallengeResponse.State.class, IChallengeResponse.Event.class, IChallengeResponse.State.INITIAL, IChallengeResponse.State.SUCCESS,
+        IChallengeResponse.State.FAILURE, IChallengeResponse.Event.START, IChallengeResponse.Event.BUFFER, true)
+    {
+      {
+        init(IChallengeResponse.State.INITIAL, IChallengeResponse.Event.START, target);
+      }
+
+      @Override
+      protected IChallengeResponse.State getState(INegotiationContext context)
+      {
+        return (IChallengeResponse.State)context.getState();
+      }
+
+      @Override
+      protected void setState(INegotiationContext context, IChallengeResponse.State state)
+      {
+        context.setState(state);
+      }
+    };
+  }
+
   private static IBuffer enqueue(TestConnector connector, IChannel channel)
   {
     IBuffer buffer = connector.provideBuffer();
@@ -1931,6 +2231,8 @@ public class MessageConnectorTest extends AbstractOMTest
    */
   private static final class TestConnector extends MessageConnector
   {
+    private final CountDownLatch deactivationEntered = new CountDownLatch(1);
+
     private static final ExecutorService RECEIVE_EXECUTOR = Executors.newCachedThreadPool(runnable -> {
       Thread thread = new Thread(runnable, "MessageConnectorTest receive"); //$NON-NLS-1$
       thread.setDaemon(true);
@@ -1956,6 +2258,13 @@ public class MessageConnectorTest extends AbstractOMTest
     {
       super(zeroCopyBudget, copyBudget);
       getConfig().setReceiveExecutor(RECEIVE_EXECUTOR);
+    }
+
+    @Override
+    protected void doBeforeDeactivate() throws Exception
+    {
+      deactivationEntered.countDown();
+      super.doBeforeDeactivate();
     }
 
     private void setSkipPeerRegistration(boolean skipPeerRegistration)
@@ -2049,6 +2358,8 @@ public class MessageConnectorTest extends AbstractOMTest
 
     private final AtomicInteger abortCount = new AtomicInteger();
 
+    private final AtomicInteger gracefulCloseCount = new AtomicInteger();
+
     private final CountDownLatch firstAttempt = new CountDownLatch(1);
 
     private final CountDownLatch sent = new CountDownLatch(1);
@@ -2058,6 +2369,8 @@ public class MessageConnectorTest extends AbstractOMTest
     private final CountDownLatch firstPendingSend = new CountDownLatch(1);
 
     private final CountDownLatch secondPendingSend = new CountDownLatch(1);
+
+    private final CountDownLatch gracefulCloseEntered = new CountDownLatch(1);
 
     private final Queue<PendingSend> pending = new ArrayDeque<>();
 
@@ -2072,6 +2385,8 @@ public class MessageConnectorTest extends AbstractOMTest
     private volatile boolean aborted;
 
     private volatile boolean gracefulCloseRequested;
+
+    private volatile boolean suppressGracefulCloseNotification;
 
     private volatile boolean deferAbortCompletions;
 
@@ -2261,7 +2576,12 @@ public class MessageConnectorTest extends AbstractOMTest
     public void closeGracefully()
     {
       gracefulCloseRequested = true;
-      listener.closed(null);
+      gracefulCloseCount.incrementAndGet();
+      gracefulCloseEntered.countDown();
+      if (!suppressGracefulCloseNotification)
+      {
+        listener.closed(null);
+      }
     }
 
     @Override

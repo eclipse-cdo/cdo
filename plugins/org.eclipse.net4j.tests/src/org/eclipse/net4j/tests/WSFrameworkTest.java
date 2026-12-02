@@ -50,6 +50,7 @@ import org.eclipse.internal.net4j.ControlChannel;
 
 import org.eclipse.spi.net4j.InternalConnector;
 import org.eclipse.spi.net4j.MessageConnectionFactory;
+import org.eclipse.spi.net4j.MessageConnector;
 import org.eclipse.spi.net4j.MessageConnector.IMessageConnection;
 
 import java.io.BufferedInputStream;
@@ -416,6 +417,7 @@ public class WSFrameworkTest extends AbstractOMTest
       acceptor.accept(connection);
       assertEquals(1, acceptor.getAcceptedConnectors().length);
       IServerConnector connector = (IServerConnector)acceptor.getAcceptedConnectors()[0];
+      ((MessageConnector)connector).setGracefulCloseTimeout(0);
       assertEquals(Location.SERVER, connector.getLocation());
       assertSame(acceptor, connector.getAcceptor());
       assertEquals(1, connection.readyCallbacks.get());
@@ -428,6 +430,28 @@ public class WSFrameworkTest extends AbstractOMTest
     }
 
     assertEquals(1, connection.aborts.get());
+  }
+
+  public void testRegularAcceptorCloseGracefullyClosesAcceptedConnector() throws Exception
+  {
+    WSAcceptor acceptor = createAcceptor();
+    FakeMessageConnection connection = new FakeMessageConnection();
+
+    try
+    {
+      acceptor.accept(connection);
+      IServerConnector connector = (IServerConnector)acceptor.getAcceptedConnectors()[0];
+      connector.waitForConnection(5000);
+
+      acceptor.close();
+
+      assertEquals("Acceptor close did not request graceful transport closure", 1, connection.gracefulCloses.get()); //$NON-NLS-1$
+      assertEquals("Successful acceptor close aborted its accepted connector", 0, connection.aborts.get()); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(acceptor);
+    }
   }
 
   public void testJVMAcceptorTracksAndClosesItsServerConnector() throws Exception
@@ -472,6 +496,7 @@ public class WSFrameworkTest extends AbstractOMTest
       acceptor.accept(connection);
       assertEquals(1, acceptor.getAcceptedConnectors().length);
       WSServerConnector connector = (WSServerConnector)acceptor.getAcceptedConnectors()[0];
+      connector.setGracefulCloseTimeout(0);
       assertEquals(LifecycleState.ACTIVATING, LifecycleUtil.getLifecycleState(connector));
 
       Thread ready = new Thread(() -> connection.listener.ready(), "ws-deferred-ready"); //$NON-NLS-1$
@@ -522,6 +547,7 @@ public class WSFrameworkTest extends AbstractOMTest
     {
       acceptor.accept(connection);
       WSServerConnector connector = (WSServerConnector)acceptor.getAcceptedConnectors()[0];
+      connector.setGracefulCloseTimeout(0);
       connection.listener.ready();
       assertTrue("Control HELLO did not begin authentication negotiation", negotiationStarted.await(5, TimeUnit.SECONDS)); //$NON-NLS-1$
       assertEquals(ConnectorState.NEGOTIATING, connector.getState());
@@ -588,6 +614,7 @@ public class WSFrameworkTest extends AbstractOMTest
 
       FakeMessageConnection replacement = new FakeMessageConnection();
       connector.setConnection(replacement);
+      connector.setGracefulCloseTimeout(0);
       FutureTask<Throwable> reactivation = new FutureTask<>(() -> {
         try
         {
@@ -1519,6 +1546,7 @@ public class WSFrameworkTest extends AbstractOMTest
       public void prepareConnector(InternalConnector connector)
       {
         super.prepareConnector(connector);
+        ((MessageConnector)connector).setGracefulCloseTimeout(0);
         connector.addListener(new LifecycleEventAdapter()
         {
           @Override

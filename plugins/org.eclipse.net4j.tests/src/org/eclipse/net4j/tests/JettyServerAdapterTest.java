@@ -57,6 +57,96 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public class JettyServerAdapterTest extends AbstractOMTest
 {
+  public void testGracefulCloseDiscardsMultipleUncreditedMessagesAndContinuesDemand()
+  {
+    ControlledSession controlled = new ControlledSession();
+    IMessageConnection connection = createAdapter(fakeAcceptor());
+    AtomicInteger closed = new AtomicInteger();
+    AtomicInteger received = new AtomicInteger();
+    connection.start(new IMessageConnection.Listener()
+    {
+      @Override
+      public void ready()
+      {
+      }
+
+      @Override
+      public void received(ByteBuffer data, Runnable releaseAction)
+      {
+        received.incrementAndGet();
+        releaseAction.run();
+      }
+
+      @Override
+      public void writable()
+      {
+      }
+
+      @Override
+      public void closed(Throwable cause)
+      {
+        assertNull(cause);
+        closed.incrementAndGet();
+      }
+    });
+    ((Session.Listener)connection).onWebSocketOpen(controlled.session);
+    connection.closeGracefully();
+
+    deliverBinary(connection, controlled, validFrame(), new AtomicInteger());
+    assertEquals(2, controlled.demandCount);
+    deliverBinary(connection, controlled, validFrame(), new AtomicInteger());
+    assertEquals(3, controlled.demandCount);
+    deliverClose(connection, controlled);
+
+    assertEquals(0, received.get());
+    assertEquals(1, closed.get());
+  }
+
+  public void testGracefulCloseDeliversCreditedJettyMessageWithoutWaitingForLease()
+  {
+    ControlledSession controlled = new ControlledSession();
+    IMessageConnection connection = createAdapter(fakeAcceptor());
+    AtomicInteger closed = new AtomicInteger();
+    AtomicInteger received = new AtomicInteger();
+    connection.start(new IMessageConnection.Listener()
+    {
+      @Override
+      public void ready()
+      {
+      }
+
+      @Override
+      public void received(ByteBuffer data, Runnable releaseAction)
+      {
+        assertTrue(data.isReadOnly());
+        received.incrementAndGet();
+      }
+
+      @Override
+      public void writable()
+      {
+      }
+
+      @Override
+      public void closed(Throwable cause)
+      {
+        assertNull(cause);
+        closed.incrementAndGet();
+      }
+    });
+    ((Session.Listener)connection).onWebSocketOpen(controlled.session);
+    connection.request(1);
+    connection.closeGracefully();
+
+    AtomicInteger binaryCallbackCompletions = new AtomicInteger();
+    deliverBinary(connection, controlled, ByteBuffer.wrap(new byte[] { 0, 1 }), binaryCallbackCompletions);
+    assertEquals(1, binaryCallbackCompletions.get());
+    deliverClose(connection, controlled);
+
+    assertEquals(1, received.get());
+    assertEquals(1, closed.get());
+  }
+
   public void testInboundPayloadRemainsZeroCopyUntilNet4jBufferRelease()
   {
     ControlledSession controlled = new ControlledSession();
@@ -251,11 +341,11 @@ public class JettyServerAdapterTest extends AbstractOMTest
     }
   }
 
-  public void testGracefulCloseRejectsBinaryWithoutNet4jReceiveDemand()
+  public void testGracefulCloseDiscardsBinaryWithoutNet4jReceiveDemand()
   {
     ControlledSession controlled = new ControlledSession();
-    AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     AtomicReference<Throwable> closedCause = new AtomicReference<>();
+    AtomicInteger callbackSuccessCount = new AtomicInteger();
     IMessageConnection connection = createAdapter(fakeAcceptor());
     connection.start(new TestConnectionListener(closedCause, false));
 
@@ -265,12 +355,13 @@ public class JettyServerAdapterTest extends AbstractOMTest
       connection.closeGracefully();
       assertEquals("Graceful close requests Jetty demand to receive the peer close frame", 1, controlled.demandCount); //$NON-NLS-1$
 
-      ((Session.Listener)connection).onWebSocketBinary(ByteBuffer.wrap(new byte[] { 0x01 }), Callback.from(() -> {
-      }, callbackFailure::set));
+      deliverBinary(connection, controlled, validFrame(), callbackSuccessCount);
 
-      assertTrue(callbackFailure.get() instanceof IllegalStateException);
-      assertEquals("Jetty delivered a binary message without Net4j receive demand", callbackFailure.get().getMessage()); //$NON-NLS-1$
-      assertEquals("Unexpected WebSocket message", closedCause.get().getMessage()); //$NON-NLS-1$
+      assertEquals("Discarded payload must settle Jetty's callback immediately", 1, callbackSuccessCount.get()); //$NON-NLS-1$
+      assertEquals("Discarding must renew close-related callback demand", 2, controlled.demandCount); //$NON-NLS-1$
+      assertNull(closedCause.get());
+      deliverClose(connection, controlled);
+      assertNull(closedCause.get());
     }
     finally
     {
@@ -714,9 +805,45 @@ public class JettyServerAdapterTest extends AbstractOMTest
     return buffer;
   }
 
+  private static ByteBuffer validFrame()
+  {
+    IBuffer buffer = createBuffer();
+    ByteBuffer data = Net4jUtil.prepareForSending(buffer).duplicate();
+    byte[] bytes = new byte[data.remaining()];
+    data.get(bytes);
+    buffer.release();
+    return ByteBuffer.wrap(bytes);
+  }
+
   private static boolean isBufferReleased(IBuffer buffer)
   {
     return buffer.getState() == BufferState.RELEASED || buffer.getState() == BufferState.DISPOSED;
+  }
+
+  private static void deliverBinary(IMessageConnection connection, ControlledSession session, ByteBuffer payload, AtomicInteger completed)
+  {
+    if (!session.consumeDemand())
+    {
+      throw new AssertionError("Test delivered a Jetty callback without callback demand"); //$NON-NLS-1$
+    }
+
+    Callback callback = Callback.from(completed::incrementAndGet, failure -> {
+      throw new AssertionError(failure);
+    });
+    ((Session.Listener)connection).onWebSocketBinary(payload, callback);
+  }
+
+  private static void deliverClose(IMessageConnection connection, ControlledSession session)
+  {
+    if (!session.consumeDemand())
+    {
+      throw new AssertionError("Test delivered a Jetty close callback without callback demand"); //$NON-NLS-1$
+    }
+
+    ((Session.Listener)connection).onWebSocketClose(1000, "", Callback.from(() -> {
+    }, failure -> {
+      throw new AssertionError(failure);
+    }));
   }
 
   private static IMessageConnection createAdapter(IWSAcceptor acceptor)
@@ -830,6 +957,19 @@ public class JettyServerAdapterTest extends AbstractOMTest
 
     private int demandCount;
 
+    private int outstandingDemand;
+
+    private boolean consumeDemand()
+    {
+      if (outstandingDemand == 0)
+      {
+        return false;
+      }
+
+      --outstandingDemand;
+      return true;
+    }
+
     @Override
     public Object invoke(Object proxy, Method method, Object[] args)
     {
@@ -876,6 +1016,7 @@ public class JettyServerAdapterTest extends AbstractOMTest
 
       case "demand": //$NON-NLS-1$
         demandCount++;
+        outstandingDemand++;
         return null;
 
       case "toString": //$NON-NLS-1$

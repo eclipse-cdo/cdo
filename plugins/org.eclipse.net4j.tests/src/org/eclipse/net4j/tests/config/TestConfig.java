@@ -16,7 +16,6 @@ package org.eclipse.net4j.tests.config;
 
 import org.eclipse.net4j.acceptor.IAcceptor;
 import org.eclipse.net4j.connector.IConnector;
-import org.eclipse.net4j.connector.IServerConnector;
 import org.eclipse.net4j.internal.jvm.JVMAcceptorFactory;
 import org.eclipse.net4j.internal.jvm.JVMConnectorFactory;
 import org.eclipse.net4j.internal.tcp.TCPAcceptorFactory;
@@ -36,10 +35,6 @@ import org.eclipse.net4j.tcp.TCPUtil;
 import org.eclipse.net4j.tests.bundle.OM;
 import org.eclipse.net4j.util.container.IManagedContainer;
 import org.eclipse.net4j.util.factory.IFactory;
-import org.eclipse.net4j.util.lifecycle.ILifecycle;
-import org.eclipse.net4j.util.lifecycle.LifecycleEventAdapter;
-import org.eclipse.net4j.util.lifecycle.LifecycleState;
-import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 import org.eclipse.net4j.ws.IWSAcceptor;
 import org.eclipse.net4j.ws.IWSConnector;
 import org.eclipse.net4j.ws.WSSUtil;
@@ -59,9 +54,6 @@ import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.websocket.server.WebSocketUpgradeHandler;
-import org.eclipse.spi.net4j.AcceptorFactory;
-import org.eclipse.spi.net4j.ConnectorFactory;
-import org.eclipse.spi.net4j.MessageConnector;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -75,13 +67,6 @@ import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * @author Eike Stepper
@@ -128,20 +113,6 @@ public abstract class TestConfig
   }
 
   public void tearDown() throws Exception
-  {
-    // Do nothing.
-  }
-
-  /**
-   * Allows a transport-specific configuration to complete active connections before the test
-   * fixture deactivates its managed containers. The default implementation does nothing, so
-   * transports that do not require a special shutdown handshake retain their existing behavior.
-   *
-   * @param connectorContainer the existing client container
-   * @param acceptorContainer the existing server container
-   * @throws Exception if a transport-specific shutdown operation fails
-   */
-  protected void beforeContainerDeactivation(IManagedContainer connectorContainer, IManagedContainer acceptorContainer) throws Exception
   {
     // Do nothing.
   }
@@ -318,7 +289,7 @@ public abstract class TestConfig
     @Override
     public TestConfig createConfig()
     {
-      return new WebSocketConfig("ws")
+      return new WebSocketConfig()
       {
         private Server server;
 
@@ -493,7 +464,7 @@ public abstract class TestConfig
     @Override
     public TestConfig createConfig()
     {
-      return new WebSocketConfig("wss")
+      return new WebSocketConfig()
       {
         private Server server;
 
@@ -679,15 +650,12 @@ public abstract class TestConfig
    */
   private abstract static class WebSocketConfig extends TestConfig
   {
-    private final String transportType;
-
     private Duration serverIdleTimeout;
 
     private JDKWSOptions providerOptions;
 
-    public WebSocketConfig(String transportType)
+    public WebSocketConfig()
     {
-      this.transportType = transportType;
     }
 
     @Override
@@ -707,214 +675,6 @@ public abstract class TestConfig
       if (serverIdleTimeout != null)
       {
         upgradeHandler.getServerWebSocketContainer().setIdleTimeout(serverIdleTimeout);
-      }
-    }
-
-    @Override
-    protected void beforeContainerDeactivation(IManagedContainer connectorContainer, IManagedContainer acceptorContainer) throws Exception
-    {
-      if (connectorContainer == null || acceptorContainer == null)
-      {
-        return;
-      }
-
-      List<MessageConnector> clientConnectors = new ArrayList<>();
-      Set<String> acceptorNames = new HashSet<>();
-
-      for (Object element : connectorContainer.getElements(ConnectorFactory.PRODUCT_GROUP, transportType))
-      {
-        if (!(element instanceof IConnector))
-        {
-          throw new IllegalStateException("Connector product is not an IConnector: " + element); //$NON-NLS-1$
-        }
-
-        IConnector connector = (IConnector)element;
-        if (connector instanceof IServerConnector)
-        {
-          continue;
-        }
-
-        if (!LifecycleUtil.isActive(connector))
-        {
-          continue;
-        }
-
-        if (!(connector instanceof IWSConnector))
-        {
-          throw new IllegalStateException("Active connector in " + transportType + " fixture is not an IWSConnector: " + connector.getClass().getName()); //$NON-NLS-1$
-        }
-
-        IWSConnector wsConnector = (IWSConnector)connector;
-
-        if (!transportType.equals(wsConnector.getServiceURI().getScheme()))
-        {
-          throw new IllegalStateException("Active WebSocket connector uses an unexpected service scheme: " + wsConnector.getServiceURI()); //$NON-NLS-1$
-        }
-
-        if (!(connector instanceof MessageConnector))
-        {
-          throw new IllegalStateException("Active " + transportType + " connector is not a MessageConnector: " + connector.getClass().getName()); //$NON-NLS-1$
-        }
-
-        clientConnectors.add((MessageConnector)connector);
-        acceptorNames.add(wsConnector.getAcceptorName());
-      }
-
-      if (clientConnectors.isEmpty())
-      {
-        return;
-      }
-
-      List<IConnector> connections = new ArrayList<>(clientConnectors);
-
-      // An acceptor may already have been deactivated; the client close attempt remains bounded and container cleanup
-      // is the fallback.
-      for (Object element : acceptorContainer.getElements(AcceptorFactory.PRODUCT_GROUP, transportType))
-      {
-        if (!(element instanceof IAcceptor))
-        {
-          throw new IllegalStateException("Acceptor product is not an IAcceptor: " + element); //$NON-NLS-1$
-        }
-
-        IAcceptor acceptor = (IAcceptor)element;
-        if (!LifecycleUtil.isActive(acceptor))
-        {
-          continue;
-        }
-
-        if (!(acceptor instanceof IWSAcceptor))
-        {
-          throw new IllegalStateException("Active acceptor in " + transportType + " fixture is not an IWSAcceptor: " + acceptor.getClass().getName()); //$NON-NLS-1$
-        }
-
-        IWSAcceptor wsAcceptor = (IWSAcceptor)acceptor;
-        if (!transportType.equals(wsAcceptor.getType()))
-        {
-          throw new IllegalStateException("Active WebSocket acceptor has unexpected type: " + wsAcceptor.getType()); //$NON-NLS-1$
-        }
-
-        if (acceptorNames.contains(wsAcceptor.getName()))
-        {
-          for (IConnector serverConnector : wsAcceptor.getAcceptedConnectors())
-          {
-            if (LifecycleUtil.isActive(serverConnector))
-            {
-              if (!(serverConnector instanceof MessageConnector))
-              {
-                throw new IllegalStateException(
-                    "Active " + transportType + " server connector is not a MessageConnector: " + serverConnector.getClass().getName());
-              }
-
-              connections.add(serverConnector);
-            }
-          }
-        }
-      }
-
-      CountDownLatch deactivated = new CountDownLatch(connections.size());
-      List<IConnector> listenedConnectors = new ArrayList<>(connections.size());
-      List<LifecycleEventAdapter> listeners = new ArrayList<>(connections.size());
-
-      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-      Throwable failure = null;
-      boolean interrupted = false;
-
-      try
-      {
-        for (IConnector current : connections)
-        {
-          AtomicBoolean counted = new AtomicBoolean();
-
-          LifecycleEventAdapter listener = new LifecycleEventAdapter()
-          {
-            @Override
-            protected void onDeactivated(ILifecycle lifecycle)
-            {
-              if (LifecycleUtil.getLifecycleState(lifecycle) == LifecycleState.INACTIVE && counted.compareAndSet(false, true))
-              {
-                deactivated.countDown();
-              }
-            }
-          };
-
-          current.addListener(listener);
-          listenedConnectors.add(current);
-          listeners.add(listener);
-
-          if (LifecycleUtil.getLifecycleState(current) == LifecycleState.INACTIVE && counted.compareAndSet(false, true))
-          {
-            deactivated.countDown();
-          }
-        }
-
-        for (MessageConnector connector : clientConnectors)
-        {
-          try
-          {
-            connector.closeGracefully();
-          }
-          catch (RuntimeException | Error ex)
-          {
-            failure = addFailure(failure, ex);
-          }
-        }
-
-        if (failure != null)
-        {
-          if (failure instanceof RuntimeException)
-          {
-            throw (RuntimeException)failure;
-          }
-
-          throw (Error)failure;
-        }
-
-        long remaining = deadline - System.nanoTime();
-
-        if (deactivated.getCount() != 0 && remaining > 0)
-        {
-          deactivated.await(remaining, TimeUnit.NANOSECONDS);
-        }
-
-        // Any connectors that remain active are forcibly closed by the caller's container deactivation.
-      }
-      catch (InterruptedException ex)
-      {
-        interrupted = true;
-        failure = ex;
-      }
-      catch (RuntimeException | Error ex)
-      {
-        failure = ex;
-      }
-      finally
-      {
-        for (int i = 0; i < listeners.size(); i++)
-        {
-          try
-          {
-            listenedConnectors.get(i).removeListener(listeners.get(i));
-          }
-          catch (RuntimeException | Error ex)
-          {
-            failure = addFailure(failure, ex);
-          }
-        }
-      }
-
-      if (interrupted)
-      {
-        Thread.currentThread().interrupt();
-      }
-
-      if (failure != null)
-      {
-        if (failure instanceof Exception)
-        {
-          throw (Exception)failure;
-        }
-
-        throw (Error)failure;
       }
     }
 
@@ -963,15 +723,5 @@ public abstract class TestConfig
       }
     }
 
-    private static Throwable addFailure(Throwable failure, Throwable additionalFailure)
-    {
-      if (failure == null)
-      {
-        return additionalFailure;
-      }
-
-      failure.addSuppressed(additionalFailure);
-      return failure;
-    }
   }
 }

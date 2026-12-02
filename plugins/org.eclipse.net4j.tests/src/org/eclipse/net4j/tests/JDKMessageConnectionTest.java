@@ -35,9 +35,6 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -367,9 +364,9 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     setListener(connection, listener);
     connection.onOpen(socket.webSocket);
 
-    connection.onBinary(socket.webSocket, ByteBuffer.wrap(new byte[] { 0, 1 }), false);
+    deliverBinary(connection, socket, ByteBuffer.wrap(new byte[] { 0, 1 }), false);
     assertEquals(2, socket.requestCount);
-    connection.onBinary(socket.webSocket, ByteBuffer.wrap(new byte[] { 0, 1, 0x42 }), true);
+    deliverBinary(connection, socket, ByteBuffer.wrap(new byte[] { 0, 1, 0x42 }), true);
     assertEquals(1, deliveries.get());
     assertEquals(5, received.get().remaining());
     assertEquals(2, socket.requestCount);
@@ -383,11 +380,94 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     RecordingListener oversizedListener = new RecordingListener(new AtomicInteger());
     JDKWebSocketMessageConnection oversized = createConnection(oversizedSocket, oversizedListener);
     oversized.request(1);
-    oversized.onBinary(oversizedSocket.webSocket, ByteBuffer.allocate(Short.MAX_VALUE), false);
-    oversized.onBinary(oversizedSocket.webSocket, ByteBuffer.wrap(new byte[] { 1 }), true);
+    deliverBinary(oversized, oversizedSocket, ByteBuffer.allocate(Short.MAX_VALUE), false);
+    deliverBinary(oversized, oversizedSocket, ByteBuffer.wrap(new byte[] { 1 }), true);
     assertEquals(0, oversizedListener.received.get());
     assertEquals(1, oversizedListener.closed.get());
     assertTrue(oversizedSocket.aborted);
+  }
+
+  public void testGracefulCloseDiscardsMultipleUncreditedBinaryMessagesAndContinuesDemand() throws Exception
+  {
+    FakeWebSocket socket = new FakeWebSocket();
+    RecordingListener listener = new RecordingListener(new AtomicInteger());
+    JDKWebSocketMessageConnection connection = createConnection(socket, listener);
+
+    connection.closeGracefully();
+    deliverBinary(connection, socket, validFrame(), true);
+    assertEquals("Discarding an uncredited message must renew callback demand", 2, socket.requestCount); //$NON-NLS-1$
+    deliverBinary(connection, socket, validFrame(), true);
+    assertEquals("A second uncredited message must also renew callback demand", 3, socket.requestCount); //$NON-NLS-1$
+    deliverClose(connection, socket);
+
+    assertEquals(0, listener.received.get());
+    assertEquals(1, listener.closed.get());
+    assertFalse(socket.aborted);
+  }
+
+  public void testGracefulCloseDiscardsFragmentedUncreditedMessageAndReportsClose() throws Exception
+  {
+    FakeWebSocket socket = new FakeWebSocket();
+    RecordingListener listener = new RecordingListener(new AtomicInteger());
+    JDKWebSocketMessageConnection connection = createConnection(socket, listener);
+
+    connection.closeGracefully();
+    ByteBuffer frame = validFrame();
+    ByteBuffer firstFragment = frame.slice();
+    firstFragment.limit(2);
+    deliverBinary(connection, socket, firstFragment, false);
+    frame.position(2);
+    deliverBinary(connection, socket, frame.slice(), true);
+    deliverClose(connection, socket);
+
+    assertEquals(0, listener.received.get());
+    assertEquals(1, listener.closed.get());
+    assertFalse(socket.aborted);
+  }
+
+  public void testGracefulCloseDeliversCreditedMessageAndDoesNotWaitForLeaseRelease() throws Exception
+  {
+    FakeWebSocket socket = new FakeWebSocket();
+    RecordingListener listener = new RecordingListener(new AtomicInteger());
+    JDKWebSocketMessageConnection connection = createConnection(socket, listener);
+    connection.request(1);
+    connection.closeGracefully();
+
+    deliverBinary(connection, socket, validFrame(), true);
+    deliverClose(connection, socket);
+
+    assertEquals(1, listener.received.get());
+    assertEquals(1, listener.closed.get());
+  }
+
+  public void testExceptionalSendCloseCompletionTerminatesConnection() throws Exception
+  {
+    FakeWebSocket socket = new FakeWebSocket();
+    socket.closeCompletion = new CompletableFuture<>();
+    RecordingListener listener = new RecordingListener(new AtomicInteger());
+    JDKWebSocketMessageConnection connection = createConnection(socket, listener);
+
+    connection.closeGracefully();
+    assertEquals(1, socket.sendCloseCount);
+    socket.closeCompletion.completeExceptionally(new IllegalStateException("controlled sendClose failure")); //$NON-NLS-1$
+
+    assertEquals(1, listener.closed.get());
+    assertTrue(socket.aborted);
+  }
+
+  public void testAbortDiscardsUncreditedPendingBinaryFrame() throws Exception
+  {
+    FakeWebSocket socket = new FakeWebSocket();
+    RecordingListener listener = new RecordingListener(new AtomicInteger());
+    JDKWebSocketMessageConnection connection = createConnection(socket, listener);
+
+    connection.closeGracefully();
+    deliverBinary(connection, socket, validFrame(), true);
+    connection.abort();
+    connection.request(1);
+
+    assertEquals(0, listener.received.get());
+    assertEquals(1, listener.closed.get());
   }
 
   public void testPingUsesAutomaticPongAndDoesNotReactivateTerminatedConnection() throws Exception
@@ -419,8 +499,8 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     JDKWebSocketMessageConnection connection = createConnection(socket, listener, options);
     connection.request(1);
 
-    connection.onBinary(socket.webSocket, ByteBuffer.wrap(new byte[] { 0, 1, 0, 1 }), false);
-    connection.onBinary(socket.webSocket, ByteBuffer.wrap(new byte[] { 0, 1, 0 }), true);
+    deliverBinary(connection, socket, ByteBuffer.wrap(new byte[] { 0, 1, 0, 1 }), false);
+    deliverBinary(connection, socket, ByteBuffer.wrap(new byte[] { 0, 1, 0 }), true);
 
     assertEquals(0, listener.received.get());
     assertEquals(1, listener.closed.get());
@@ -440,7 +520,7 @@ public class JDKMessageConnectionTest extends AbstractOMTest
 
     try
     {
-      connection.onBinary(socket.webSocket, frame, true);
+      deliverBinary(connection, socket, frame, true);
     }
     finally
     {
@@ -671,6 +751,26 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     return createConnection(socket, listener, JDKWSOptions.defaults());
   }
 
+  private static void deliverBinary(JDKWebSocketMessageConnection connection, FakeWebSocket socket, ByteBuffer data, boolean last)
+  {
+    if (!socket.consumeCallbackDemand())
+    {
+      throw new AssertionError("Test delivered a WebSocket callback without callback demand"); //$NON-NLS-1$
+    }
+
+    connection.onBinary(socket.webSocket, data, last);
+  }
+
+  private static void deliverClose(JDKWebSocketMessageConnection connection, FakeWebSocket socket)
+  {
+    if (!socket.consumeCallbackDemand())
+    {
+      throw new AssertionError("Test delivered a WebSocket close callback without callback demand"); //$NON-NLS-1$
+    }
+
+    connection.onClose(socket.webSocket, WebSocket.NORMAL_CLOSURE, ""); //$NON-NLS-1$
+  }
+
   private static JDKWebSocketMessageConnection createConnection(FakeWebSocket socket, IMessageConnection.Listener listener, JDKWSOptions options)
       throws Exception
   {
@@ -708,6 +808,16 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     IBuffer buffer = provider.provideBuffer();
     buffer.startPutting((short)1).put((byte)0x44);
     return buffer;
+  }
+
+  private static ByteBuffer validFrame()
+  {
+    IBuffer buffer = createBuffer();
+    ByteBuffer data = Net4jUtil.prepareForSending(buffer).duplicate();
+    byte[] bytes = new byte[data.remaining()];
+    data.get(bytes);
+    buffer.release();
+    return ByteBuffer.wrap(bytes);
   }
 
   private static IMessageConnection.SendCallback callback(IBuffer buffer, AtomicInteger completed, AtomicInteger failed)
@@ -838,21 +948,25 @@ public class JDKMessageConnectionTest extends AbstractOMTest
    *
    * @author Eike Stepper
    */
-  private static final class FakeWebSocket implements InvocationHandler
+  private static final class FakeWebSocket implements WebSocket
   {
     private final Queue<CompletableFuture<WebSocket>> sends = new ArrayDeque<>();
 
-    private final WebSocket webSocket = (WebSocket)Proxy.newProxyInstance(WebSocket.class.getClassLoader(), new Class<?>[] { WebSocket.class }, this);
+    private final WebSocket webSocket = this;
 
     private int sendCount;
 
     private int requestCount;
+
+    private int callbackDemand;
 
     private int sendPongCount;
 
     private final CountDownLatch pongSent = new CountDownLatch(1);
 
     private int sendCloseCount;
+
+    private CompletableFuture<WebSocket> closeCompletion;
 
     private CompletableFuture<WebSocket> pongCompletion;
 
@@ -869,68 +983,103 @@ public class JDKMessageConnectionTest extends AbstractOMTest
     private final CountDownLatch releaseSend = new CountDownLatch(1);
 
     @Override
-    public Object invoke(Object proxy, Method method, Object[] args)
+    public CompletableFuture<WebSocket> sendBinary(ByteBuffer data, boolean last)
     {
-      switch (method.getName())
+      ++sendCount;
+      if (blockSend)
       {
-      case "sendBinary": //$NON-NLS-1$
-        ++sendCount;
-        if (blockSend)
+        sendEntered.countDown();
+        try
         {
-          sendEntered.countDown();
-          try
-          {
-            releaseSend.await();
-          }
-          catch (InterruptedException ex)
-          {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(ex);
-          }
+          releaseSend.await();
         }
-
-        if (synchronousSendFailure != null)
+        catch (InterruptedException ex)
         {
-          RuntimeException failure = synchronousSendFailure;
-          synchronousSendFailure = null;
-          synchronousThrowCount.incrementAndGet();
-          throw failure;
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException(ex);
         }
-
-        CompletableFuture<WebSocket> send = new CompletableFuture<>();
-        sends.add(send);
-        return send;
-
-      case "request": //$NON-NLS-1$
-        requestCount += (Long)args[0];
-        return null;
-
-      case "sendPong": //$NON-NLS-1$
-        ++sendPongCount;
-        pongSent.countDown();
-        return pongCompletion == null ? CompletableFuture.completedFuture(webSocket) : pongCompletion;
-
-      case "abort": //$NON-NLS-1$
-        aborted = true;
-        return null;
-
-      case "sendClose": //$NON-NLS-1$
-        ++sendCloseCount;
-        return CompletableFuture.completedFuture(webSocket);
-
-      case "getSubprotocol": //$NON-NLS-1$
-        return ""; //$NON-NLS-1$
-
-      case "isInputClosed": //$NON-NLS-1$
-      case "isOutputClosed": //$NON-NLS-1$
-        return false;
-
-      case "toString": //$NON-NLS-1$
-        return "FakeWebSocket"; //$NON-NLS-1$
-
-      default:
-        throw new UnsupportedOperationException(method.getName());
       }
+
+      if (synchronousSendFailure != null)
+      {
+        RuntimeException failure = synchronousSendFailure;
+        synchronousSendFailure = null;
+        synchronousThrowCount.incrementAndGet();
+        throw failure;
+      }
+
+      CompletableFuture<WebSocket> send = new CompletableFuture<>();
+      sends.add(send);
+      return send;
+    }
+
+    @Override
+    public void request(long n)
+    {
+      requestCount += n;
+      callbackDemand += Math.toIntExact(n);
+    }
+
+    private boolean consumeCallbackDemand()
+    {
+      if (callbackDemand == 0)
+      {
+        return false;
+      }
+
+      --callbackDemand;
+      return true;
+    }
+
+    @Override
+    public CompletableFuture<WebSocket> sendPong(ByteBuffer message)
+    {
+      ++sendPongCount;
+      pongSent.countDown();
+      return pongCompletion == null ? CompletableFuture.completedFuture(webSocket) : pongCompletion;
+    }
+
+    @Override
+    public void abort()
+    {
+      aborted = true;
+    }
+
+    @Override
+    public CompletableFuture<WebSocket> sendClose(int statusCode, String reason)
+    {
+      ++sendCloseCount;
+      return closeCompletion == null ? CompletableFuture.completedFuture(webSocket) : closeCompletion;
+    }
+
+    @Override
+    public String getSubprotocol()
+    {
+      return ""; //$NON-NLS-1$
+    }
+
+    @Override
+    public boolean isInputClosed()
+    {
+      return false;
+    }
+
+    @Override
+    public boolean isOutputClosed()
+    {
+      return false;
+    }
+
+    @Override
+    public CompletableFuture<WebSocket> sendText(CharSequence data, boolean last)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public CompletableFuture<WebSocket> sendPing(ByteBuffer message)
+    {
+      throw new UnsupportedOperationException();
     }
 
     private void completeNext(Throwable failure)

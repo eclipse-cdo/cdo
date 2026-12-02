@@ -48,11 +48,9 @@ import org.eclipse.net4j.util.factory.IFactory;
 import org.eclipse.net4j.util.io.IOUtil;
 import org.eclipse.net4j.util.lifecycle.ILifecycle;
 import org.eclipse.net4j.util.lifecycle.LifecycleEventAdapter;
-import org.eclipse.net4j.util.lifecycle.LifecycleState;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 import org.eclipse.net4j.util.security.IPasswordCredentialsProvider;
 import org.eclipse.net4j.ws.IWSAcceptor;
-import org.eclipse.net4j.ws.IWSConnector;
 import org.eclipse.net4j.ws.WSSUtil;
 import org.eclipse.net4j.ws.WSUtil;
 import org.eclipse.net4j.ws.jdk.JDKWSUtil;
@@ -71,9 +69,6 @@ import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.server.SslConnectionFactory;
 import org.eclipse.jetty.server.handler.ContextHandler;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
-import org.eclipse.spi.net4j.AcceptorFactory;
-import org.eclipse.spi.net4j.ConnectorFactory;
-import org.eclipse.spi.net4j.MessageConnector;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -86,16 +81,10 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.security.KeyStore;
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * @author Eike Stepper
@@ -875,9 +864,9 @@ public abstract class SessionConfig extends Config implements ISessionConfig
 
         try
         {
-          if (hasClientContainer())
+          if (hasServerContainer())
           {
-            closeWebSocketConnectionsGracefully(this);
+            getAcceptor().close();
           }
         }
         catch (Exception | Error ex)
@@ -888,18 +877,6 @@ public abstract class SessionConfig extends Config implements ISessionConfig
         try
         {
           stopServer();
-        }
-        catch (Exception | Error ex)
-        {
-          failure = addFailure(failure, ex);
-        }
-
-        try
-        {
-          if (hasServerContainer())
-          {
-            getAcceptor().close();
-          }
         }
         catch (Exception | Error ex)
         {
@@ -944,29 +921,29 @@ public abstract class SessionConfig extends Config implements ISessionConfig
       {
         IWSAcceptor acceptor = (IWSAcceptor)getAcceptor();
         LifecycleUtil.activate(acceptor);
-      
+
         ServerState serverState = getServerState();
-      
+
         if (serverState.server != null && serverState.acceptor == acceptor && serverState.server.isStarted())
         {
           return;
         }
-      
+
         stopServer();
         Server newServer = new Server();
-      
+
         try
         {
           ServerConnector connector = createServerConnector(newServer);
           connector.setHost(getServerHost());
           connector.setPort(getServerPort());
           newServer.addConnector(connector);
-      
+
           ContextHandler context = new ContextHandler("/");
           context.setHandler(JettyWSUtil.createUpgradeHandler(newServer, context, "/net4j/*", acceptor));
           newServer.setHandler(context);
           newServer.start();
-      
+
           serverState.server = newServer;
           serverState.acceptor = acceptor;
         }
@@ -982,7 +959,7 @@ public abstract class SessionConfig extends Config implements ISessionConfig
             serverState.acceptor = acceptor;
             ex.addSuppressed(cleanupException);
           }
-      
+
           throw ex;
         }
       }
@@ -991,7 +968,7 @@ public abstract class SessionConfig extends Config implements ISessionConfig
       {
         ServerState serverState = getServerState();
         Server oldServer = serverState.server;
-      
+
         stopJettyServer(oldServer, () -> {
           serverState.server = null;
           serverState.acceptor = null;
@@ -1054,202 +1031,6 @@ public abstract class SessionConfig extends Config implements ISessionConfig
       }
 
       /**
-       * Requests graceful closure of the active WS or WSS connectors before their Jetty server and Net4j acceptor are stopped. WebSocket
-       * close-handshake processing exercises transport teardown that an immediate abort would bypass.
-       * <p>
-       * If either container is unavailable, or no active matching client connector exists, the helper returns without waiting.
-       * Otherwise, it snapshots active client {@link IWSConnector}s from this session's client container, restricted to the current transport
-       * scheme, and records their acceptor names. It then adds active server connectors accepted by active acceptors of the same transport
-       * type and one of those names. Deactivation listeners are installed on this client/server set before graceful closure is requested;
-       * an already inactive connector is counted immediately to cover a deactivation racing with listener installation. These snapshots do
-       * not include connectors created later, and the helper does not serialize concurrent container changes.
-       * <p>
-       * A single two-second deadline is established before listener installation and the graceful-close requests, so setup time consumes
-       * part of the wait budget. If listener registration, a graceful-close request, or the wait is interrupted or fails, or the deadline
-       * expires, listeners are removed and the helper force-closes the collected client connectors followed by the collected server
-       * connectors, then propagates the failure. If interrupted, it restores the thread's interrupt status. This deadline bounds only the
-       * graceful-deactivation wait; the subsequent close operations have no additional timeout here.
-       * <p>
-       * {@link AbstractWebSocket#stopTransport()} calls this helper before stopping Jetty and closing the Net4j acceptor. It attempts those
-       * later shutdown steps even if this helper reports a failure, and aggregates subsequent failures with the first one.
-       *
-       * @param sessionConfig the WS or WSS session configuration whose active connectors are to be closed
-       * @throws Exception if graceful deactivation fails, the deadline expires, or listener removal or fallback closure fails
-       */
-      private static void closeWebSocketConnectionsGracefully(Net4j sessionConfig) throws Exception
-      {
-        if (!sessionConfig.hasClientContainer() || !sessionConfig.hasServerContainer())
-        {
-          return;
-        }
-
-        IManagedContainer clientContainer = sessionConfig.getClientContainer();
-        IManagedContainer serverContainer = sessionConfig.getCurrentTest().getServerContainer();
-
-        List<MessageConnector> clientConnectors = new ArrayList<>();
-        Set<String> acceptorNames = new HashSet<>();
-
-        for (Object element : clientContainer.getElements(ConnectorFactory.PRODUCT_GROUP))
-        {
-          if (element instanceof IWSConnector && element instanceof MessageConnector && LifecycleUtil.isActive(element))
-          {
-            IWSConnector connector = (IWSConnector)element;
-
-            if (sessionConfig.getTransportType().equals(connector.getServiceURI().getScheme()))
-            {
-              clientConnectors.add((MessageConnector)element);
-              acceptorNames.add(connector.getAcceptorName());
-            }
-          }
-        }
-
-        if (clientConnectors.isEmpty())
-        {
-          return;
-        }
-
-        List<IConnector> connections = new ArrayList<>(clientConnectors);
-
-        for (Object element : serverContainer.getElements(AcceptorFactory.PRODUCT_GROUP))
-        {
-          if (element instanceof IWSAcceptor)
-          {
-            IWSAcceptor acceptor = (IWSAcceptor)element;
-
-            if (sessionConfig.getTransportType().equals(acceptor.getType()) && acceptorNames.contains(acceptor.getName()) && LifecycleUtil.isActive(acceptor))
-            {
-              for (IConnector connector : acceptor.getAcceptedConnectors())
-              {
-                if (LifecycleUtil.isActive(connector))
-                {
-                  connections.add(connector);
-                }
-              }
-            }
-          }
-        }
-
-        CountDownLatch deactivated = new CountDownLatch(connections.size());
-        List<LifecycleEventAdapter> listeners = new ArrayList<>(connections.size());
-
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
-        Throwable failure = null;
-        boolean interrupted = false;
-        boolean completed = false;
-
-        try
-        {
-          for (IConnector connector : connections)
-          {
-            AtomicBoolean counted = new AtomicBoolean();
-
-            LifecycleEventAdapter listener = new LifecycleEventAdapter()
-            {
-              @Override
-              protected void onDeactivated(ILifecycle lifecycle)
-              {
-                if (counted.compareAndSet(false, true))
-                {
-                  deactivated.countDown();
-                }
-              }
-            };
-
-            connector.addListener(listener);
-            listeners.add(listener);
-
-            if (LifecycleUtil.getLifecycleState(connector) == LifecycleState.INACTIVE && counted.compareAndSet(false, true))
-            {
-              deactivated.countDown();
-            }
-          }
-
-          for (MessageConnector connector : clientConnectors)
-          {
-            if (LifecycleUtil.isActive(connector))
-            {
-              connector.closeGracefully();
-            }
-          }
-
-          long remaining = deadline - System.nanoTime();
-          completed = deactivated.getCount() == 0 || remaining > 0 && deactivated.await(remaining, TimeUnit.NANOSECONDS);
-        }
-        catch (InterruptedException ex)
-        {
-          interrupted = true;
-          failure = ex;
-        }
-        catch (RuntimeException | Error ex)
-        {
-          failure = ex;
-        }
-        finally
-        {
-          for (int i = 0; i < listeners.size(); i++)
-          {
-            try
-            {
-              connections.get(i).removeListener(listeners.get(i));
-            }
-            catch (RuntimeException | Error ex)
-            {
-              failure = addFailure(failure, ex);
-            }
-          }
-        }
-
-        if (completed && failure == null)
-        {
-          return;
-        }
-
-        if (failure == null)
-        {
-          failure = new TimeoutException("WebSocket connections did not deactivate gracefully within two seconds");
-        }
-
-        for (MessageConnector connector : clientConnectors)
-        {
-          try
-          {
-            connector.close();
-          }
-          catch (RuntimeException | Error ex)
-          {
-            failure = addFailure(failure, ex);
-          }
-        }
-
-        for (int i = clientConnectors.size(); i < connections.size(); i++)
-        {
-          try
-          {
-            connections.get(i).close();
-          }
-          catch (RuntimeException | Error ex)
-          {
-            failure = addFailure(failure, ex);
-          }
-        }
-
-        if (interrupted)
-        {
-          Thread.currentThread().interrupt();
-        }
-
-        if (failure instanceof Exception)
-        {
-          throw (Exception)failure;
-        }
-
-        if (failure instanceof Error)
-        {
-          throw new Exception("WebSocket connector shutdown failed", failure);
-        }
-      }
-
-      /**
        * @author Eike Stepper
        */
       public static final class WS extends AbstractWebSocket
@@ -1308,10 +1089,10 @@ public abstract class SessionConfig extends Config implements ISessionConfig
               {
                 throw new RuntimeException(ex);
               }
-        
+
               return super.getConnector(authority);
             }
-        
+
             @Override
             protected IManagedContainer getContainer()
             {
@@ -1433,7 +1214,7 @@ public abstract class SessionConfig extends Config implements ISessionConfig
         public CDOViewProvider createViewProvider()
         {
           WSS sessionConfig = this;
-        
+
           return new CDONet4jViewProvider.WSS()
           {
             @Override
@@ -1448,16 +1229,16 @@ public abstract class SessionConfig extends Config implements ISessionConfig
               {
                 throw new RuntimeException(ex);
               }
-        
+
               return super.getConnector(authority);
             }
-        
+
             @Override
             protected String getConnectorDescription(String authority)
             {
               return authority + "|provider:" + WSS_TEST_PROVIDER_TYPE;
             }
-        
+
             @Override
             protected IManagedContainer getContainer()
             {

@@ -10,9 +10,19 @@
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.ManagedRevisionProvider"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="CLASS_ELEMENT_TYPE" flags="7" key="org.eclipse.emf.cdo.spi.server.StoreAccessorBase$CommitDataRevisionHandler" kind="ADDED" message="A static initializer has been added to type org.eclipse.emf.cdo.spi.server.StoreAccessorBase.CommitDataRevisionHandler" newModifiers="8" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.StoreAccessorBase$CommitDataRevisionHandler">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.StoreAccessorBase.CommitDataRevisionHandler"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="7" key="org.eclipse.net4j.util.XMLUtil" kind="ADDED" message="A static initializer has been added to type org.eclipse.net4j.util.XMLUtil" newModifiers="8" oldModifiers="0" restrictions="2" type_name="org.eclipse.net4j.util.XMLUtil">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.util.XMLUtil"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="7" key="org.eclipse.emf.cdo.spi.server.InternalSession" kind="ADDED" message="Message not found for id: 0" newModifiers="8" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalSession">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.InternalSession"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="68" key="org.eclipse.emf.cdo.server.db.IIDHandler" kind="ADDED" message="Message not found for id: 0" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.emf.cdo.server.db.IIDHandler">
@@ -49,6 +59,16 @@
             <message_argument value="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping"/>
         </message_arguments>
     </delta>
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="42" key="org.eclipse.emf.cdo.common.model.CDOClassifierRef" kind="CHANGED" message="Superinterface that has methods to be implemented is added to org.eclipse.emf.cdo.common.model.CDOClassifierRef " newModifiers="49" oldModifiers="49" restrictions="2" type_name="org.eclipse.emf.cdo.common.model.CDOClassifierRef">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.common.model.CDOClassifierRef"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="42" key="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision" kind="CHANGED" message="Superinterface that has methods to be implemented is added to org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision " newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="FIELD_ELEMENT_TYPE" flags="31" key="target" kind="CHANGED" message="The 'final' keyword has been added for the non-visble field org.eclipse.emf.cdo.spi.common.revision.PointerCDORevision.target" newModifiers="18" oldModifiers="2" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.PointerCDORevision">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.PointerCDORevision"/>
@@ -79,10 +99,10 @@
             <message_argument value="revised"/>
         </message_arguments>
     </delta>
-    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="exception" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.buffer.BufferInputStream.exception" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="monitor" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.signal.SignalReactor.monitor" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.signal.SignalReactor">
         <message_arguments>
-            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
-            <message_argument value="exception"/>
+            <message_argument value="org.eclipse.net4j.signal.SignalReactor"/>
+            <message_argument value="monitor"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="lifecycleState" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.lifecycle.Lifecycle.lifecycleState" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.lifecycle.Lifecycle">
@@ -91,15 +111,91 @@
             <message_argument value="lifecycleState"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="canceled" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.AbstractMonitor.AsyncTimerTask.canceled" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.AbstractMonitor$AsyncTimerTask">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.AbstractMonitor.AsyncTimerTask"/>
+            <message_argument value="canceled"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="monitor" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.AbstractMonitor.AsyncTimerTask.monitor" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.AbstractMonitor$AsyncTimerTask">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.AbstractMonitor.AsyncTimerTask"/>
+            <message_argument value="monitor"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="totalWork" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.AbstractMonitor.totalWork" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.AbstractMonitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.AbstractMonitor"/>
+            <message_argument value="totalWork"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="work" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.AbstractMonitor.work" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.AbstractMonitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.AbstractMonitor"/>
+            <message_argument value="work"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="cancelException" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.Monitor.cancelException" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.Monitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.Monitor"/>
+            <message_argument value="cancelException"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="canceled" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.Monitor.canceled" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.Monitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.Monitor"/>
+            <message_argument value="canceled"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="timeout" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.TimeoutMonitor.timeout" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.TimeoutMonitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.TimeoutMonitor"/>
+            <message_argument value="timeout"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="timeouter" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.net4j.util.om.monitor.TimeoutMonitor.timeouter" newModifiers="194" oldModifiers="130" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.TimeoutMonitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.TimeoutMonitor"/>
+            <message_argument value="timeouter"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="57" key="infraStructure" kind="CHANGED" message="The 'volatile' keyword has been added to the field org.eclipse.spi.net4j.Protocol.infraStructure" newModifiers="66" oldModifiers="2" restrictions="0" type_name="org.eclipse.spi.net4j.Protocol">
         <message_arguments>
             <message_argument value="org.eclipse.spi.net4j.Protocol"/>
             <message_argument value="infraStructure"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="58" key="buffers" kind="CHANGED" message="The 'volatile' keyword has been removed from the field org.eclipse.net4j.buffer.BufferInputStream.buffers" newModifiers="2" oldModifiers="66" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="buffers"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" element_type="API_BASELINE_ELEMENT_TYPE" flags="3" key="org.eclipse.emf.cdo.server.rest.jetty" kind="ADDED" message="The API component org.eclipse.emf.cdo.server.rest.jetty_1.0.0 has been added" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.rest.jetty_1.0.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" element_type="API_BASELINE_ELEMENT_TYPE" flags="3" key="org.eclipse.emf.cdo.server.rest.servlet.jakarta" kind="ADDED" message="The API component org.eclipse.emf.cdo.server.rest.servlet.jakarta_1.0.0 has been added" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.rest.servlet.jakarta_1.0.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" element_type="API_BASELINE_ELEMENT_TYPE" flags="3" key="org.eclipse.emf.cdo.server.rest" kind="ADDED" message="The API component org.eclipse.emf.cdo.server.rest_1.0.0 has been added" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.rest_1.0.0"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" element_type="API_BASELINE_ELEMENT_TYPE" flags="3" key="org.eclipse.net4j.ws.jetty.server" kind="ADDED" message="The API component org.eclipse.net4j.ws.jetty.server_1.0.0 has been added" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.ws.jetty.server_1.0.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="5" key="sendExceptionSignal(Ljava/lang/Throwable;Z)V" kind="REMOVED" message="The checked exception java.lang.Exception has been removed for method org.eclipse.net4j.signal.IndicationWithResponse.sendExceptionSignal(Throwable, boolean)" newModifiers="0" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.IndicationWithResponse">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.IndicationWithResponse"/>
+            <message_argument value="sendExceptionSignal(Throwable, boolean)"/>
+            <message_argument value="java.lang.Exception"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo(4.31.0)" element_type="ENUM_ELEMENT_TYPE" flags="8" key="CDOState(Ljava/lang/String;IZZ)V" kind="REMOVED" message="The constructor org.eclipse.emf.cdo.CDOState.CDOState(String, int, boolean, boolean) has been removed" newModifiers="0" oldModifiers="2" restrictions="2" type_name="org.eclipse.emf.cdo.CDOState">
@@ -162,6 +258,36 @@
             <message_argument value="request()"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="authorizeCommitDelegation(Lorg/eclipse/emf/cdo/server/ISession;Ljava/lang/String;)V" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IPermissionManager.authorizeCommitDelegation(ISession, String) has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.server.IPermissionManager">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.IPermissionManager"/>
+            <message_argument value="authorizeCommitDelegation(ISession, String)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="releaseUserID(Ljava/lang/String;)V" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IPermissionManager.releaseUserID(String) has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.server.IPermissionManager">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.IPermissionManager"/>
+            <message_argument value="releaseUserID(String)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="retainUserID(Ljava/lang/String;)V" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IPermissionManager.retainUserID(String) has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.server.IPermissionManager">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.IPermissionManager"/>
+            <message_argument value="retainUserID(String)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="validateUserID(Ljava/lang/String;)V" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IPermissionManager.validateUserID(String) has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.server.IPermissionManager">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.IPermissionManager"/>
+            <message_argument value="validateUserID(String)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="getRepositoryNames()Ljava/util/Set&lt;Ljava/lang/String;&gt;;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IRepositoryProvider.getRepositoryNames() in an interface has been added" newModifiers="65537" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.server.IRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.IRepositoryProvider"/>
+            <message_argument value="getRepositoryNames()"/>
+        </message_arguments>
+    </delta>
     <delta compatible="false" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="createStore(Ljava/lang/String;Ljava/util/Map&lt;Ljava/lang/String;Ljava/lang/String;&gt;;Lorg/w3c/dom/Element;Lorg/eclipse/net4j/util/XMLConfiguration;)Lorg/eclipse/emf/cdo/server/IStore;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.IStoreFactory.createStore(String, Map&lt;String,String&gt;, Element, XMLConfiguration) in an interface has been added" newModifiers="65537" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.server.IStoreFactory">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.server.IStoreFactory"/>
@@ -207,27 +333,6 @@
     <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="getTable()Lorg/eclipse/net4j/db/ddl/IDBTable;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.db.mapping.IListMapping.org.eclipse.net4j.db.ddl.IDBTable$Provider in an interface has been added" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMapping">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMapping"/>
-            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
-            <message_argument value="getTable()"/>
-        </message_arguments>
-    </delta>
-    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="getTable()Lorg/eclipse/net4j/db/ddl/IDBTable;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.db.mapping.IListMapping2.org.eclipse.net4j.db.ddl.IDBTable$Provider in an interface has been added" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMapping2">
-        <message_arguments>
-            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMapping2"/>
-            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
-            <message_argument value="getTable()"/>
-        </message_arguments>
-    </delta>
-    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="getTable()Lorg/eclipse/net4j/db/ddl/IDBTable;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.db.mapping.IListMapping3.org.eclipse.net4j.db.ddl.IDBTable$Provider in an interface has been added" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMapping3">
-        <message_arguments>
-            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMapping3"/>
-            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
-            <message_argument value="getTable()"/>
-        </message_arguments>
-    </delta>
-    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="getTable()Lorg/eclipse/net4j/db/ddl/IDBTable;" kind="ADDED" message="The default method org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport.org.eclipse.net4j.db.ddl.IDBTable$Provider in an interface has been added" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport">
-        <message_arguments>
-            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport"/>
             <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
             <message_argument value="getTable()"/>
         </message_arguments>
@@ -290,6 +395,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision"/>
             <message_argument value="constructList(EStructuralFeature, int, int)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="getFailure()Ljava/lang/Throwable;" kind="ADDED" message="The default method org.eclipse.emf.cdo.spi.server.InternalCommitContext.getFailure() has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalCommitContext">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.InternalCommitContext"/>
+            <message_argument value="getFailure()"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="73" key="bindParameter(Ljava/sql/PreparedStatement;ILorg/eclipse/net4j/db/DBType;Ljava/lang/Object;)V" kind="ADDED" message="The default method org.eclipse.net4j.db.IDBAdapter.bindParameter(PreparedStatement, int, DBType, Object) has been added in an interface that is tagged with '@noimplement'" newModifiers="65537" oldModifiers="0" restrictions="1" type_name="org.eclipse.net4j.db.IDBAdapter">
@@ -693,10 +804,46 @@
             <message_argument value="prepareContainer(IManagedContainer)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="getException()Ljava/lang/RuntimeException;" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.buffer.BufferInputStream.getException()" newModifiers="1048577" oldModifiers="1" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="getException()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="getMillisInterruptCheck()J" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.buffer.BufferInputStream.getMillisInterruptCheck()" newModifiers="1048577" oldModifiers="1" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="getMillisInterruptCheck()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="setException(Lorg/eclipse/net4j/signal/RemoteException;)V" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.buffer.BufferInputStream.setException(RemoteException)" newModifiers="1048577" oldModifiers="1" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="setException(RemoteException)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="72" key="DEFAULT_MILLIS_INTERRUPT_CHECK" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.buffer.BufferInputStream.DEFAULT_MILLIS_INTERRUPT_CHECK" newModifiers="1048601" oldModifiers="25" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="DEFAULT_MILLIS_INTERRUPT_CHECK"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="getBufferProvider()Lorg/eclipse/net4j/buffer/IBufferProvider;" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.buffer.IBuffer.getBufferProvider()" newModifiers="1049601" oldModifiers="1025" restrictions="3" type_name="org.eclipse.net4j.buffer.IBuffer">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.buffer.IBuffer"/>
             <message_argument value="getBufferProvider()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="getMillisInterruptCheck()J" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.channel.ChannelInputStream.getMillisInterruptCheck()" newModifiers="1048577" oldModifiers="1" restrictions="0" type_name="org.eclipse.net4j.channel.ChannelInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.channel.ChannelInputStream"/>
+            <message_argument value="getMillisInterruptCheck()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="setMillisInterruptCheck(J)V" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.channel.ChannelInputStream.setMillisInterruptCheck(long)" newModifiers="1048577" oldModifiers="1" restrictions="0" type_name="org.eclipse.net4j.channel.ChannelInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.channel.ChannelInputStream"/>
+            <message_argument value="setMillisInterruptCheck(long)"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="METHOD_ELEMENT_TYPE" flags="72" key="sqlInsert()Ljava/lang/String;" kind="ADDED" message="The deprecation modifier has been added to org.eclipse.net4j.db.ddl.IDBTable.sqlInsert()" newModifiers="1049601" oldModifiers="1025" restrictions="3" type_name="org.eclipse.net4j.db.ddl.IDBTable">
@@ -786,6 +933,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.common.revision.CDORevision"/>
             <message_argument value="DEPTH_ONE"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="16" key="CREATE_THREAD_LOCAL_USER_ID_HOLDER" kind="ADDED" message="The field org.eclipse.emf.cdo.spi.server.InternalSession.CREATE_THREAD_LOCAL_USER_ID_HOLDER has been added in an interface that is tagged with '@noimplement'" newModifiers="25" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalSession">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.InternalSession"/>
+            <message_argument value="CREATE_THREAD_LOCAL_USER_ID_HOLDER"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo(4.31.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="16" key="UNSPECIFIED_LOCK_MOD_COUNT" kind="ADDED" message="The field org.eclipse.emf.spi.cdo.CDOSessionProtocol.UNSPECIFIED_LOCK_MOD_COUNT has been added in an interface that is tagged with '@noimplement'" newModifiers="25" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.spi.cdo.CDOSessionProtocol">
@@ -901,11 +1054,25 @@
             <message_argument value="loadRevisionByVersion(CDOID, CDOBranchVersion, CDORevisionManager.Request.Config)"/>
         </message_arguments>
     </delta>
-    <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="as(Ljava/lang/String;)Lorg/eclipse/net4j/db/dml/SQLSelectItem;" kind="ADDED" message="The interface org.eclipse.net4j.db.ddl.IDBField inherits default method as(String) from added superinterface org.eclipse.net4j.db.dml.SQLExpression and is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.net4j.db.ddl.IDBField">
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.emf.cdo.server.db.mapping.IListMapping2" kind="ADDED" message="The interface org.eclipse.net4j.db.ddl.IDBTable$Provider adds method getTable() to org.eclipse.emf.cdo.server.db.mapping.IListMapping2 that is not tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMapping2">
         <message_arguments>
-            <message_argument value="org.eclipse.net4j.db.ddl.IDBField"/>
-            <message_argument value="org.eclipse.net4j.db.dml.SQLExpression"/>
-            <message_argument value="as(String)"/>
+            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMapping2"/>
+            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
+            <message_argument value="getTable()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.emf.cdo.server.db.mapping.IListMapping3" kind="ADDED" message="The interface org.eclipse.net4j.db.ddl.IDBTable$Provider adds method getTable() to org.eclipse.emf.cdo.server.db.mapping.IListMapping3 that is not tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMapping3">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMapping3"/>
+            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
+            <message_argument value="getTable()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport" kind="ADDED" message="The interface org.eclipse.net4j.db.ddl.IDBTable$Provider adds method getTable() to org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport that is not tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.server.db.mapping.IListMappingUnitSupport"/>
+            <message_argument value="org.eclipse.net4j.db.ddl.IDBTable$Provider"/>
+            <message_argument value="getTable()"/>
         </message_arguments>
     </delta>
     <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping" kind="ADDED" message="The interface org.eclipse.net4j.db.dml.SQLDefaultSetter adds method setDefaultValue(PreparedStatement, int) to org.eclipse.emf.cdo.server.db.mapping.ITypeMapping that is not tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping">
@@ -915,6 +1082,20 @@
             <message_argument value="setDefaultValue(PreparedStatement, int)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.net4j.db.ddl.IDBField" kind="ADDED" message="The interface org.eclipse.net4j.db.dml.SQLExpression adds method as(String) to org.eclipse.net4j.db.ddl.IDBField that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.net4j.db.ddl.IDBField">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.db.ddl.IDBField"/>
+            <message_argument value="org.eclipse.net4j.db.dml.SQLExpression"/>
+            <message_argument value="as(String)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.net4j.spi.db.ddl.InternalDBField" kind="ADDED" message="The interface org.eclipse.net4j.db.dml.SQLExpression adds method as(String) to org.eclipse.net4j.spi.db.ddl.InternalDBField that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.net4j.spi.db.ddl.InternalDBField">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.spi.db.ddl.InternalDBField"/>
+            <message_argument value="org.eclipse.net4j.db.dml.SQLExpression"/>
+            <message_argument value="as(String)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="false" componentId="org.eclipse.emf.cdo.server.db(4.16.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping" kind="ADDED" message="The interface org.eclipse.net4j.db.dml.SQLValueSetter adds method setValue(PreparedStatement, int, JAVA) to org.eclipse.emf.cdo.server.db.mapping.ITypeMapping that is not tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="0" type_name="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.server.db.mapping.ITypeMapping"/>
@@ -922,11 +1103,46 @@
             <message_argument value="setValue(PreparedStatement, int, JAVA)"/>
         </message_arguments>
     </delta>
-    <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="74" key="as(Ljava/lang/String;)Lorg/eclipse/net4j/db/dml/SQLSelectItem;" kind="ADDED" message="The interface org.eclipse.net4j.spi.db.ddl.InternalDBField inherits default method as(String) from added superinterface org.eclipse.net4j.db.dml.SQLExpression and is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.net4j.spi.db.ddl.InternalDBField">
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalAcceptor" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainer$ContainerAware adds method setManagedContainer(IManagedContainer) to org.eclipse.spi.net4j.InternalAcceptor that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalAcceptor">
         <message_arguments>
-            <message_argument value="org.eclipse.net4j.spi.db.ddl.InternalDBField"/>
-            <message_argument value="org.eclipse.net4j.db.dml.SQLExpression"/>
-            <message_argument value="as(String)"/>
+            <message_argument value="org.eclipse.spi.net4j.InternalAcceptor"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalChannelMultiplexer" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainer$ContainerAware adds method setManagedContainer(IManagedContainer) to org.eclipse.spi.net4j.InternalChannelMultiplexer that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalChannelMultiplexer"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalConnector" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainer$ContainerAware adds method setManagedContainer(IManagedContainer) to org.eclipse.spi.net4j.InternalConnector that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalConnector">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalConnector"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalAcceptor" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainerProvider adds method getContainer() to org.eclipse.spi.net4j.InternalAcceptor that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalAcceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalAcceptor"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+            <message_argument value="getContainer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalChannelMultiplexer" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainerProvider adds method getContainer() to org.eclipse.spi.net4j.InternalChannelMultiplexer that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalChannelMultiplexer"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+            <message_argument value="getContainer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="69" key="org.eclipse.spi.net4j.InternalConnector" kind="ADDED" message="The interface org.eclipse.net4j.util.container.IManagedContainerProvider adds method getContainer() to org.eclipse.spi.net4j.InternalConnector that is tagged as @noimplement" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalConnector">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalConnector"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+            <message_argument value="getContainer()"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.ws(2.0.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="59" key="org.eclipse.net4j.ws" kind="CHANGED" message="The major version has been changed for the api component org.eclipse.net4j.ws (from version 1.3.4 to 2.0.0)" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
@@ -1092,6 +1308,12 @@
             <message_argument value="unloadedCountChanged(int)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="compare(Lorg/eclipse/emf/cdo/common/revision/CDORevision;Ljava/util/Set&lt;Lorg/eclipse/emf/ecore/EStructuralFeature;&gt;;)Lorg/eclipse/emf/cdo/spi/common/revision/InternalCDORevisionDelta;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision.compare(CDORevision, Set&lt;EStructuralFeature&gt;) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="2" type_name="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision"/>
+            <message_argument value="compare(CDORevision, Set&lt;EStructuralFeature&gt;)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="constructList(Lorg/eclipse/emf/ecore/EStructuralFeature;I)Lorg/eclipse/emf/cdo/common/revision/CDOList;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision.constructList(EStructuralFeature, int) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="2" type_name="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision"/>
@@ -1102,6 +1324,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision"/>
             <message_argument value="constructList(EStructuralFeature, int, int)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="compare(Lorg/eclipse/emf/cdo/common/revision/CDORevision;Ljava/util/Set&lt;Lorg/eclipse/emf/ecore/EStructuralFeature;&gt;;)Lorg/eclipse/emf/cdo/spi/common/revision/InternalCDORevisionDelta;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.DelegatingCDORevision.compare(CDORevision, Set&lt;EStructuralFeature&gt;) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.DelegatingCDORevision">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.DelegatingCDORevision"/>
+            <message_argument value="compare(CDORevision, Set&lt;EStructuralFeature&gt;)"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="constructList(Lorg/eclipse/emf/ecore/EStructuralFeature;I)Lorg/eclipse/emf/cdo/common/revision/CDOList;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.DelegatingCDORevision.constructList(EStructuralFeature, int) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.DelegatingCDORevision">
@@ -1224,6 +1452,12 @@
             <message_argument value="reviseDetached(CDOID, CDOBranchVersion, long)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="compare(Lorg/eclipse/emf/cdo/common/revision/CDORevision;Ljava/util/Set&lt;Lorg/eclipse/emf/ecore/EStructuralFeature;&gt;;)Lorg/eclipse/emf/cdo/spi/common/revision/InternalCDORevisionDelta;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision.compare(CDORevision, Set&lt;EStructuralFeature&gt;) has been added in an interface that is tagged with '@noimplement'" newModifiers="1025" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision"/>
+            <message_argument value="compare(CDORevision, Set&lt;EStructuralFeature&gt;)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="internRevisionDeferredEvents(Lorg/eclipse/emf/cdo/common/revision/CDORevision;)Lorg/eclipse/emf/cdo/spi/common/revision/InternalCDORevisionCache$InternResult;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionCache.internRevisionDeferredEvents(CDORevision) has been added in an interface that is tagged with '@noimplement'" newModifiers="1025" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionCache">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionCache"/>
@@ -1326,10 +1560,22 @@
             <message_argument value="reviseDetached(CDOID, CDOBranchVersion, long)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="compare(Lorg/eclipse/emf/cdo/common/revision/CDORevision;Ljava/util/Set&lt;Lorg/eclipse/emf/ecore/EStructuralFeature;&gt;;)Lorg/eclipse/emf/cdo/spi/common/revision/InternalCDORevisionDelta;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.common.revision.StubCDORevision.compare(CDORevision, Set&lt;EStructuralFeature&gt;) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.StubCDORevision">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.StubCDORevision"/>
+            <message_argument value="compare(CDORevision, Set&lt;EStructuralFeature&gt;)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="start([Lorg/eclipse/emf/cdo/server/IRepository;Lorg/eclipse/net4j/util/XMLConfiguration;)V" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.AppExtension.start(IRepository[], XMLConfiguration) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.AppExtension">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.server.AppExtension"/>
             <message_argument value="start(IRepository[], XMLConfiguration)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="getRepositoryNames()Ljava/util/Set&lt;Ljava/lang/String;&gt;;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.ContainerRepositoryProvider.getRepositoryNames() has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.ContainerRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.ContainerRepositoryProvider"/>
+            <message_argument value="getRepositoryNames()"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="sendLockNotification(Lorg/eclipse/emf/cdo/common/lock/CDOLockChangeInfo;Ljava/util/Set&lt;Lorg/eclipse/emf/cdo/common/id/CDOID;&gt;;J)V" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.ISessionProtocol.sendLockNotification(CDOLockChangeInfo, Set&lt;CDOID&gt;, long) has been added in an interface that is tagged with '@noimplement'" newModifiers="1025" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.ISessionProtocol">
@@ -1474,6 +1720,18 @@
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.server.InternalSession"/>
             <message_argument value="setLockModCountBaseline(long)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="withThreadLocalUserIDHolder&lt;T:Ljava/lang/Object;&gt;(Ljava/util/function/Supplier&lt;TT;&gt;;)TT;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.InternalSession.withThreadLocalUserIDHolder(Supplier&lt;T&gt;) has been added in an interface that is tagged with '@noimplement'" newModifiers="9" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalSession">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.InternalSession"/>
+            <message_argument value="withThreadLocalUserIDHolder(Supplier&lt;T&gt;)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="withUserID&lt;T:Ljava/lang/Object;&gt;(Ljava/lang/String;Ljava/util/function/Supplier&lt;TT;&gt;;)TT;" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.InternalSession.withUserID(String, Supplier&lt;T&gt;) has been added in an interface that is tagged with '@noimplement'" newModifiers="1025" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalSession">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.InternalSession"/>
+            <message_argument value="withUserID(String, Supplier&lt;T&gt;)"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="25" key="sendCommitNotification(Lorg/eclipse/emf/cdo/common/protocol/CDOProtocol$CommitNotificationInfo;Lorg/eclipse/emf/cdo/spi/server/InternalLockManager$LockChangeReservationSet;)V" kind="ADDED" message="The method org.eclipse.emf.cdo.spi.server.InternalSessionManager.sendCommitNotification(CDOProtocol.CommitNotificationInfo, InternalLockManager.LockChangeReservationSet) has been added in an interface that is tagged with '@noimplement'" newModifiers="1025" oldModifiers="0" restrictions="3" type_name="org.eclipse.emf.cdo.spi.server.InternalSessionManager">
@@ -1956,6 +2214,42 @@
             <message_argument value="doBeforeDeactivate()"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="getContainer()Lorg/eclipse/net4j/util/container/IManagedContainer;" kind="ADDED" message="The method org.eclipse.spi.net4j.Acceptor.getContainer() has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.Acceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.Acceptor"/>
+            <message_argument value="getContainer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="setManagedContainer(Lorg/eclipse/net4j/util/container/IManagedContainer;)V" kind="ADDED" message="The method org.eclipse.spi.net4j.Acceptor.setManagedContainer(IManagedContainer) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.Acceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.Acceptor"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="getContainer()Lorg/eclipse/net4j/util/container/IManagedContainer;" kind="ADDED" message="The method org.eclipse.spi.net4j.ChannelMultiplexer.getContainer() has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ChannelMultiplexer"/>
+            <message_argument value="getContainer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="setManagedContainer(Lorg/eclipse/net4j/util/container/IManagedContainer;)V" kind="ADDED" message="The method org.eclipse.spi.net4j.ChannelMultiplexer.setManagedContainer(IManagedContainer) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ChannelMultiplexer"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="getContainer()Lorg/eclipse/net4j/util/container/IManagedContainer;" kind="ADDED" message="The method org.eclipse.spi.net4j.ConnectorFactory.getContainer() has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ConnectorFactory">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ConnectorFactory"/>
+            <message_argument value="getContainer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="36" key="setManagedContainer(Lorg/eclipse/net4j/util/container/IManagedContainer;)V" kind="ADDED" message="The method org.eclipse.spi.net4j.ConnectorFactory.setManagedContainer(IManagedContainer) has been added, overriding a method from a superclass" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ConnectorFactory">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ConnectorFactory"/>
+            <message_argument value="setManagedContainer(IManagedContainer)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo(4.31.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="60" key="org.eclipse.emf.cdo" kind="CHANGED" message="The minor version has been changed for the api component org.eclipse.emf.cdo (from version 4.30.0 to 4.31.0)" newModifiers="0" oldModifiers="0" restrictions="0" type_name="">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo"/>
@@ -2411,6 +2705,30 @@
             <message_argument value="configureDocument(Document)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="abort(Ljava/lang/RuntimeException;)V" kind="ADDED" message="The non-abstract method org.eclipse.net4j.buffer.BufferInputStream.abort(RuntimeException) has been added" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="abort(RuntimeException)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="checkAborted()V" kind="ADDED" message="The non-abstract method org.eclipse.net4j.buffer.BufferInputStream.checkAborted() has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="checkAborted()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="getAbortCause()Ljava/lang/RuntimeException;" kind="ADDED" message="The non-abstract method org.eclipse.net4j.buffer.BufferInputStream.getAbortCause() has been added" newModifiers="1" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="getAbortCause()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="restartTimeout(J)V" kind="ADDED" message="The non-abstract method org.eclipse.net4j.buffer.BufferInputStream.restartTimeout(long) has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="restartTimeout(long)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="quoteField()Ljava/lang/String;" kind="ADDED" message="The non-abstract method org.eclipse.net4j.db.BatchingIDChanger.quoteField() has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.db.BatchingIDChanger">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.db.BatchingIDChanger"/>
@@ -2493,6 +2811,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.net4j.signal.SignalProtocol"/>
             <message_argument value="getSignalReactorOrderKey(SignalReactor)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="traceDeactivation(Ljava/lang/String;Ljava/lang/Throwable;)V" kind="ADDED" message="The non-abstract method org.eclipse.net4j.signal.SignalProtocol.traceDeactivation(String, Throwable) has been added" newModifiers="8" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocol">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocol"/>
+            <message_argument value="traceDeactivation(String, Throwable)"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="bindParameterBigDecimal(Ljava/sql/PreparedStatement;ILjava/math/BigDecimal;)V" kind="ADDED" message="The non-abstract method org.eclipse.net4j.spi.db.DBAdapter.bindParameterBigDecimal(PreparedStatement, int, BigDecimal) has been added" newModifiers="4" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.spi.db.DBAdapter">
@@ -2867,6 +3191,24 @@
             <message_argument value="failActivation(Lifecycle.ActivationAttempt)"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="getGlobalTimer()Ljava/util/Timer;" kind="ADDED" message="The non-abstract method org.eclipse.net4j.util.om.monitor.Monitor.getGlobalTimer() has been added" newModifiers="10" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.Monitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.Monitor"/>
+            <message_argument value="getGlobalTimer()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="isCanceledState()Z" kind="ADDED" message="The non-abstract method org.eclipse.net4j.util.om.monitor.Monitor.isCanceledState() has been added" newModifiers="20" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.Monitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.Monitor"/>
+            <message_argument value="isCanceledState()"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="scheduleAtFixedRate(Ljava/lang/Runnable;JJ)Ljava/util/TimerTask;" kind="ADDED" message="The non-abstract method org.eclipse.net4j.util.om.monitor.Monitor.scheduleAtFixedRate(Runnable, long, long) has been added" newModifiers="9" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.util.om.monitor.Monitor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.util.om.monitor.Monitor"/>
+            <message_argument value="scheduleAtFixedRate(Runnable, long, long)"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.ws(2.0.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="encodePathSegment(Ljava/lang/String;)Ljava/lang/String;" kind="ADDED" message="The non-abstract method org.eclipse.net4j.ws.WSUtil.encodePathSegment(String) has been added" newModifiers="10" oldModifiers="0" restrictions="2" type_name="org.eclipse.net4j.ws.WSUtil">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.ws.WSUtil"/>
@@ -2981,16 +3323,58 @@
             <message_argument value="lockModCount"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="abortCause" kind="ADDED" message="The non-visible field org.eclipse.net4j.buffer.BufferInputStream.abortCause has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="abortCause"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="exception" kind="REMOVED" message="The non-visible field org.eclipse.net4j.buffer.BufferInputStream.exception has been removed" newModifiers="0" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="exception"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.db(4.15.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="dbAdapter" kind="ADDED" message="The non-visible field org.eclipse.net4j.db.BatchingIDChanger.dbAdapter has been added" newModifiers="18" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.db.BatchingIDChanger">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.db.BatchingIDChanger"/>
             <message_argument value="dbAdapter"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="MAIN_MONITOR_NAME" kind="REMOVED" message="The non-visible field org.eclipse.net4j.signal.RequestWithMonitoring.MAIN_MONITOR_NAME has been removed" newModifiers="0" oldModifiers="26" restrictions="0" type_name="org.eclipse.net4j.signal.RequestWithMonitoring">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.RequestWithMonitoring"/>
+            <message_argument value="MAIN_MONITOR_NAME"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="cancelationPollTask" kind="ADDED" message="The non-visible field org.eclipse.net4j.signal.RequestWithMonitoring.cancelationPollTask has been added" newModifiers="66" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.RequestWithMonitoring">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.RequestWithMonitoring"/>
+            <message_argument value="cancelationPollTask"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="cancelationReported" kind="ADDED" message="The non-visible field org.eclipse.net4j.signal.RequestWithMonitoring.cancelationReported has been added" newModifiers="18" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.RequestWithMonitoring">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.RequestWithMonitoring"/>
+            <message_argument value="cancelationReported"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="signalCompleted" kind="ADDED" message="The non-visible field org.eclipse.net4j.signal.RequestWithMonitoring.signalCompleted has been added" newModifiers="66" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.RequestWithMonitoring">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.RequestWithMonitoring"/>
+            <message_argument value="signalCompleted"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="signalReactorExecutors" kind="ADDED" message="The non-visible field org.eclipse.net4j.signal.SignalProtocol.signalReactorExecutors has been added" newModifiers="66" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocol">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.signal.SignalProtocol"/>
             <message_argument value="signalReactorExecutors"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="monitorCanceled" kind="ADDED" message="The non-visible field org.eclipse.net4j.signal.SignalReactor.monitorCanceled has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalReactor">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalReactor"/>
+            <message_argument value="monitorCanceled"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="STRING_CONVERTER_PATTERN" kind="REMOVED" message="The non-visible field org.eclipse.net4j.util.StringUtil.STRING_CONVERTER_PATTERN has been removed" newModifiers="0" oldModifiers="26" restrictions="2" type_name="org.eclipse.net4j.util.StringUtil">
@@ -3065,6 +3449,12 @@
             <message_argument value="connectorRegistrations"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="container" kind="ADDED" message="The non-visible field org.eclipse.spi.net4j.Acceptor.container has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.Acceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.Acceptor"/>
+            <message_argument value="container"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="shuttingDown" kind="ADDED" message="The non-visible field org.eclipse.spi.net4j.Acceptor.shuttingDown has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.Acceptor">
         <message_arguments>
             <message_argument value="org.eclipse.spi.net4j.Acceptor"/>
@@ -3075,6 +3465,18 @@
         <message_arguments>
             <message_argument value="org.eclipse.spi.net4j.Channel"/>
             <message_argument value="pinnedSendBuffers"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="container" kind="ADDED" message="The non-visible field org.eclipse.spi.net4j.ChannelMultiplexer.container has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ChannelMultiplexer"/>
+            <message_argument value="container"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="container" kind="ADDED" message="The non-visible field org.eclipse.spi.net4j.ConnectorFactory.container has been added" newModifiers="2" oldModifiers="0" restrictions="0" type_name="org.eclipse.spi.net4j.ConnectorFactory">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ConnectorFactory"/>
+            <message_argument value="container"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo(4.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="sync()Lorg/eclipse/net4j/util/concurrent/CriticalSection;" kind="REMOVED" message="The non-visible method org.eclipse.emf.cdo.eresource.impl.CDOResourceNodeImpl.sync() has been removed" newModifiers="0" oldModifiers="2" restrictions="6" type_name="org.eclipse.emf.cdo.eresource.impl.CDOResourceNodeImpl">
@@ -3111,6 +3513,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.emf.spi.cdo.CDOMergingConflictResolver"/>
             <message_argument value="computeNewLocalRevision(InternalCDORevisionDelta, int, InternalCDORevision)"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="throwRemoteExceptionIfExists()V" kind="REMOVED" message="The non-visible method org.eclipse.net4j.buffer.BufferInputStream.throwRemoteExceptionIfExists() has been removed" newModifiers="0" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="throwRemoteExceptionIfExists()"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="25" key="doUnlock(TCONTEXT;TOBJECT;[Lorg/eclipse/net4j/util/concurrent/IRWLockManager$LockType;ILorg/eclipse/net4j/util/concurrent/IRWOLockManager$LockDeltaHandler&lt;TOBJECT;TCONTEXT;&gt;;Ljava/util/function/Consumer&lt;Lorg/eclipse/net4j/util/concurrent/RWOLockManager$LockState&lt;TOBJECT;TCONTEXT;&gt;;&gt;;Lorg/eclipse/net4j/util/concurrent/RWOLockManager$LockState&lt;TOBJECT;TCONTEXT;&gt;;Ljava/util/List&lt;Lorg/eclipse/net4j/util/concurrent/RWOLockManager$LockState&lt;TOBJECT;TCONTEXT;&gt;;&gt;;)V" kind="REMOVED" message="The non-visible method org.eclipse.net4j.util.concurrent.RWOLockManager.doUnlock(CONTEXT, OBJECT, IRWLockManager.LockType[], int, IRWOLockManager.LockDeltaHandler&lt;OBJECT,CONTEXT&gt;, Consumer&lt;RWOLockManager.LockState&lt;OBJECT,CONTEXT&gt;&gt;, RWOLockManager.LockState&lt;OBJECT,CONTEXT&gt;, List&lt;RWOLockManager.LockState&lt;OBJECT,CONTEXT&gt;&gt;) has been removed" newModifiers="0" oldModifiers="2" restrictions="0" type_name="org.eclipse.net4j.util.concurrent.RWOLockManager">
@@ -3305,6 +3713,54 @@
             <message_argument value="org.eclipse.emf.cdo.workspace_4.5.0"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.lm.server(1.7.3)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.lm.server_1.7.3" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.lm.server_1.7.3"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.admin(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.admin_4.5.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.admin_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.db(4.15.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.db_4.15.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.db_4.15.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.lissome(4.4.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.lissome_4.4.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.lissome_4.4.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.mongodb(4.2.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.mongodb_4.2.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.mongodb_4.2.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.net4j(4.9.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.net4j_4.9.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.net4j_4.9.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.security(4.12.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server.security_4.12.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server.security_4.12.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.workspace(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.workspace_4.5.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.workspace_4.5.0"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.lm.server(1.7.3)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MatchCache" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MatchCache has been added to org.eclipse.emf.cdo.lm.server_1.7.3" newModifiers="1537" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MatchCache">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.server.MatchCache"/>
@@ -3350,6 +3806,54 @@
     <delta compatible="true" componentId="org.eclipse.emf.cdo.workspace(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.MatchCache" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.MatchCache has been added to org.eclipse.emf.cdo.workspace_4.5.0" newModifiers="1537" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MatchCache">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.server.MatchCache"/>
+            <message_argument value="org.eclipse.emf.cdo.workspace_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.lm.server(1.7.3)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.lm.server_1.7.3" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.lm.server_1.7.3"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.admin(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.admin_4.5.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.admin_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.db(4.15.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.db_4.15.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.db_4.15.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.lissome(4.4.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.lissome_4.4.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.lissome_4.4.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.mongodb(4.2.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.mongodb_4.2.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.mongodb_4.2.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.net4j(4.9.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.net4j_4.9.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.net4j_4.9.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.security(4.12.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server.security_4.12.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
+            <message_argument value="org.eclipse.emf.cdo.server.security_4.12.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.workspace(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The re-exported type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.workspace_4.5.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
             <message_argument value="org.eclipse.emf.cdo.workspace_4.5.0"/>
         </message_arguments>
     </delta>
@@ -5303,6 +5807,66 @@
             <message_argument value="org.eclipse.net4j.db.postgresql_4.5.0"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.admin(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.emf.cdo.admin_4.5.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.emf.cdo.admin_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.net4j(4.9.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.emf.cdo.net4j_4.9.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.emf.cdo.net4j_4.9.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.admin(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.emf.cdo.server.admin_4.5.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.emf.cdo.server.admin_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server.net4j(4.9.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.emf.cdo.server.net4j_4.9.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.emf.cdo.server.net4j_4.9.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.ui(4.18.4)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.emf.cdo.ui_4.18.4" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.emf.cdo.ui_4.18.4"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.jvm(4.4.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j.jvm_4.4.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j.jvm_4.4.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.tcp(4.5.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j.tcp_4.5.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j.tcp_4.5.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.trace(1.3.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j.trace_1.3.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j.trace_1.3.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.ui(4.4.8)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j.ui_4.4.8" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j.ui_4.4.8"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j.ws(1.3.4)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The re-exported type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j.ws_1.3.4" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j.ws_1.3.4"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.28.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="70" key="org.eclipse.net4j.util.FunctionWithException" kind="ADDED" message="The re-exported type org.eclipse.net4j.util.FunctionWithException has been added to org.eclipse.emf.cdo.common_4.28.0" newModifiers="1537" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.util.FunctionWithException">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.util.FunctionWithException"/>
@@ -5723,6 +6287,12 @@
             <message_argument value="UNCHUNKED_CONFIG"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="UNCHUNKED_LOADING_CONFIG" kind="ADDED" message="The static field org.eclipse.emf.cdo.spi.server.StoreAccessorBase.CommitDataRevisionHandler.UNCHUNKED_LOADING_CONFIG has been added" newModifiers="26" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.StoreAccessorBase$CommitDataRevisionHandler">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.StoreAccessorBase.CommitDataRevisionHandler"/>
+            <message_argument value="UNCHUNKED_LOADING_CONFIG"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo(4.31.0)" element_type="CLASS_ELEMENT_TYPE" flags="16" key="NO_CHUNKS_LOADING_CONFIG" kind="ADDED" message="The static field org.eclipse.emf.cdo.util.CDOUtil.NO_CHUNKS_LOADING_CONFIG has been added" newModifiers="26" oldModifiers="0" restrictions="2" type_name="org.eclipse.emf.cdo.util.CDOUtil">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.util.CDOUtil"/>
@@ -5763,18 +6333,6 @@
         <message_arguments>
             <message_argument value="org.eclipse.net4j.db.IDBSchemaTransaction"/>
             <message_argument value="java.lang.AutoCloseable"/>
-        </message_arguments>
-    </delta>
-    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.emf.cdo.common.model.CDOClassifierRef" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.emf.cdo.common.model.CDOModelElementRef) for class org.eclipse.emf.cdo.common.model.CDOClassifierRef" newModifiers="49" oldModifiers="49" restrictions="2" type_name="org.eclipse.emf.cdo.common.model.CDOClassifierRef">
-        <message_arguments>
-            <message_argument value="org.eclipse.emf.cdo.common.model.CDOClassifierRef"/>
-            <message_argument value="org.eclipse.emf.cdo.common.model.CDOModelElementRef"/>
-        </message_arguments>
-    </delta>
-    <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.emf.cdo.spi.common.revision.InternalCDOList$Owner) for class org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision" newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision">
-        <message_arguments>
-            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.AbstractCDORevision"/>
-            <message_argument value="org.eclipse.emf.cdo.spi.common.revision.InternalCDOList$Owner"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.common(4.29.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.emf.cdo.spi.common.revision.InternalCDOList$Owner) for class org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision" newModifiers="1057" oldModifiers="1057" restrictions="2" type_name="org.eclipse.emf.cdo.spi.common.revision.BaseCDORevision">
@@ -5915,6 +6473,48 @@
             <message_argument value="org.eclipse.net4j.db.dml.SQLValueSetter,org.eclipse.net4j.db.dml.SQLDefaultSetter"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.Acceptor" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for class org.eclipse.spi.net4j.Acceptor" newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.spi.net4j.Acceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.Acceptor"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.ChannelMultiplexer" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for class org.eclipse.spi.net4j.ChannelMultiplexer" newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.spi.net4j.ChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ChannelMultiplexer"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.Connector" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for class org.eclipse.spi.net4j.Connector" newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.spi.net4j.Connector">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.Connector"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.ConnectorFactory" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for class org.eclipse.spi.net4j.ConnectorFactory" newModifiers="1057" oldModifiers="1057" restrictions="0" type_name="org.eclipse.spi.net4j.ConnectorFactory">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.ConnectorFactory"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.InternalAcceptor" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for interface org.eclipse.spi.net4j.InternalAcceptor" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalAcceptor">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalAcceptor"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.InternalChannelMultiplexer" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for interface org.eclipse.spi.net4j.InternalChannelMultiplexer" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalChannelMultiplexer">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalChannelMultiplexer"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="INTERFACE_ELEMENT_TYPE" flags="15" key="org.eclipse.spi.net4j.InternalConnector" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider) for interface org.eclipse.spi.net4j.InternalConnector" newModifiers="1537" oldModifiers="1537" restrictions="3" type_name="org.eclipse.spi.net4j.InternalConnector">
+        <message_arguments>
+            <message_argument value="org.eclipse.spi.net4j.InternalConnector"/>
+            <message_argument value="org.eclipse.net4j.util.container.IManagedContainer$ContainerAware,org.eclipse.net4j.util.container.IManagedContainerProvider"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="CLASS_ELEMENT_TYPE" flags="15" key="org.eclipse.emf.cdo.server.IRepositoryProtector$AuthorizationStrategy" kind="CHANGED" message="The superinterfaces set has been expanded (org.eclipse.net4j.util.properties.IPropertiesContainer) for class org.eclipse.emf.cdo.server.IRepositoryProtector.AuthorizationStrategy" newModifiers="1033" oldModifiers="1033" restrictions="0" type_name="org.eclipse.emf.cdo.server.IRepositoryProtector$AuthorizationStrategy">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.server.IRepositoryProtector.AuthorizationStrategy"/>
@@ -5981,6 +6581,12 @@
             <message_argument value="org.eclipse.net4j.util.properties.IPropertiesContainer"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="FIELD_ELEMENT_TYPE" flags="46" key="buffers" kind="CHANGED" message="The type of the non-visible field org.eclipse.net4j.buffer.BufferInputStream.buffers has been changed" newModifiers="2" oldModifiers="66" restrictions="0" type_name="org.eclipse.net4j.buffer.BufferInputStream">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.buffer.BufferInputStream"/>
+            <message_argument value="buffers"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="FIELD_ELEMENT_TYPE" flags="46" key="running" kind="CHANGED" message="The type of the non-visible field org.eclipse.net4j.util.concurrent.SerializingExecutor.running has been changed" newModifiers="2" oldModifiers="18" restrictions="0" type_name="org.eclipse.net4j.util.concurrent.SerializingExecutor">
         <message_arguments>
             <message_argument value="org.eclipse.net4j.util.concurrent.SerializingExecutor"/>
@@ -6041,9 +6647,21 @@
             <message_argument value="org.eclipse.emf.cdo.server_4.27.0"/>
         </message_arguments>
     </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="46" key="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider" kind="ADDED" message="The type org.eclipse.emf.cdo.spi.server.MapRepositoryProvider has been added to org.eclipse.emf.cdo.server_4.27.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.MapRepositoryProvider"/>
+            <message_argument value="org.eclipse.emf.cdo.server_4.27.0"/>
+        </message_arguments>
+    </delta>
     <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="46" key="org.eclipse.emf.cdo.spi.server.MatchCache" kind="ADDED" message="The type org.eclipse.emf.cdo.spi.server.MatchCache has been added to org.eclipse.emf.cdo.server_4.27.0" newModifiers="1537" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.MatchCache">
         <message_arguments>
             <message_argument value="org.eclipse.emf.cdo.spi.server.MatchCache"/>
+            <message_argument value="org.eclipse.emf.cdo.server_4.27.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.emf.cdo.server(4.27.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="46" key="org.eclipse.emf.cdo.spi.server.PooledViews" kind="ADDED" message="The type org.eclipse.emf.cdo.spi.server.PooledViews has been added to org.eclipse.emf.cdo.server_4.27.0" newModifiers="49" oldModifiers="0" restrictions="0" type_name="org.eclipse.emf.cdo.spi.server.PooledViews">
+        <message_arguments>
+            <message_argument value="org.eclipse.emf.cdo.spi.server.PooledViews"/>
             <message_argument value="org.eclipse.emf.cdo.server_4.27.0"/>
         </message_arguments>
     </delta>
@@ -6309,6 +6927,12 @@
         <message_arguments>
             <message_argument value="org.eclipse.net4j.db.dml.fluent.SQLUpdateWhereStep"/>
             <message_argument value="org.eclipse.net4j.db_4.15.0"/>
+        </message_arguments>
+    </delta>
+    <delta compatible="true" componentId="org.eclipse.net4j(4.23.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="46" key="org.eclipse.net4j.signal.SignalProtocolDeactivatedException" kind="ADDED" message="The type org.eclipse.net4j.signal.SignalProtocolDeactivatedException has been added to org.eclipse.net4j_4.23.0" newModifiers="33" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.signal.SignalProtocolDeactivatedException">
+        <message_arguments>
+            <message_argument value="org.eclipse.net4j.signal.SignalProtocolDeactivatedException"/>
+            <message_argument value="org.eclipse.net4j_4.23.0"/>
         </message_arguments>
     </delta>
     <delta compatible="true" componentId="org.eclipse.net4j.util(3.31.0)" element_type="API_COMPONENT_ELEMENT_TYPE" flags="46" key="org.eclipse.net4j.util.FunctionWithException" kind="ADDED" message="The type org.eclipse.net4j.util.FunctionWithException has been added to org.eclipse.net4j.util_3.31.0" newModifiers="1537" oldModifiers="0" restrictions="0" type_name="org.eclipse.net4j.util.FunctionWithException">

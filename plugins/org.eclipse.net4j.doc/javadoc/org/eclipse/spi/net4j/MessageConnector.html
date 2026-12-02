@@ -74,19 +74,22 @@ loadScripts(document, 'script');</script>
 <li><a href="#fireElementAddedEvent(org.eclipse.net4j.channel.IChannel)" tabindex="0">fireElementAddedEvent(IChannel)</a></li>
 <li><a href="#fireElementRemovedEvent(org.eclipse.net4j.channel.IChannel)" tabindex="0">fireElementRemovedEvent(IChannel)</a></li>
 <li><a href="#closeGracefully()" tabindex="0">closeGracefully()</a></li>
+<li><a href="#getGracefulCloseTimeout()" tabindex="0">getGracefulCloseTimeout()</a></li>
+<li><a href="#setGracefulCloseTimeout(long)" tabindex="0">setGracefulCloseTimeout(long)</a></li>
+<li><a href="#onActivationFailed()" tabindex="0">onActivationFailed()</a></li>
 <li><a href="#onSendingRequired()" tabindex="0">onSendingRequired()</a></li>
+<li><a href="#onSendingNoLongerRequired()" tabindex="0">onSendingNoLongerRequired()</a></li>
+<li><a href="#onControlHandshakeCompleted(long)" tabindex="0">onControlHandshakeCompleted(long)</a></li>
 <li><a href="#leaveConnecting()" tabindex="0">leaveConnecting()</a></li>
 <li><a href="#advanceConnectionAfterHandshake(long)" tabindex="0">advanceConnectionAfterHandshake(long)</a></li>
 <li><a href="#getReceiveQueueCount()" tabindex="0">getReceiveQueueCount()</a></li>
-<li><a href="#onControlHandshakeCompleted(long)" tabindex="0">onControlHandshakeCompleted(long)</a></li>
-<li><a href="#onSendingNoLongerRequired()" tabindex="0">onSendingNoLongerRequired()</a></li>
+<li><a href="#terminatePendingActivation()" tabindex="0">terminatePendingActivation()</a></li>
 <li><a href="#createNegotiationContext()" tabindex="0">createNegotiationContext()</a></li>
+<li><a href="#doCancelActivation()" tabindex="0">doCancelActivation()</a></li>
 <li><a href="#doBeforeActivate()" tabindex="0">doBeforeActivate()</a></li>
 <li><a href="#doActivate()" tabindex="0">doActivate()</a></li>
+<li><a href="#doBeforeDeactivate()" tabindex="0">doBeforeDeactivate()</a></li>
 <li><a href="#doDeactivate()" tabindex="0">doDeactivate()</a></li>
-<li><a href="#doCancelActivation()" tabindex="0">doCancelActivation()</a></li>
-<li><a href="#terminatePendingActivation()" tabindex="0">terminatePendingActivation()</a></li>
-<li><a href="#onActivationFailed()" tabindex="0">onActivationFailed()</a></li>
 </ol>
 </li>
 </ol>
@@ -136,8 +139,16 @@ Incoming messages use one unit of provider demand at a time. Accepted frames ent
 serial queues so a blocking handler on one channel does not stall another. Receive demand is replenished after ingress acceptance,
 independently of handler completion and buffer release. The connector retains provider storage without copying within a per-activation
 byte budget, then copies under a second byte budget; exhausting both fails the connection. Activation generations identify callbacks
-and send records belonging to a particular provider binding, so stale callbacks cannot advance a later connection. Shutdown detaches
-accepted sends but cannot reclaim their buffers until terminal completion; aborting a connection does not itself end a provider's borrow.</div>
+and send records belonging to a particular provider binding, so stale callbacks cannot advance a later connection. Regular lifecycle
+deactivation requests dynamic send drainage and provider graceful closure before falling back to abort after a bounded timeout. The
+default timeout is 2,000 milliseconds and can be set with the <code>org.eclipse.net4j.MessageConnector.gracefulCloseTimeout</code> system
+property or <a href="#setGracefulCloseTimeout(long)"><code>setGracefulCloseTimeout(long)</code></a>; zero selects immediate abort. Drainage permits control messages produced during
+shutdown and does not establish a strict boundary against concurrent producers, so it is best effort. Providers must report terminal
+closure and accepted-send completion independently. The timeout does not reclaim provider-borrowed buffers, bound unrelated lifecycle
+cleanup, or limit a provider method that blocks synchronously.
+<p>
+Shutdown detaches accepted sends but cannot reclaim their buffers until terminal completion; aborting a connection does not itself end a
+provider's borrow.</div>
 <dl class="notes">
 <dt>Since:</dt>
 <dd>4.23</dd>
@@ -261,20 +272,28 @@ accepted sends but cannot reclaim their buffers until terminal completion; abort
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doBeforeActivate()" class="member-name-link">doBeforeActivate</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doCancelActivation()" class="member-name-link">doCancelActivation</a>()</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doBeforeDeactivate()" class="member-name-link">doBeforeDeactivate</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doDeactivate()" class="member-name-link">doDeactivate</a>()</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doCancelActivation()" class="member-name-link">doCancelActivation</a>()</code></div>
 <div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#fireElementAddedEvent(org.eclipse.net4j.channel.IChannel)" class="member-name-link">fireElementAddedEvent</a><wbr>(<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&nbsp;channel)</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#doDeactivate()" class="member-name-link">doDeactivate</a>()</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">&nbsp;</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#fireElementAddedEvent(org.eclipse.net4j.channel.IChannel)" class="member-name-link">fireElementAddedEvent</a><wbr>(<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&nbsp;channel)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Routes queued receive frames after a channel has been added to the multiplexer.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#fireElementRemovedEvent(org.eclipse.net4j.channel.IChannel)" class="member-name-link">fireElementRemovedEvent</a><wbr>(<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&nbsp;channel)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#fireElementRemovedEvent(org.eclipse.net4j.channel.IChannel)" class="member-name-link">fireElementRemovedEvent</a><wbr>(<a href="../../net4j/channel/IChannel.html" title="interface in org.eclipse.net4j.channel">IChannel</a>&nbsp;channel)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Removes a channel's receive queue after the multiplexer has removed it, releasing any frames that can no longer be delivered.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final long</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getGracefulCloseTimeout()" class="member-name-link">getGracefulCloseTimeout</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Returns the timeout used by regular lifecycle deactivation to await orderly transport closure.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final <a href="../../net4j/ILocationAware.Location.html" title="enum class in org.eclipse.net4j">ILocationAware.Location</a></code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#getLocation()" class="member-name-link">getLocation</a>()</code></div>
@@ -315,18 +334,23 @@ accepted sends but cannot reclaim their buffers until terminal completion; abort
 <div class="block">Sets the provider connection before activation.</div>
 </div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setLocation(org.eclipse.net4j.ILocationAware.Location)" class="member-name-link">setLocation</a><wbr>(<a href="../../net4j/ILocationAware.Location.html" title="enum class in org.eclipse.net4j">ILocationAware.Location</a>&nbsp;location)</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setGracefulCloseTimeout(long)" class="member-name-link">setGracefulCloseTimeout</a><wbr>(long&nbsp;gracefulCloseTimeout)</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="block">Sets the timeout used by regular lifecycle deactivation to await orderly transport closure.</div>
+</div>
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>final void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setLocation(org.eclipse.net4j.ILocationAware.Location)" class="member-name-link">setLocation</a><wbr>(<a href="../../net4j/ILocationAware.Location.html" title="enum class in org.eclipse.net4j">ILocationAware.Location</a>&nbsp;location)</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Sets whether this connector represents a Net4j client or a server-side accepted connection.</div>
 </div>
-<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
-<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setState(org.eclipse.net4j.connector.ConnectorState)" class="member-name-link">setState</a><wbr>(<a href="../../net4j/connector/ConnectorState.html" title="enum class in org.eclipse.net4j.connector">ConnectorState</a>&nbsp;newState)</code></div>
-<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>void</code></div>
+<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#setState(org.eclipse.net4j.connector.ConnectorState)" class="member-name-link">setState</a><wbr>(<a href="../../net4j/connector/ConnectorState.html" title="enum class in org.eclipse.net4j.connector">ConnectorState</a>&nbsp;newState)</code></div>
+<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Updates this connector's transport and negotiation state.</div>
 </div>
-<div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected final void</code></div>
-<div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#terminatePendingActivation()" class="member-name-link">terminatePendingActivation</a>()</code></div>
-<div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
+<div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code>protected final void</code></div>
+<div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4"><code><a href="#terminatePendingActivation()" class="member-name-link">terminatePendingActivation</a>()</code></div>
+<div class="col-last even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab4">
 <div class="block">Ends a deferred activation when its owner explicitly aborts the provider connection.</div>
 </div>
 </div>
@@ -346,7 +370,7 @@ accepted sends but cannot reclaim their buffers until terminal completion; abort
 <code>fireContainerEvent, fireContainerEvent, fireContainerEvent, fireElementsAddedEvent, fireElementsRemovedEvent, fireEvent, newContainerEvent, newContainerEvent</code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-org.eclipse.net4j.util.lifecycle.Lifecycle">Methods inherited from class&nbsp;org.eclipse.net4j.util.lifecycle.Lifecycle</h3>
-<code>activate, checkActive, checkArg, checkArg, checkInactive, checkNull, checkState, checkState, deactivate, deferredActivate, doAfterActivate, doBeforeDeactivate, dump, getLifecycleState, isActive, toString</code></div>
+<code>activate, checkActive, checkArg, checkArg, checkInactive, checkNull, checkState, checkState, deactivate, deferredActivate, doAfterActivate, dump, getLifecycleState, isActive, toString</code></div>
 <div class="inherited-list">
 <h3 id="methods-inherited-from-class-org.eclipse.net4j.util.event.Notifier">Methods inherited from class&nbsp;org.eclipse.net4j.util.event.Notifier</h3>
 <code>addListener, addUniqueListener, fireEvent, fireEvent, fireThrowable, firstListenerAdded, getListeners, getNotificationService, hasListener, hasListeners, lastListenerRemoved, listenerAdded, listenerRemoved, removeListener</code></div>
@@ -543,6 +567,55 @@ producing new messages before invoking this method.</div>
 </section>
 </li>
 <li>
+<section class="detail" id="getGracefulCloseTimeout()">
+<h3>getGracefulCloseTimeout</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public final</span>&nbsp;<span class="return-type">long</span>&nbsp;<span class="element-name">getGracefulCloseTimeout</span>()</div>
+<div class="block">Returns the timeout used by regular lifecycle deactivation to await orderly transport closure.</div>
+<dl class="notes">
+<dt>Returns:</dt>
+<dd>the automatic graceful-close timeout in milliseconds</dd>
+<dt>Since:</dt>
+<dd>4.23</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="setGracefulCloseTimeout(long)">
+<h3>setGracefulCloseTimeout</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">public final</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">setGracefulCloseTimeout</span><wbr><span class="parameters">(long&nbsp;gracefulCloseTimeout)</span></div>
+<div class="block">Sets the timeout used by regular lifecycle deactivation to await orderly transport closure. A value of zero selects immediate
+abort. This timeout covers send drainage and provider closure as one best-effort budget; it does not bound unrelated lifecycle
+cleanup or a provider method that blocks synchronously.</div>
+<dl class="notes">
+<dt>Parameters:</dt>
+<dd><code>gracefulCloseTimeout</code> - timeout in milliseconds, or zero for immediate abort</dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/IllegalArgumentException.html" title="class or interface in java.lang" class="external-link">IllegalArgumentException</a></code> - if the timeout is negative</dd>
+<dt>Since:</dt>
+<dd>4.23</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="onActivationFailed()">
+<h3>onActivationFailed</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onActivationFailed</span>()</div>
+<div class="block">Called after a provider terminates while this connector is still undergoing deferred activation. Subclasses that are tracked by
+an owner can remove themselves from that owner's registry here because the failed deferred activation does not publish a normal
+<code>DEACTIVATED</code> lifecycle event.</div>
+<dl class="notes">
+<dt>Since:</dt>
+<dd>4.23</dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="onSendingRequired()">
 <h3>onSendingRequired</h3>
 <div class="horizontal-scroll">
@@ -554,6 +627,35 @@ asynchronous work and must not perform transport I/O or block.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="SchedulingConnector.html#onSendingRequired()">onSendingRequired</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="onSendingNoLongerRequired()">
+<h3>onSendingNoLongerRequired</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onSendingNoLongerRequired</span>()</div>
+<div class="block"><span class="description-from-type-label">Description copied from class:&nbsp;<code><a href="SchedulingConnector.html#onSendingNoLongerRequired()">SchedulingConnector</a></code></span></div>
+<div class="block">Called when the scheduler becomes idle. Implementations should asynchronously stop requesting transport write readiness without
+performing transport I/O or blocking.</div>
+<dl class="notes">
+<dt>Overrides:</dt>
+<dd><code><a href="SchedulingConnector.html#onSendingNoLongerRequired()">onSendingNoLongerRequired</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="onControlHandshakeCompleted(long)">
+<h3>onControlHandshakeCompleted</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onControlHandshakeCompleted</span><wbr><span class="parameters">(long&nbsp;generation)</span></div>
+<div class="block"><span class="description-from-type-label">Description copied from class:&nbsp;<code><a href="SchedulingConnector.html#onControlHandshakeCompleted(long)">SchedulingConnector</a></code></span></div>
+<div class="block">Called after normal connector progression resumes so transports can restart work deferred during the handshake.</div>
+<dl class="notes">
+<dt>Overrides:</dt>
+<dd><code><a href="SchedulingConnector.html#onControlHandshakeCompleted(long)">onControlHandshakeCompleted</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
 </dl>
 </div>
 </section>
@@ -606,30 +708,16 @@ shutdown release receive-dispatch state.</div>
 </section>
 </li>
 <li>
-<section class="detail" id="onControlHandshakeCompleted(long)">
-<h3>onControlHandshakeCompleted</h3>
+<section class="detail" id="terminatePendingActivation()">
+<h3>terminatePendingActivation</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onControlHandshakeCompleted</span><wbr><span class="parameters">(long&nbsp;generation)</span></div>
-<div class="block"><span class="description-from-type-label">Description copied from class:&nbsp;<code><a href="SchedulingConnector.html#onControlHandshakeCompleted(long)">SchedulingConnector</a></code></span></div>
-<div class="block">Called after normal connector progression resumes so transports can restart work deferred during the handshake.</div>
+<div class="member-signature"><span class="modifiers">protected final</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">terminatePendingActivation</span>()</div>
+<div class="block">Ends a deferred activation when its owner explicitly aborts the provider connection. The method arbitrates against readiness and
+negotiation completion, detaches the current provider generation, and completes the lifecycle attempt as failed. It is safe to call
+after a provider has already reported closure and does not depend on <a href="MessageConnector.IMessageConnection.html#abort()"><code>MessageConnector.IMessageConnection.abort()</code></a> producing a callback.</div>
 <dl class="notes">
-<dt>Overrides:</dt>
-<dd><code><a href="SchedulingConnector.html#onControlHandshakeCompleted(long)">onControlHandshakeCompleted</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="onSendingNoLongerRequired()">
-<h3>onSendingNoLongerRequired</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onSendingNoLongerRequired</span>()</div>
-<div class="block"><span class="description-from-type-label">Description copied from class:&nbsp;<code><a href="SchedulingConnector.html#onSendingNoLongerRequired()">SchedulingConnector</a></code></span></div>
-<div class="block">Called when the scheduler becomes idle. Implementations should asynchronously stop requesting transport write readiness without
-performing transport I/O or blocking.</div>
-<dl class="notes">
-<dt>Overrides:</dt>
-<dd><code><a href="SchedulingConnector.html#onSendingNoLongerRequired()">onSendingNoLongerRequired</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
+<dt>Since:</dt>
+<dd>4.23</dd>
 </dl>
 </div>
 </section>
@@ -642,6 +730,18 @@ performing transport I/O or blocking.</div>
 <dl class="notes">
 <dt>Specified by:</dt>
 <dd><code><a href="SchedulingConnector.html#createNegotiationContext()">createNegotiationContext</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
+<section class="detail" id="doCancelActivation()">
+<h3>doCancelActivation</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">doCancelActivation</span>()</div>
+<dl class="notes">
+<dt>Overrides:</dt>
+<dd><code>doCancelActivation</code>&nbsp;in class&nbsp;<code>org.eclipse.net4j.util.lifecycle.Lifecycle</code></dd>
 </dl>
 </div>
 </section>
@@ -677,6 +777,21 @@ performing transport I/O or blocking.</div>
 </section>
 </li>
 <li>
+<section class="detail" id="doBeforeDeactivate()">
+<h3>doBeforeDeactivate</h3>
+<div class="horizontal-scroll">
+<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">doBeforeDeactivate</span>()
+                           throws <span class="exceptions"><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Exception.html" title="class or interface in java.lang" class="external-link">Exception</a></span></div>
+<dl class="notes">
+<dt>Overrides:</dt>
+<dd><code>doBeforeDeactivate</code>&nbsp;in class&nbsp;<code>org.eclipse.net4j.util.lifecycle.Lifecycle</code></dd>
+<dt>Throws:</dt>
+<dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Exception.html" title="class or interface in java.lang" class="external-link">Exception</a></code></dd>
+</dl>
+</div>
+</section>
+</li>
+<li>
 <section class="detail" id="doDeactivate()">
 <h3>doDeactivate</h3>
 <div class="horizontal-scroll">
@@ -687,48 +802,6 @@ performing transport I/O or blocking.</div>
 <dd><code><a href="SchedulingConnector.html#doDeactivate()">doDeactivate</a></code>&nbsp;in class&nbsp;<code><a href="SchedulingConnector.html" title="class in org.eclipse.spi.net4j">SchedulingConnector</a></code></dd>
 <dt>Throws:</dt>
 <dd><code><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/Exception.html" title="class or interface in java.lang" class="external-link">Exception</a></code></dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="doCancelActivation()">
-<h3>doCancelActivation</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">doCancelActivation</span>()</div>
-<dl class="notes">
-<dt>Overrides:</dt>
-<dd><code>doCancelActivation</code>&nbsp;in class&nbsp;<code>org.eclipse.net4j.util.lifecycle.Lifecycle</code></dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="terminatePendingActivation()">
-<h3>terminatePendingActivation</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected final</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">terminatePendingActivation</span>()</div>
-<div class="block">Ends a deferred activation when its owner explicitly aborts the provider connection. The method arbitrates against readiness and
-negotiation completion, detaches the current provider generation, and completes the lifecycle attempt as failed. It is safe to call
-after a provider has already reported closure and does not depend on <a href="MessageConnector.IMessageConnection.html#abort()"><code>MessageConnector.IMessageConnection.abort()</code></a> producing a callback.</div>
-<dl class="notes">
-<dt>Since:</dt>
-<dd>4.23</dd>
-</dl>
-</div>
-</section>
-</li>
-<li>
-<section class="detail" id="onActivationFailed()">
-<h3>onActivationFailed</h3>
-<div class="horizontal-scroll">
-<div class="member-signature"><span class="modifiers">protected</span>&nbsp;<span class="return-type">void</span>&nbsp;<span class="element-name">onActivationFailed</span>()</div>
-<div class="block">Called after a provider terminates while this connector is still undergoing deferred activation. Subclasses that are tracked by
-an owner can remove themselves from that owner's registry here because the failed deferred activation does not publish a normal
-<code>DEACTIVATED</code> lifecycle event.</div>
-<dl class="notes">
-<dt>Since:</dt>
-<dd>4.23</dd>
 </dl>
 </div>
 </section>

@@ -321,7 +321,7 @@ underlying transport while managing channel registration and lifecycle.</div>
 </dd>
 <dt><a href="org/eclipse/spi/net4j/MessageConnector.IMessageConnection.html#closeGracefully()" class="member-name-link">closeGracefully()</a> - Method in interface org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/MessageConnector.IMessageConnection.html" title="interface in org.eclipse.spi.net4j">MessageConnector.IMessageConnection</a></dt>
 <dd>
-<div class="block">Starts graceful local closure after all sends already accepted by the provider have completed.</div>
+<div class="block">Starts graceful local closure after scheduler drainage and after all sends already accepted by the provider have completed.</div>
 </dd>
 <dt><a href="org/eclipse/net4j/signal/Signal.html#closeInputStreamAfterMe()" class="member-name-link">closeInputStreamAfterMe()</a> - Method in class org.eclipse.net4j.signal.<a href="org/eclipse/net4j/signal/Signal.html" title="class in org.eclipse.net4j.signal">Signal</a></dt>
 <dd>&nbsp;</dd>
@@ -709,6 +709,8 @@ previously.</div>
 <dt><a href="org/eclipse/net4j/signal/SignalProtocol.html#doBeforeDeactivate()" class="member-name-link">doBeforeDeactivate()</a> - Method in class org.eclipse.net4j.signal.<a href="org/eclipse/net4j/signal/SignalProtocol.html" title="class in org.eclipse.net4j.signal">SignalProtocol</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/spi/net4j/Acceptor.html#doBeforeDeactivate()" class="member-name-link">doBeforeDeactivate()</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/Acceptor.html" title="class in org.eclipse.spi.net4j">Acceptor</a></dt>
+<dd>&nbsp;</dd>
+<dt><a href="org/eclipse/spi/net4j/MessageConnector.html#doBeforeDeactivate()" class="member-name-link">doBeforeDeactivate()</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/MessageConnector.html" title="class in org.eclipse.spi.net4j">MessageConnector</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/spi/net4j/ChannelMultiplexer.html#doBeforeOpenChannel(org.eclipse.net4j.protocol.IProtocol)" class="member-name-link">doBeforeOpenChannel(IProtocol)</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/ChannelMultiplexer.html" title="class in org.eclipse.spi.net4j">ChannelMultiplexer</a></dt>
 <dd>&nbsp;</dd>
@@ -1191,6 +1193,10 @@ needed to let a given maximum number of buffers survive in the pool.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/net4j/TransportInjector.html#getExecutorService(org.eclipse.net4j.util.container.IManagedContainer)" class="member-name-link">getExecutorService(IManagedContainer)</a> - Method in class org.eclipse.net4j.<a href="org/eclipse/net4j/TransportInjector.html" title="class in org.eclipse.net4j">TransportInjector</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/spi/net4j/MessageConnector.html#getGracefulCloseTimeout()" class="member-name-link">getGracefulCloseTimeout()</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/MessageConnector.html" title="class in org.eclipse.spi.net4j">MessageConnector</a></dt>
+<dd>
+<div class="block">Returns the timeout used by regular lifecycle deactivation to await orderly transport closure.</div>
+</dd>
 <dt><a href="org/eclipse/net4j/tcp/ssl/SSLUtil.html#getHandShakeTimeOut()" class="member-name-link">getHandShakeTimeOut()</a> - Static method in class org.eclipse.net4j.tcp.ssl.<a href="org/eclipse/net4j/tcp/ssl/SSLUtil.html" title="class in org.eclipse.net4j.tcp.ssl">SSLUtil</a></dt>
 <dd>
 <div class="deprecation-block"><span class="deprecated-label">Deprecated.</span>
@@ -2858,6 +2864,10 @@ path.</div>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/spi/net4j/Protocol.html#setExecutorService(java.util.concurrent.ExecutorService)" class="member-name-link">setExecutorService(ExecutorService)</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/Protocol.html" title="class in org.eclipse.spi.net4j">Protocol</a></dt>
 <dd>&nbsp;</dd>
+<dt><a href="org/eclipse/spi/net4j/MessageConnector.html#setGracefulCloseTimeout(long)" class="member-name-link">setGracefulCloseTimeout(long)</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/MessageConnector.html" title="class in org.eclipse.spi.net4j">MessageConnector</a></dt>
+<dd>
+<div class="block">Sets the timeout used by regular lifecycle deactivation to await orderly transport closure.</div>
+</dd>
 <dt><a href="org/eclipse/net4j/signal/heartbeat/HeartBeatProtocol.Server.html#setHeartBeatTimer(java.util.Timer)" class="member-name-link">setHeartBeatTimer(Timer)</a> - Method in class org.eclipse.net4j.signal.heartbeat.<a href="org/eclipse/net4j/signal/heartbeat/HeartBeatProtocol.Server.html" title="class in org.eclipse.net4j.signal.heartbeat">HeartBeatProtocol.Server</a></dt>
 <dd>&nbsp;</dd>
 <dt><a href="org/eclipse/spi/net4j/Channel.html#setID(short)" class="member-name-link">setID(short)</a> - Method in class org.eclipse.spi.net4j.<a href="org/eclipse/spi/net4j/Channel.html" title="class in org.eclipse.spi.net4j">Channel</a></dt>

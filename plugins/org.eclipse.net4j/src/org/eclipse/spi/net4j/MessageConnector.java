@@ -24,8 +24,6 @@ import org.eclipse.net4j.util.security.NegotiationException;
 import org.eclipse.internal.net4j.ControlChannel;
 import org.eclipse.internal.net4j.bundle.OM;
 
-import org.eclipse.spi.net4j.MessageConnector.IMessageConnection;
-
 import java.nio.ByteBuffer;
 import java.util.ArrayDeque;
 import java.util.ArrayList;

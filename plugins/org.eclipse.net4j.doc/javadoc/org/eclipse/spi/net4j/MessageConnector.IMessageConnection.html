@@ -154,7 +154,7 @@ unsuccessfully unless already successfully completed.</div>
 <div class="col-first odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>void</code></div>
 <div class="col-second odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#closeGracefully()" class="member-name-link">closeGracefully</a>()</code></div>
 <div class="col-last odd-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3">
-<div class="block">Starts graceful local closure after all sends already accepted by the provider have completed.</div>
+<div class="block">Starts graceful local closure after scheduler drainage and after all sends already accepted by the provider have completed.</div>
 </div>
 <div class="col-first even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code>void</code></div>
 <div class="col-second even-row-color method-summary-table method-summary-table-tab2 method-summary-table-tab3"><code><a href="#request(long)" class="member-name-link">request</a><wbr>(long&nbsp;messages)</code></div>
@@ -243,8 +243,13 @@ connector may grant further demand while earlier messages remain leased.</div>
 <h3>closeGracefully</h3>
 <div class="horizontal-scroll">
 <div class="member-signature"><span class="return-type">void</span>&nbsp;<span class="element-name">closeGracefully</span>()</div>
-<div class="block">Starts graceful local closure after all sends already accepted by the provider have completed. Once closure begins, the provider
-rejects new sends and later reports closure through its listener.</div>
+<div class="block">Starts graceful local closure after scheduler drainage and after all sends already accepted by the provider have completed. New
+work may still be produced while drainage is in progress, so this is a bounded best-effort operation rather than a transactional
+admission boundary. Once closure begins, the provider rejects new sends and later reports terminal closure through its listener.
+After provider closure begins, a provider may discard valid incoming binary messages for which no receive credit is available, so
+close-handshake progress does not depend on Net4j receive demand. This does not change receive behavior during the preceding
+connector send-drain phase. Providers must continue delivering terminal callbacks for accepted sends even after closure or abort.
+Successful completion of a close-handshake initiation is not itself terminal closure.</div>
 </div>
 </section>
 </li>

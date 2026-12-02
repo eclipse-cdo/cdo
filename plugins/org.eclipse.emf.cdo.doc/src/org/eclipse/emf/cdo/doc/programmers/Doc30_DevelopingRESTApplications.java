@@ -49,8 +49,10 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * The Company page and API share an origin, so the example can use relative Fetch URLs without a CORS preflight.
    * When hosting a separate client, configure the REST service's CORS policy for that exact client origin. Do not put
-   * credentials in a query parameter or URL. Use {@code GET /cdo/api/cdo/v1/repositories/company/resources?path=%2Fcompany}
-   * to read the example resource.
+   * credentials in a query parameter or URL. Use {@code GET /cdo/api/cdo/v1/repositories/company/resources?path=/company}
+   * to read the example resource. HTTP resource query paths are URL-encoded one segment at a time: keep structural
+   * slash separators literal and encode each name segment independently. JSON commit paths are raw logical CDO paths
+   * and are never URL-decoded.
    */
   public class GettingStarted
   {
@@ -79,20 +81,23 @@ public class Doc30_DevelopingRESTApplications
    *     "$type": {"package": "http://www.eclipse.org/emf/CDO/examples/company/1.0.0", "name": "Product"},
    *     "$features": {"name": "Keyboard", "price": 49.95, "vat": "vat15"}
    *   }],
-   *   "$truncated": false
+   *   "$truncated": []
    * }
    * }</pre>
    * Resolve each {@code $ref} through a map keyed by {@code $id}; do not assume object-table order or use object IDs as
-   * durable application identifiers. Request {@code metadata=version,permission} when the client needs version
-   * preconditions and permission-aware controls. Other supported metadata includes branch, created, revised, resource,
+   * durable application identifiers. Request {@code metadata=version,branch,permission} when the client needs version
+   * preconditions and permission-aware controls. Other supported metadata includes created, revised, resource,
    * container, containerFeature, and permission.
    * <p>
    * The graph endpoint accepts {@code branch}, {@code timestamp}, {@code depth}, {@code referenceDepth},
    * {@code collectionLimit}, {@code offset}, {@code metadata}, and {@code features}. Use {@code collectionLimit} with
-   * {@code offset} to page large collections. A true {@code $truncated} value means the client must not present the
-   * graph as complete. Historical timestamps require auditing; branch selection requires branching support. The
-   * snapshot identifies the state that was read, while per-object versions are the preconditions for later writes.
-   * For example, {@code ?path=%2Fcompany&depth=4&referenceDepth=1&collectionLimit=50&offset=0&features=name,categories,products}
+   * {@code offset} to page large collections. Each {@code $truncated} entry identifies an object, feature, total size,
+   * absolute offset, and returned count; {@code nextOffset} is present while more values remain. Continue from each
+   * next offset and assemble values by absolute index, preserving duplicates and order. A non-empty truncation array
+   * means the graph is incomplete. For audited repositories, repeat the snapshot's branch and timestamp on later page
+   * requests. Historical timestamps require auditing; branch selection requires branching support. The snapshot
+   * identifies the state that was read, while each object's branch and version identify the revision precondition.
+   * For example, {@code ?path=/company&depth=4&referenceDepth=1&collectionLimit=50&offset=0&features=name,categories,products}
    * selects a bounded projection. A projection may omit fields that an editor needs; only edit and submit features
    * that were loaded. Containment depth follows resource and model containment; reference depth follows
    * non-containment references and can expose connected objects without making them children of the root.
@@ -106,14 +111,18 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * Submit a single JSON request to {@code POST /repositories/{alias}/commits}. Its operation list is one atomic
    * repository commit. New objects use temporary IDs local to that request; create operations specify the logical
-   * type and resource or containment location, and later operations in the same list can refer to those IDs. For
-   * example, create a Company resource and its first Category in one batch:
+   * type and resource or containment location, and later operations in the same list can refer to those IDs. Commit
+   * identifiers have three forms: absolute logical resource paths beginning with {@code /}, batch-local temporary
+   * IDs beginning with {@code tmp:}, and opaque CDO IDs. Resource paths identify nodes in the namespace that existed
+   * before the batch starts; renames, moves, and newly created paths do not change that mapping within the batch.
+   * Paths in JSON retain literal spaces, Unicode, plus signs, and percent signs and are never URL-decoded. Responses
+   * continue to use opaque CDO IDs. The root resource can therefore be used directly as the container:
    * <pre>{@code
    * {
    *   "operations": [
    *     {"op":"create", "id":"tmp:resource",
    *      "type":{"package":"http://www.eclipse.org/emf/CDO/Eresource/4.0.0","name":"CDOResource"},
-   *      "container":"$root", "feature":"contents"},
+   *      "container":"/", "feature":"contents"},
    *     {"op":"set", "object":"tmp:resource", "feature":"name", "value":"company"},
    *     {"op":"create", "id":"tmp:company",
    *      "type":{"package":"http://www.eclipse.org/emf/CDO/examples/company/1.0.0","name":"Company"},
@@ -126,20 +135,23 @@ public class Doc30_DevelopingRESTApplications
    *   ]
    * }
    * }</pre>
-   * Persistent objects changed by {@code set}, {@code unset}, {@code add}, {@code remove}, {@code move}, or
-   * {@code detach} need their versions in {@code expectedVersions}. A containment change also changes its persistent
-   * owner: creating a child requires the existing owner's version, and removing or moving a child requires the owner's
-   * version as well as that of the affected persistent object. Detaching a containment object cascades through its
-   * containment subtree, so include the versions of every persistent object in that subtree. Temporary objects have
-   * no server version and must not appear in the precondition map. A stale precondition rejects the whole batch with
+   * The server validates every supplied entry in {@code expectedVersions}; the property is optional and does not have
+   * to enumerate every affected object. Clients should provide preconditions for persistent revisions affected by
+   * their intended changes. A containment change also affects its persistent owner: creating a child changes the
+   * existing owner's revision, while removing or moving a child changes its owner and the persistent child. Detaching
+   * a containment object cascades through its containment subtree, so clients should include those persistent
+   * revisions too. Temporary objects have no server version and must not appear in the precondition map. A numeric
+   * expected version means that version on the selected commit branch. If the object's actual revision is on another
+   * branch, send an object containing that actual {@code branch} path name and {@code version}; both fields are compared. A stale branch or version rejects
+   * the whole batch with
    * HTTP 409; no partial operation list is applied. The response includes the commit branch and timestamp, temporary
    * to persistent {@code idMappings}, and resulting revisions.
    * <p>
-   * Updating a persistent Product uses the version from the baseline graph. When adding a child to an existing
+   * Updating a persistent Product uses its branch and version from the baseline graph. When adding a child to an existing
    * Category, include the Category version because its containment feature changes:
    * <pre>{@code
    * {
-   *   "expectedVersions": {"product-id": 7, "category-id": 4},
+   *   "expectedVersions": {"product-id": {"branch":"MAIN","version":7}, "category-id": 4},
    *   "operations": [
    *     {"op":"set", "object":"product-id", "feature":"price", "value":59.95},
    *     {"op":"create", "id":"tmp:headset",
@@ -262,7 +274,11 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * Use {@code textContent} for model values and errors, and construct DOM nodes instead of interpolating user data
    * into HTML. Keep request activity useful but bounded, and never record the authorization header or token. The
-   * Company example uses plain HTML, CSS, and readable JavaScript with no client framework or package installation.
+   * The Company example reads the resource and then completes every Company category, nested category, and Product
+   * collection before enabling edits. It follows truncation offsets, assembles each list by absolute index, and preserves
+   * duplicates. Every fetched revision must retain consistent branch, version, and permission metadata; a missing range,
+   * unreadable object, or changed revision prevents the partial graph from becoming the editing baseline. The example
+   * uses plain HTML, CSS, and readable JavaScript with no client framework or package installation.
    */
   public class BuildingAWebEditor
   {

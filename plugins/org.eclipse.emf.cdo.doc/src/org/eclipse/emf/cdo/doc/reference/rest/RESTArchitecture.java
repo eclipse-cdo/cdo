@@ -93,7 +93,11 @@ public class RESTArchitecture
    * EDataTypes. Serialized forms and precision rules are defined in the REST API Reference.
    * <p>
    * Responses are streamed with Jackson Core after a bounded revision preflight. The REST API Reference defines graph
-   * projection and response shape; service limit configuration is covered in the Operator's Guide.
+   * projection and response shape; service limit configuration is covered in the Operator's Guide. Large collections
+   * are returned as indexed pages. Each {@code $truncated} entry reports its owner, feature, total size, absolute
+   * offset, returned count, and optional next offset. Clients must assemble values by absolute index, preserving list
+   * order and repeated values, before presenting a graph as complete. Audited clients keep the response snapshot fixed
+   * by repeating its branch and timestamp when fetching later pages.
    *
    * @number 2
    */
@@ -119,12 +123,23 @@ public class RESTArchitecture
    * the repository enforce resource names. Changes to namespace nodes clear the repository's resource-path cache through
    * normal commit notifications.
    * <p>
+   * Commit object identifiers accept absolute logical resource paths, batch-local {@code tmp:} IDs, and opaque CDO IDs.
+   * Resource paths resolve from the namespace captured before the first operation, so a rename or move does not
+   * rebind a path during that batch and newly assigned paths are unavailable until a later request. JSON resource
+   * paths are literal logical paths; HTTP resource-query paths are split at literal slash separators and URL-decoded
+   * one segment at a time. Every response identity remains an opaque CDO ID.
+   * <p>
    * Removing a containment edge follows normal CDO transaction processing. A descendant moved elsewhere before its
    * former ancestor is detached remains attached, and incoming references to detached objects follow the repository's
    * configured referential-integrity behavior. Reparenting updates resource membership and writable EOpposites in the
    * same batch. A new object detached again before commit is omitted from the commit's new-object and detached-object
-   * data. Client-supplied {@code expectedVersions} add object-version preconditions to normal conflict detection,
-   * including for namespace and opposite revisions changed indirectly by an operation. Application-specific validation
+   * data. The server validates every supplied {@code expectedVersions} entry; the property is optional and need not
+   * enumerate every affected object. Clients should supply preconditions for persistent revisions affected by their
+   * intended changes. These preconditions add to normal conflict detection, including
+   * for namespace and opposite revisions changed indirectly by an operation. A numeric value names a version on the
+   * selected commit branch. An explicit {@code branch}/{@code version} pair matches the object's actual revision
+   * branch and version, which matters for inherited revisions used by branch commits. Commit responses report both
+   * values for each changed revision. Application-specific validation
    * remains available through the repository's commit handlers.
    * <p>
    * List delta comparison runs against private revision copies because the list analyzer uses its origin list as working

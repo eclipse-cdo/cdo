@@ -19,7 +19,6 @@ import org.eclipse.emf.cdo.server.db.CDODBUtil;
 import org.eclipse.emf.cdo.server.db.evolution.IModelEvolutionSupport;
 import org.eclipse.emf.cdo.server.db.evolution.phased.PhasedModelEvolutionSupport;
 import org.eclipse.emf.cdo.server.db.mapping.IMappingStrategy;
-import org.eclipse.emf.cdo.server.internal.db.bundle.OM;
 import org.eclipse.emf.cdo.spi.server.RepositoryConfigurator;
 
 import org.eclipse.net4j.db.DBUtil;
@@ -215,7 +214,6 @@ public class DBStoreFactory implements IStoreFactory, ContainerAware, ParameterA
 
     if (modelEvolutionSupportConfigs.getLength() == 0)
     {
-      OM.LOG.info("Model evolution support disabled");
       return null;
     }
 

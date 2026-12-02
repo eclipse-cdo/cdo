@@ -31,6 +31,7 @@ import org.eclipse.emf.cdo.server.ITransaction;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
 import org.eclipse.emf.cdo.server.rest.CDORestAuthenticationException;
 import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
+import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
 import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestRequest;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
@@ -52,6 +53,7 @@ import org.eclipse.emf.cdo.tests.model4.RefSingleNonContained;
 import org.eclipse.emf.cdo.tests.model4.SingleNonContainedElement;
 import org.eclipse.emf.cdo.tests.model6.EmptyStringDefaultUnsettable;
 import org.eclipse.emf.cdo.tests.model6.HasNillableAttribute;
+import org.eclipse.emf.cdo.tests.model6.MyEnum;
 import org.eclipse.emf.cdo.tests.model6.MyEnumListUnsettable;
 import org.eclipse.emf.cdo.transaction.CDOTransaction;
 import org.eclipse.emf.cdo.util.CDOUtil;
@@ -72,6 +74,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -1138,6 +1141,80 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
+  public void testResourcePathsResolveAsPreBatchCommitIdentifiers() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOID resourceID;
+    String resourcePath = getResourcePath("/rest-path"); //$NON-NLS-1$
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(resourcePath);
+      transaction.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    String resourceIDString = idString(resourceID);
+    TestResponse stale = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "{\"expectedVersions\":{\"" + resourcePath + "\":0},\"operations\":[{\"op\":\"set\",\"object\":\"" + resourcePath //$NON-NLS-1$
+            + "\",\"feature\":\"name\",\"value\":\"stale\"}]}", "application/json"); //$NON-NLS-2$
+    assertEquals(stale.body(), 409, stale.status);
+    assertTrue(stale.body().contains("stale-revision")); //$NON-NLS-1$
+
+    String batch = "{\"expectedVersions\":{\"" + resourcePath + "\":1,\"" + resourceIDString + "\":1},\"operations\":[" //$NON-NLS-1$
+        + "{\"op\":\"set\",\"object\":\"" + resourcePath + "\",\"feature\":\"name\",\"value\":\"renamed\"}," //$NON-NLS-1$
+        + "{\"op\":\"create\",\"id\":\"tmp:product\",\"type\":{\"package\":\"" + getModel1Package().getNsURI() //$NON-NLS-1$
+        + "\",\"name\":\"Product1\"},\"resource\":\"" + resourcePath + "\"}," //$NON-NLS-1$
+        + "{\"op\":\"set\",\"object\":\"tmp:product\",\"feature\":\"name\",\"value\":\"/ordinary string value\"}]}"; //$NON-NLS-1$
+    TestResponse commit = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch, "application/json"); //$NON-NLS-1$
+    assertEquals(commit.body(), 200, commit.status);
+
+    TestResponse invalidTemporary = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "{\"operations\":[{\"op\":\"set\",\"object\":\"tmp:missing\",\"feature\":\"name\",\"value\":\"bad\"}]}" //$NON-NLS-1$
+        , "application/json"); //$NON-NLS-1$
+    assertEquals(invalidTemporary.body(), 400, invalidTemporary.status);
+    assertTrue(invalidTemporary.body().contains("invalid-object-id")); //$NON-NLS-1$
+
+    List<String> temporaryVersionOperations = List.of(setOperation(resourceIDString, "name", "bad")); //$NON-NLS-1$ //$NON-NLS-2$
+    String temporaryVersionBatch = "{\"expectedVersions\":{\"tmp:missing\":1},\"operations\":[" + temporaryVersionOperations.get(0) + "]}";
+    TestResponse temporaryVersion = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", temporaryVersionBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(400, temporaryVersion.status);
+    assertTrue(temporaryVersion.body().contains("invalid-version-precondition")); //$NON-NLS-1$
+    TestResponse malformedAfterUnknownPrefix = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        batch(List.of(setOperation("/missing/../rest-path", "name", "bad"))), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(400, malformedAfterUnknownPrefix.status);
+    assertTrue(malformedAfterUnknownPrefix.body().contains("invalid-resource-path")); //$NON-NLS-1$
+    CDOSession verificationSession = openSession();
+    try
+    {
+      CDOTransaction verification = verificationSession.openTransaction();
+      CDOResource updatedResource = (CDOResource)CDOUtil.getEObject(verification.getObject(resourceID));
+      assertEquals("renamed", updatedResource.getName()); //$NON-NLS-1$
+      assertEquals(1, updatedResource.getContents().size());
+      Product1 createdProduct = (Product1)updatedResource.getContents().get(0);
+      assertEquals("/ordinary string value", createdProduct.getName()); //$NON-NLS-1$
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+    String newPath = getResourcePath("/batch-created"); //$NON-NLS-1$
+    List<String> newPathOperations = createResourcePathOperations(newPath, "tmp:new-resource", "/"); //$NON-NLS-1$
+    newPathOperations.add(setOperation(newPath, "name", "must not resolve in this batch")); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse newlyCreatedPath = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(newPathOperations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(404, newlyCreatedPath.status);
+    assertTrue(newlyCreatedPath.body().contains("unknown-resource")); //$NON-NLS-1$
+
+    TestResponse remainsAbsent = invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + newPath, null, null); //$NON-NLS-1$
+    assertEquals(404, remainsAbsent.status);
+    assertNotNull(resourceID);
+  }
+
   public void testRESTCommitNotifiesAndConflictsWithStaleCDOClient() throws Exception
   {
     CDOSession setupSession = openSession();
@@ -1749,7 +1826,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     CDOID ordinaryOrderDetailID;
     String sourcePath = getResourcePath("/source"); //$NON-NLS-1$
     String destinationPath = getResourcePath("/destination"); //$NON-NLS-1$
-    String movedPath = getResourcePath("/archive/renamed"); //$NON-NLS-1$
+    String movedPath = getResourcePath("/archive/moved-by-original-path"); //$NON-NLS-1$
     String ordinarySourcePath = getResourcePath("/ordinary-source"); //$NON-NLS-1$
     String ordinaryDestinationPath = getResourcePath("/ordinary-destination"); //$NON-NLS-1$
     String ordinaryArchivePath = getResourcePath("/ordinary-archive"); //$NON-NLS-1$
@@ -1797,9 +1874,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     List<String> operations = new ArrayList<>();
-    operations.add(setOperation(idString(sourceResourceID), "name", "renamed")); //$NON-NLS-1$ //$NON-NLS-2$
+    operations.add(setOperation(sourcePath, "name", "renamed")); //$NON-NLS-1$ //$NON-NLS-2$
     operations.add("{\"op\":\"add\",\"object\":\"" + idString(archiveFolderID) //$NON-NLS-1$
-        + "\",\"feature\":\"nodes\",\"value\":{\"$ref\":\"" + idString(sourceResourceID) + "\"}}"); //$NON-NLS-1$ //$NON-NLS-2$
+        + "\",\"feature\":\"nodes\",\"value\":{\"$ref\":\"" + sourcePath + "\"}}"); //$NON-NLS-1$ //$NON-NLS-2$
+    operations.add(setRawOperation(idString(archiveFolderID), "nodes", "[{\"$ref\":" + jsonString(sourcePath) + "}]")); //$NON-NLS-1$ //$NON-NLS-2$
+    operations.add(setOperation(sourcePath, "name", "moved-by-original-path")); //$NON-NLS-1$ //$NON-NLS-2$
     operations.add("{\"op\":\"add\",\"object\":\"" + idString(destinationResourceID) //$NON-NLS-1$
         + "\",\"feature\":\"contents\",\"value\":{\"$ref\":\"" + idString(productID) + "\"}}"); //$NON-NLS-1$ //$NON-NLS-2$
     operations.add("{\"op\":\"add\",\"object\":\"" + idString(destinationResourceID) //$NON-NLS-1$
@@ -1808,6 +1887,16 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(commit.body(), 200, commit.status);
     assertEquals(404, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + sourcePath, null, null).status); //$NON-NLS-1$
     assertEquals(200, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + movedPath, null, null).status); //$NON-NLS-1$
+    String newContainerPath = getResourcePath("/archive/destination"); //$NON-NLS-1$
+    List<String> rejectedMove = new ArrayList<>();
+    rejectedMove.add("{\"op\":\"add\",\"object\":" + jsonString(idString(archiveFolderID)) + ",\"feature\":\"nodes\",\"value\":{\"$ref\":" //$NON-NLS-1$ //$NON-NLS-2$
+        + jsonString(destinationPath) + "}}");
+    rejectedMove.add(setOperation(newContainerPath, "name", "must-not-commit")); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse rejectedPathMove = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(rejectedMove), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(404, rejectedPathMove.status);
+    assertTrue(rejectedPathMove.body().contains("unknown-resource")); //$NON-NLS-1$
+    assertEquals(200, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + destinationPath, null, null).status); //$NON-NLS-1$
+    assertEquals(404, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + newContainerPath, null, null).status); //$NON-NLS-1$
     TestResponse movedDetail = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(orderDetailID), //$NON-NLS-1$
         "metadata=version", null, null); //$NON-NLS-1$
     assertEquals(200, movedDetail.status);
@@ -1836,6 +1925,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       CDOTransaction verification = verificationSession.openTransaction();
       CDOResource moved = verification.getResource(movedPath);
+      assertEquals(sourceResourceID, CDOUtil.getCDOObject(moved).cdoID());
       CDOResource destination = verification.getResource(destinationPath);
       assertEquals(0, moved.getContents().size());
       assertEquals(2, destination.getContents().size());
@@ -1848,6 +1938,85 @@ public class CDORestRevisionTest extends AbstractCDOTest
       int ordinaryVersion = CDOUtil.getCDOObject(verification.getObject(ordinaryOrderDetailID)).cdoRevision().getVersion();
       assertTrue("The REST move must produce the same committed descendant version as ordinary CDO editing: " + movedDetail.body(), //$NON-NLS-1$
           movedDetail.body().contains("\"version\":" + ordinaryVersion)); //$NON-NLS-1$
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+  }
+
+  public void testDetachedResourcePathsDoNotRebindToReplacementObjects() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOID originalID;
+    CDOID parentFolderID;
+    String resourcePath = getResourcePath("/detached-replacement"); //$NON-NLS-1$
+    String parentPath = resourcePath.substring(0, resourcePath.lastIndexOf('/'));
+    try
+    {
+      CDOTransaction setup = setupSession.openTransaction();
+      CDOResource resource = setup.createResource(resourcePath);
+      CDOResourceFolder parentFolder = setup.getResourceFolder(parentPath);
+      setup.commit();
+      originalID = CDOUtil.getCDOObject(resource).cdoID();
+      parentFolderID = CDOUtil.getCDOObject(parentFolder).cdoID();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    List<String> rejectedOperations = new ArrayList<>();
+    rejectedOperations.add("{\"op\":\"detach\",\"object\":" + jsonString(resourcePath) + "}"); //$NON-NLS-1$ //$NON-NLS-2$
+    rejectedOperations.add(setOperation(resourcePath, "name", "must-not-commit")); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse rejected = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(rejectedOperations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(422, rejected.status);
+    assertTrue(rejected.body().contains("invalid-detach")); //$NON-NLS-1$
+    assertEquals(200, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null).status); //$NON-NLS-1$
+
+    List<String> rejectedReplacementOperations = new ArrayList<>();
+    rejectedReplacementOperations.add("{\"op\":\"detach\",\"object\":" + jsonString(resourcePath) + "}"); //$NON-NLS-1$ //$NON-NLS-2$
+    rejectedReplacementOperations.add(createOperation("tmp:rejected-replacement", EresourcePackage.eNS_URI, "CDOResource", idString(parentFolderID), "nodes")); //$NON-NLS-1$ //$NON-NLS-2$
+    rejectedReplacementOperations.add(setOperation("tmp:rejected-replacement", "name", "detached-replacement")); //$NON-NLS-1$ //$NON-NLS-2$
+    rejectedReplacementOperations.add(setOperation(resourcePath, "name", "must-not-rebind")); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse rejectedReplacement = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(rejectedReplacementOperations), //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
+    assertEquals(422, rejectedReplacement.status);
+    assertTrue(rejectedReplacement.body().contains("invalid-detach")); //$NON-NLS-1$
+    assertEquals(200, invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null).status); //$NON-NLS-1$
+    CDOSession rollbackVerificationSession = openSession();
+    try
+    {
+      CDOTransaction verification = rollbackVerificationSession.openTransaction();
+      CDOResource original = verification.getResource(resourcePath);
+      assertEquals(originalID, CDOUtil.getCDOObject(original).cdoID());
+      assertEquals("detached-replacement", original.getName()); //$NON-NLS-1$
+      verification.close();
+    }
+    finally
+    {
+      closeSession(rollbackVerificationSession);
+    }
+    List<String> replacementOperations = new ArrayList<>();
+    replacementOperations.add("{\"op\":\"detach\",\"object\":" + jsonString(resourcePath) + "}"); //$NON-NLS-1$ //$NON-NLS-2$
+    replacementOperations.add(createOperation("tmp:replacement", EresourcePackage.eNS_URI, "CDOResource", idString(parentFolderID), "nodes")); //$NON-NLS-1$ //$NON-NLS-2$
+    replacementOperations.add(setOperation("tmp:replacement", "name", "detached-replacement")); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse replacement = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(replacementOperations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(replacement.body(), 200, replacement.status);
+
+    Matcher mapping = Pattern.compile("\\\"tmp:replacement\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(replacement.body()); //$NON-NLS-1$
+    assertTrue("The replacement resource must receive a new persistent Object ID", mapping.find()); //$NON-NLS-1$
+    CDOID replacementID = CDOIDUtil.read(mapping.group(1));
+    assertFalse(originalID.equals(replacementID));
+
+    CDOSession verificationSession = openSession();
+    try
+    {
+      CDOTransaction verification = verificationSession.openTransaction();
+      CDOResource verified = verification.getResource(resourcePath);
+      assertEquals(replacementID, CDOUtil.getCDOObject(verified).cdoID());
+      assertEquals("detached-replacement", verified.getName()); //$NON-NLS-1$
       verification.close();
     }
     finally
@@ -1950,6 +2119,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     CDOSession setupSession = openSession();
     CDOID productID;
+    CDOID resourceID;
+    String resourcePath = getResourcePath("/branch-permission"); //$NON-NLS-1$
     CDOBranch subBranch;
     long timeStamp;
     long revisedTimeStamp;
@@ -1957,11 +2128,12 @@ public class CDORestRevisionTest extends AbstractCDOTest
     try
     {
       CDOTransaction setup = setupSession.openTransaction();
-      CDOResource resource = setup.createResource(getResourcePath("/branch-permission")); //$NON-NLS-1$
+      CDOResource resource = setup.createResource(resourcePath);
       Product1 product = getModel1Factory().createProduct1();
       product.setName("Branch permission value"); //$NON-NLS-1$
       resource.getContents().add(product);
       timeStamp = setup.commit().getTimeStamp();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
       productID = CDOUtil.getCDOObject(product).cdoID();
 
       CDOBranch mainBranch = setupSession.getBranchManager().getMainBranch();
@@ -1993,6 +2165,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
       @Override
       public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession session)
       {
+        if (resourceID.equals(revision.getID()))
+        {
+          return session != null && "branch-writer".equals(session.getUserID()) ? CDOPermission.WRITE : CDOPermission.READ; //$NON-NLS-1$
+        }
+
         if (!productID.equals(revision.getID()))
         {
           return CDOPermission.WRITE;
@@ -2000,7 +2177,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
         if (securityContext.getBranch().getID() == subBranchID)
         {
-          return CDOPermission.READ;
+          return session != null && "branch-writer".equals(session.getUserID()) ? CDOPermission.WRITE : CDOPermission.READ; //$NON-NLS-1$
         }
 
         if (securityContext.getBranch().getID() == mainBranchID && securityContext.getTimeStamp() == timeStamp)
@@ -2018,7 +2195,15 @@ public class CDORestRevisionTest extends AbstractCDOTest
       }
     };
 
-    CDORestAuthenticator authenticator = (request, addressedRepository) -> "branch-reader"; //$NON-NLS-1$
+    CDORestAuthenticator authenticator = (request, addressedRepository) -> {
+      List<String> authorization = request.getHeaderValues("Authorization"); //$NON-NLS-1$
+      if (authorization.size() == 1 && ("Bearer branch-reader".equals(authorization.get(0)) || "Bearer branch-writer".equals(authorization.get(0)))) //$NON-NLS-1$ //$NON-NLS-2$
+      {
+        return authorization.get(0).substring("Bearer ".length()); //$NON-NLS-1$
+      }
+
+      throw new CDORestAuthenticationException("Valid credentials are required."); //$NON-NLS-1$
+    };
     CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
     {
       @Override
@@ -2047,6 +2232,24 @@ public class CDORestRevisionTest extends AbstractCDOTest
     };
 
     sessionManager.setPermissionManager(permissionManager);
+    IRepository.WriteAccessHandler branchWriteHandler = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        if ("branch-reader".equals(transaction.getSession().getUserID())) //$NON-NLS-1$
+        {
+          throw new SecurityException("The READ permission does not allow this commit"); //$NON-NLS-1$
+        }
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+    repository.addHandler(branchWriteHandler);
     CDORestService branchService = new CDORestService(provider);
     try
     {
@@ -2061,14 +2264,145 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertFalse(historical.body().contains("Branch permission value")); //$NON-NLS-1$
 
       TestResponse branch = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), //$NON-NLS-1$
-          "metadata=permission&branch=" + subBranch.getPathName(), null, null, headers); //$NON-NLS-1$
+          "metadata=permission,branch,version&branch=" + subBranch.getPathName(), null, null, headers); //$NON-NLS-1$
       assertEquals(branch.body(), 200, branch.status);
       assertTrue(branch.body().contains("\"permission\":\"READ\"")); //$NON-NLS-1$
+      assertTrue(branch.body().contains("\"branch\":\"MAIN\"")); //$NON-NLS-1$
       assertTrue(branch.body().contains("Branch permission value")); //$NON-NLS-1$
+      TestResponse resourceReadPermission = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(resourceID), //$NON-NLS-1$
+          "metadata=permission", null, null, headers); //$NON-NLS-1$
+      assertEquals(200, resourceReadPermission.status);
+      assertTrue(resourceReadPermission.body().contains("\"permission\":\"READ\"")); //$NON-NLS-1$
+      List<String> opaqueAuthenticationOperations = List.of(setOperation(idString(resourceID), "name", "denied")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse opaqueAuthentication = invoke(branchService, "POST", "/api/cdo/v1/repositories/test/commits", batch(opaqueAuthenticationOperations), //$NON-NLS-1$ //$NON-NLS-2$
+          "application/json");
+      assertEquals(401, opaqueAuthentication.status);
+      List<String> pathAuthenticationOperations = List.of(setOperation(resourcePath, "name", "denied")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse pathAuthentication = invoke(branchService, "POST", "/api/cdo/v1/repositories/test/commits", batch(pathAuthenticationOperations), //$NON-NLS-1$ //$NON-NLS-2$
+          "application/json");
+      assertEquals(401, pathAuthentication.status);
+
+      List<String> opaqueDeniedOperations = List.of(setOperation(idString(resourceID), "name", "denied")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse opaqueDenied = invokeWithHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", batch(opaqueDeniedOperations), //$NON-NLS-1$ //$NON-NLS-2$
+          "application/json", headers);
+      assertEquals(403, opaqueDenied.status);
+      assertTrue(opaqueDenied.body().contains("write-access-denied")); //$NON-NLS-1$
+
+      List<String> pathDeniedOperations = List.of(setOperation(resourcePath, "name", "denied")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse pathDenied = invokeWithHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", batch(pathDeniedOperations), //$NON-NLS-1$ //$NON-NLS-2$
+          "application/json", headers);
+      assertEquals(403, pathDenied.status);
+      assertTrue(pathDenied.body().contains("write-access-denied")); //$NON-NLS-1$
+
+      CDOSession deniedVerificationSession = openSession();
+      try
+      {
+        CDOTransaction verification = deniedVerificationSession.openTransaction();
+        assertEquals("branch-permission", ((CDOResource)CDOUtil.getEObject(verification.getObject(resourceID))).getName()); //$NON-NLS-1$
+        verification.close();
+      }
+      finally
+      {
+        closeSession(deniedVerificationSession);
+      }
+      Map<String, List<String>> writerHeaders = Map.of("Authorization", List.of("Bearer branch-writer")); //$NON-NLS-1$ //$NON-NLS-2$
+      String productIDString = idString(productID);
+      String branchOperation = setOperation(productIDString, "name", "branch precondition update"); //$NON-NLS-1$ //$NON-NLS-2$
+      String numericVersionBatch = "{\"expectedVersions\":{" + jsonString(productIDString) + ":1},\"operations\":[" + branchOperation + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse numericVersion = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + subBranch.getPathName(), numericVersionBatch, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(numericVersion.body(), 409, numericVersion.status);
+      assertTrue(numericVersion.body().contains("stale-revision")); //$NON-NLS-1$
+
+      String explicitVersionBatch = "{\"expectedVersions\":{" + jsonString(productIDString) + ":{\"branch\":\"MAIN\",\"version\":1}},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + branchOperation + "]}"; //$NON-NLS-1$
+      TestResponse branchWrite = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + subBranch.getPathName(), explicitVersionBatch, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(branchWrite.body(), 200, branchWrite.status);
+      assertTrue(branchWrite.body().contains("\"branch\":\"" + subBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+      String revisionMarker = "\"revisions\":[{\"id\":\"" + productIDString + "\",\"version\":"; //$NON-NLS-1$ //$NON-NLS-2$
+      int revisionStart = branchWrite.body().indexOf(revisionMarker);
+      assertTrue(branchWrite.body(), revisionStart >= 0);
+      int revisionEnd = branchWrite.body().indexOf('}', revisionStart);
+      assertTrue(branchWrite.body(), revisionEnd > revisionStart);
+      assertTrue(branchWrite.body().substring(revisionStart, revisionEnd).contains("\"branch\":\"" + subBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse branchWriteRead = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + productIDString, //$NON-NLS-1$
+          "metadata=branch,version&branch=" + subBranch.getPathName(), null, null, writerHeaders); //$NON-NLS-1$
+      assertEquals(branchWriteRead.body(), 200, branchWriteRead.status);
+      assertTrue(branchWriteRead.body().contains("branch precondition update")); //$NON-NLS-1$
+      assertTrue(branchWriteRead.body().contains("\"branch\":\"" + subBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+
+      String originalMainPrecondition = "{\"expectedVersions\":{" + jsonString(productIDString) //$NON-NLS-1$
+          + ":{\"branch\":\"MAIN\",\"version\":1}},\"operations\":[" + branchOperation + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse inheritedPrecondition = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + subBranch.getPathName(), originalMainPrecondition, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(inheritedPrecondition.body(), 409, inheritedPrecondition.status);
+      assertTrue(inheritedPrecondition.body().contains("stale-revision")); //$NON-NLS-1$
+      TestResponse unchangedBranchValue = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + productIDString, //$NON-NLS-1$
+          "metadata=branch,version&branch=" + subBranch.getPathName(), null, null, writerHeaders); //$NON-NLS-1$
+      assertEquals(unchangedBranchValue.body(), 200, unchangedBranchValue.status);
+      assertTrue(unchangedBranchValue.body().contains("branch precondition update")); //$NON-NLS-1$
+
+      String resourcePathVersionBatch = "{\"expectedVersions\":{" + jsonString(resourcePath) //$NON-NLS-1$
+          + ":{\"branch\":\"MAIN\",\"version\":1}," + jsonString(productIDString) + ":1},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + setOperation(resourcePath, "name", "mixed precondition resource") + "," //$NON-NLS-1$ //$NON-NLS-2$
+          + setOperation(productIDString, "name", "mixed precondition product") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse mixedPreconditions = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + subBranch.getPathName(), resourcePathVersionBatch, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(mixedPreconditions.body(), 200, mixedPreconditions.status);
+
+      String unknownBranchBatch = "{\"expectedVersions\":{" + jsonString(idString(resourceID)) //$NON-NLS-1$
+          + ":{\"branch\":\"MAIN/does-not-exist\",\"version\":1}},\"operations\":[" //$NON-NLS-1$
+          + setOperation(idString(resourceID), "name", "must-not-commit") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse unknownBranch = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + subBranch.getPathName(), unknownBranchBatch, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(unknownBranch.body(), 404, unknownBranch.status);
+      assertTrue(unknownBranch.body().contains("unknown-branch")); //$NON-NLS-1$
+
+      List<String> malformedPreconditions = List.of("{\"branch\":\"MAIN\"}", //$NON-NLS-1$
+          "{\"version\":1}", //$NON-NLS-1$
+          "{\"branch\":\"\",\"version\":1}", //$NON-NLS-1$
+          "{\"branch\":1,\"version\":1}", //$NON-NLS-1$
+          "{\"branch\":\"MAIN\",\"version\":1.5}", //$NON-NLS-1$
+          "{\"branch\":\"MAIN\",\"version\":-1}", //$NON-NLS-1$
+          "{\"branch\":\"MAIN\",\"version\":1,\"other\":true}", //$NON-NLS-1$
+          "null", //$NON-NLS-1$
+          "true", //$NON-NLS-1$
+          "\"1\"", //$NON-NLS-1$
+          "[]"); //$NON-NLS-1$
+      for (String malformed : malformedPreconditions)
+      {
+        String malformedBatch = "{\"expectedVersions\":{" + jsonString(idString(resourceID)) + ":" + malformed //$NON-NLS-1$ //$NON-NLS-2$
+            + "},\"operations\":[" + setOperation(idString(resourceID), "name", "must-not-commit") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+        TestResponse invalidPrecondition = invokeWithQueryAndHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+            "branch=" + subBranch.getPathName(), malformedBatch, "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals(invalidPrecondition.body(), 400, invalidPrecondition.status);
+        assertTrue(invalidPrecondition.body(), invalidPrecondition.body().contains("invalid-version-precondition")); //$NON-NLS-1$
+      }
+
+      TestResponse resourceWritePermission = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(resourceID), //$NON-NLS-1$
+          "metadata=permission", null, null, writerHeaders); //$NON-NLS-1$
+      assertEquals(200, resourceWritePermission.status);
+      assertTrue(resourceWritePermission.body().contains("\"permission\":\"WRITE\"")); //$NON-NLS-1$
+      TestResponse write = invokeWithHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          batch(List.of(setOperation(resourcePath, "name", "authorized writer"))), "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(write.body(), 200, write.status);
+      CDOSession verificationSession = openSession();
+      try
+      {
+        CDOTransaction verification = verificationSession.openTransaction();
+        assertEquals("authorized writer", ((CDOResource)CDOUtil.getEObject(verification.getObject(resourceID))).getName()); //$NON-NLS-1$
+        verification.close();
+      }
+      finally
+      {
+        closeSession(verificationSession);
+      }
     }
     finally
     {
       Exception failure = LifecycleUtil.deactivate(branchService);
+      repository.removeHandler(branchWriteHandler);
       sessionManager.setPermissionManager(previousPermissionManager);
       if (failure != null)
       {
@@ -2144,7 +2478,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
   {
     String resourcePath = getResourcePath("/rest-created/models/initial"); //$NON-NLS-1$
     CDORestService service = service();
-    List<String> operations = createResourcePathOperations(resourcePath, "tmp:resource", rootResourceID(service)); //$NON-NLS-1$
+    TestResponse missing = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", "path=" + resourcePath, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(404, missing.status);
+    assertTrue("Only an unknown resource should trigger initialization", missing.body().contains("\"unknown-resource\"")); //$NON-NLS-1$
+
+    List<String> operations = createResourcePathOperations(resourcePath, "tmp:resource", "/"); //$NON-NLS-1$
     operations.add(createResourceObjectOperation("tmp:product", getModel1Package().getNsURI(), "Product1", "tmp:resource")); //$NON-NLS-1$ //$NON-NLS-2$
     operations.add(setOperation("tmp:product", "name", "Created by REST")); //$NON-NLS-1$ //$NON-NLS-2$
 
@@ -2157,23 +2495,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse graph = invoke(service, "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null); //$NON-NLS-1$
     assertEquals(200, graph.status);
     assertTrue(graph.body().contains("Created by REST")); //$NON-NLS-1$
+    assertTrue(graph.body().contains(jsonString(idString(productID))));
 
-    CDOSession verificationSession = openSession();
-    try
-    {
-      CDOTransaction verification = verificationSession.openTransaction();
-      CDOResource resource = verification.getResource(resourcePath);
-      assertEquals(1, resource.getContents().size());
-      EObject object = CDOUtil.getEObject(CDOUtil.getCDOObject(resource.getContents().get(0)));
-      assertTrue(object instanceof Product1);
-      assertEquals("Created by REST", ((Product1)object).getName()); //$NON-NLS-1$
-      assertEquals(productID, CDOUtil.getCDOObject(object).cdoID());
-      verification.close();
-    }
-    finally
-    {
-      closeSession(verificationSession);
-    }
+    TestResponse reload = invoke(service, "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null); //$NON-NLS-1$
+    assertEquals(200, reload.status);
+    assertEquals(graphRootID(graph.body()), graphRootID(reload.body()));
   }
 
   public void testDuplicateAndInvalidResourceNamesAreRejectedAtomically() throws Exception
@@ -2182,7 +2508,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     String[] pathSegments = resourcePath.substring(1).split("/"); //$NON-NLS-1$
     String parentTemporaryID = "tmp:folder-" + (pathSegments.length - 2); //$NON-NLS-1$
     CDORestService service = service();
-    List<String> operations = createResourcePathOperations(resourcePath, "tmp:resource", rootResourceID(service)); //$NON-NLS-1$
+    List<String> operations = createResourcePathOperations(resourcePath, "tmp:resource", "/"); //$NON-NLS-1$
     TestResponse initial = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", batch(operations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(200, initial.status);
     CDOID parentID = mappedID(initial.body(), parentTemporaryID);
@@ -2215,6 +2541,345 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse parentSegment = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", //$NON-NLS-1$
         "path=" + parentPath + "/%2E%2E/" + finalSegment, null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(400, parentSegment.status);
+  }
+
+  public void testHTTPResourceQueryDecodesSegmentsIndependently() throws Exception
+  {
+    CDORestService service = service();
+    String resourcePath = getResourcePath("/space + %2F ü"); //$NON-NLS-1$
+    List<String> operations = createResourcePathOperations(resourcePath, "tmp:resource", "/"); //$NON-NLS-1$
+    TestResponse commit = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", batch(operations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(commit.body(), 200, commit.status);
+
+    Matcher resourceMapping = Pattern.compile("\\\"tmp:resource\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"").matcher(commit.body()); //$NON-NLS-1$
+    assertTrue(resourceMapping.find());
+    CDOID resourceID = CDOIDUtil.read(resourceMapping.group(1));
+    String renamed = "raw + %2F 雪"; //$NON-NLS-1$
+    TestResponse rawPathCommit = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        batch(List.of(setOperation(resourcePath, "name", renamed))), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(rawPathCommit.body(), 200, rawPathCommit.status);
+    CDOSession verificationSession = openSession();
+    try
+    {
+      CDOTransaction verification = verificationSession.openTransaction();
+      CDOResource verified = (CDOResource)CDOUtil.getEObject(verification.getObject(resourceID));
+      assertEquals(resourceID, CDOUtil.getCDOObject(verified).cdoID());
+      assertEquals(renamed, verified.getName());
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+    String queryPath = getResourcePath("/" + renamed);
+    String encodedPath = encodeResourceQueryPath(queryPath);
+    TestResponse encoded = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", "path=" + encodedPath, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(encoded.body(), 200, encoded.status);
+
+    String encodedSeparators = queryPath.substring(1).replace("/", "%2F"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse combinedSegment = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", //$NON-NLS-1$
+        "path=" + encodedSeparators, null, null); //$NON-NLS-1$
+    assertEquals(404, combinedSegment.status);
+
+    TestResponse malformed = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", "path=%", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(400, malformed.status);
+    assertTrue(malformed.body().contains("invalid-path-encoding")); //$NON-NLS-1$
+  }
+
+  public void testCollectionPagesPreserveAbsoluteOrderAndRemainWritable() throws Exception
+  {
+    String resourcePath = getResourcePath("/paged-resource"); //$NON-NLS-1$
+    CDOSession setupSession = openSession();
+    CDOID resourceID;
+    CDOID unsettableID;
+    List<CDOID> productIDs = new ArrayList<>();
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(resourcePath);
+      CDOResource belowLimit = transaction.createResource(getResourcePath("/paged-below-limit")); //$NON-NLS-1$
+      CDOResource atLimit = transaction.createResource(getResourcePath("/paged-at-limit")); //$NON-NLS-1$
+      CDOResource unsettableResource = transaction.createResource(getResourcePath("/paged-unsettable")); //$NON-NLS-1$
+      MyEnumListUnsettable unsettable = getModel6Factory().createMyEnumListUnsettable();
+      unsettable.getMyEnum().addAll(List.of(MyEnum.ZERO, MyEnum.ONE, MyEnum.TWO));
+      unsettableResource.getContents().add(unsettable);
+      for (int i = 0; i < 5; i++)
+      {
+        Product1 product = getModel1Factory().createProduct1();
+        product.setName("paged-" + i); //$NON-NLS-1$
+        resource.getContents().add(product);
+      }
+
+      Product1 belowProduct = getModel1Factory().createProduct1();
+      belowProduct.setName("below-limit"); //$NON-NLS-1$
+      belowLimit.getContents().add(belowProduct);
+      for (int i = 0; i < 2; i++)
+      {
+        Product1 product = getModel1Factory().createProduct1();
+        product.setName("at-limit-" + i); //$NON-NLS-1$
+        atLimit.getContents().add(product);
+      }
+
+      transaction.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      unsettableID = CDOUtil.getCDOObject(unsettable).cdoID();
+      for (EObject product : resource.getContents())
+      {
+        productIDs.add(CDOUtil.getCDOObject(product).cdoID());
+      }
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setDefaultCollectionLimit(2);
+    configuration.setMaxCollectionLimit(2);
+    CDORestService pagedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
+    try
+    {
+      LifecycleUtil.activate(pagedService);
+      String endpoint = "/api/cdo/v1/repositories/test/resources"; //$NON-NLS-1$
+      String commonQuery = "path=" + encodeResourceQueryPath(resourcePath) + "&depth=1&metadata=version,branch,permission&collectionLimit=2"; //$NON-NLS-1$
+      TestResponse first = invokeWithQuery(pagedService, "GET", endpoint, commonQuery + "&offset=0", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(first.body(), 200, first.status);
+      assertTrue(first.body().contains("\"nextOffset\":2")); //$NON-NLS-1$
+      assertTrue(first.body(), first.body().contains(idString(productIDs.get(0))));
+      assertTrue(first.body(), first.body().contains(idString(productIDs.get(1))));
+      assertFalse(first.body(), first.body().contains(idString(productIDs.get(2))));
+
+      TestResponse second = invokeWithQuery(pagedService, "GET", endpoint, commonQuery + "&offset=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(second.body(), 200, second.status);
+      assertTrue(second.body().contains(idString(productIDs.get(2))));
+      assertTrue(second.body().contains(idString(productIDs.get(3))));
+      assertFalse(second.body().contains(idString(productIDs.get(0))));
+      assertTrue(second.body().contains("\"offset\":2")); //$NON-NLS-1$
+      assertTrue(second.body().contains("\"nextOffset\":4")); //$NON-NLS-1$
+
+      TestResponse last = invokeWithQuery(pagedService, "GET", endpoint, commonQuery + "&offset=4", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(last.body(), 200, last.status);
+      assertTrue(last.body().contains(idString(productIDs.get(4))));
+      assertFalse(last.body().contains("\"nextOffset\"")); //$NON-NLS-1$
+      assertTrue(last.body().contains("\"returned\":1")); //$NON-NLS-1$
+
+      for (String smallPath : List.of(getResourcePath("/paged-below-limit"), getResourcePath("/paged-at-limit"))) //$NON-NLS-1$ //$NON-NLS-2$
+      {
+        String smallQuery = "path=" + encodeResourceQueryPath(smallPath) + "&depth=1&collectionLimit=2&offset=0"; //$NON-NLS-1$
+        TestResponse small = invokeWithQuery(pagedService, "GET", endpoint, smallQuery, null, null);
+        assertEquals(small.body(), 200, small.status);
+        assertTrue(small.body().contains("\"$truncated\":[]")); //$NON-NLS-1$
+      }
+
+      String unsettableIDString = idString(unsettableID);
+      TestResponse unsettablePage = invokeWithQuery(pagedService, "GET", "/api/cdo/v1/repositories/test/objects/" + unsettableIDString, //$NON-NLS-1$
+          "depth=0&collectionLimit=2&metadata=version,branch,permission", null, null); //$NON-NLS-1$
+      assertEquals(unsettablePage.body(), 200, unsettablePage.status);
+      assertTrue(unsettablePage.body().contains("\"nextOffset\":2")); //$NON-NLS-1$
+      String fullReplacement = setRawOperation(unsettableIDString, "myEnum", "[\"THREE\",\"ZERO\",\"ONE\"]"); //$NON-NLS-1$ //$NON-NLS-2$
+      String replacementBatch = "{\"expectedVersions\":{" + jsonString(unsettableIDString) + ":1},\"operations\":[" + fullReplacement + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse fullReplacementWrite = invoke(pagedService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          replacementBatch, "application/json"); //$NON-NLS-1$
+      assertEquals(fullReplacementWrite.body(), 200, fullReplacementWrite.status);
+      CDOSession replacementVerificationSession = openSession();
+      try
+      {
+        CDOTransaction verification = replacementVerificationSession.openTransaction();
+        MyEnumListUnsettable verifiedReplacement = (MyEnumListUnsettable)CDOUtil.getEObject(verification.getObject(unsettableID));
+        assertTrue(verifiedReplacement.isSetMyEnum());
+        assertEquals(List.of(MyEnum.THREE, MyEnum.ZERO, MyEnum.ONE), verifiedReplacement.getMyEnum());
+        verification.close();
+      }
+      finally
+      {
+        closeSession(replacementVerificationSession);
+      }
+
+      String unset = "{\"op\":\"unset\",\"object\":" + jsonString(unsettableIDString) + ",\"feature\":\"myEnum\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+      String unsetBatch = "{\"expectedVersions\":{" + jsonString(unsettableIDString) + ":2},\"operations\":[" + unset + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse unsetWrite = invoke(pagedService, "POST", "/api/cdo/v1/repositories/test/commits", unsetBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(unsetWrite.body(), 200, unsetWrite.status);
+
+      String resourceIDString = idString(resourceID);
+      String commits = "/api/cdo/v1/repositories/test/commits"; //$NON-NLS-1$
+      int resourceVersion = 1;
+
+      String appendedCreate = "{\"op\":\"create\",\"id\":\"tmp:appended\",\"type\":{\"package\":" //$NON-NLS-1$
+          + jsonString(getModel1Package().getNsURI()) + ",\"name\":\"Product1\"}}"; //$NON-NLS-1$
+      String appendedAdd = "{\"op\":\"add\",\"object\":" + jsonString(resourceIDString) //$NON-NLS-1$
+          + ",\"feature\":\"contents\",\"value\":{\"$ref\":\"tmp:appended\"}}"; //$NON-NLS-1$
+      List<String> appendOperations = List.of(appendedCreate, setOperation("tmp:appended", "name", "appended-after-first-page"), appendedAdd); //$NON-NLS-1$ //$NON-NLS-2$
+      String appendBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + String.join(",", appendOperations) + "]}"; //$NON-NLS-1$
+      TestResponse append = invoke(pagedService, "POST", commits, appendBatch, "application/json"); //$NON-NLS-1$
+      assertEquals(append.body(), 200, append.status);
+      CDOID appendedID = mappedID(append.body(), "tmp:appended"); //$NON-NLS-1$
+      assertNotNull(append.body(), appendedID);
+      assertResourceContents(resourceID, List.of(productIDs.get(0), productIDs.get(1), productIDs.get(2), productIDs.get(3), productIDs.get(4), appendedID));
+      resourceVersion++;
+
+      String indexedCreate = "{\"op\":\"create\",\"id\":\"tmp:indexed\",\"type\":{\"package\":" //$NON-NLS-1$
+          + jsonString(getModel1Package().getNsURI()) + ",\"name\":\"Product1\"}}"; //$NON-NLS-1$
+      String indexedAdd = "{\"op\":\"add\",\"object\":" + jsonString(resourceIDString) //$NON-NLS-1$
+          + ",\"feature\":\"contents\",\"index\":1,\"value\":{\"$ref\":\"tmp:indexed\"}}"; //$NON-NLS-1$
+      List<String> insertOperations = List.of(indexedCreate, setOperation("tmp:indexed", "name", "indexed-insert"), indexedAdd); //$NON-NLS-1$ //$NON-NLS-2$
+      String insertBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + String.join(",", insertOperations) + "]}"; //$NON-NLS-1$
+      TestResponse insert = invoke(pagedService, "POST", commits, insertBatch, "application/json"); //$NON-NLS-1$
+      assertEquals(insert.body(), 200, insert.status);
+      CDOID insertedID = mappedID(insert.body(), "tmp:indexed"); //$NON-NLS-1$
+      assertNotNull(insert.body(), insertedID);
+      assertResourceContents(resourceID,
+          List.of(productIDs.get(0), insertedID, productIDs.get(1), productIDs.get(2), productIDs.get(3), productIDs.get(4), appendedID));
+      resourceVersion++;
+
+      String removeIndex = "{\"op\":\"remove\",\"object\":" + jsonString(resourceIDString) + ",\"feature\":\"contents\",\"index\":3}"; //$NON-NLS-1$ //$NON-NLS-2$
+      String removeIndexBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" + removeIndex + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse removedByIndex = invoke(pagedService, "POST", commits, removeIndexBatch, "application/json"); //$NON-NLS-1$
+      assertEquals(removedByIndex.body(), 200, removedByIndex.status);
+      assertResourceContents(resourceID, List.of(productIDs.get(0), insertedID, productIDs.get(1), productIDs.get(3), productIDs.get(4), appendedID));
+      resourceVersion++;
+
+      String removeValue = "{\"op\":\"remove\",\"object\":" + jsonString(resourceIDString) + ",\"feature\":\"contents\",\"value\":{\"$ref\":" //$NON-NLS-1$ //$NON-NLS-2$
+          + jsonString(idString(productIDs.get(4))) + "}}"; //$NON-NLS-1$
+      String removeValueBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + removeValue + "]}"; //$NON-NLS-1$
+      TestResponse removedByValue = invoke(pagedService, "POST", commits, removeValueBatch, "application/json"); //$NON-NLS-1$
+      assertEquals(removedByValue.body(), 200, removedByValue.status);
+      assertResourceContents(resourceID, List.of(productIDs.get(0), insertedID, productIDs.get(1), productIDs.get(3), appendedID));
+      resourceVersion++;
+
+      String move = "{\"op\":\"move\",\"object\":" + jsonString(resourceIDString) + ",\"feature\":\"contents\",\"from\":4,\"to\":0}"; //$NON-NLS-1$ //$NON-NLS-2$
+      String moveBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" + move + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse moved = invoke(pagedService, "POST", commits, moveBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(moved.body(), 200, moved.status);
+      assertResourceContents(resourceID, List.of(appendedID, productIDs.get(0), insertedID, productIDs.get(1), productIDs.get(3)));
+      resourceVersion++;
+
+      String detach = "{\"op\":\"detach\",\"object\":" + jsonString(idString(productIDs.get(3))) + "}"; //$NON-NLS-1$ //$NON-NLS-2$
+      String detachBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "," //$NON-NLS-1$ //$NON-NLS-2$
+          + jsonString(idString(productIDs.get(3))) + ":1},\"operations\":[" + detach + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse detached = invoke(pagedService, "POST", commits, detachBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(detached.body(), 200, detached.status);
+      assertResourceContents(resourceID, List.of(appendedID, productIDs.get(0), insertedID, productIDs.get(1)));
+      resourceVersion++;
+
+      String replacementContents = "[{\"$ref\":" + jsonString(idString(productIDs.get(0))) + "},{\"$ref\":" + jsonString(idString(appendedID)) //$NON-NLS-1$ //$NON-NLS-2$
+          + "},{\"$ref\":" + jsonString(idString(productIDs.get(1))) + "}]"; //$NON-NLS-1$ //$NON-NLS-2$
+      String replace = setRawOperation(resourceIDString, "contents", replacementContents); //$NON-NLS-1$
+      String replaceBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + resourceVersion + "},\"operations\":[" + replace + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse replaced = invoke(pagedService, "POST", commits, replaceBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(replaced.body(), 200, replaced.status);
+      resourceVersion++;
+
+      String staleBatch = "{\"expectedVersions\":{" + jsonString(resourceIDString) + ":" + (resourceVersion - 1) + "},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+          + setOperation(resourceIDString, "name", "must-rollback") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse stale = invoke(pagedService, "POST", commits, staleBatch, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(stale.body(), 409, stale.status);
+      assertTrue(stale.body().contains("stale-revision")); //$NON-NLS-1$
+
+      CDOSession verificationSession = openSession();
+      try
+      {
+        CDOTransaction verification = verificationSession.openTransaction();
+        CDOResource verified = (CDOResource)CDOUtil.getEObject(verification.getObject(resourceID));
+        assertEquals("paged-resource", verified.getName()); //$NON-NLS-1$
+        assertEquals(3, verified.getContents().size());
+        assertEquals(productIDs.get(0), CDOUtil.getCDOObject(verified.getContents().get(0)).cdoID());
+        assertEquals(appendedID, CDOUtil.getCDOObject(verified.getContents().get(1)).cdoID());
+        assertEquals(productIDs.get(1), CDOUtil.getCDOObject(verified.getContents().get(2)).cdoID());
+        assertEquals("paged-0", ((Product1)verified.getContents().get(0)).getName()); //$NON-NLS-1$
+        assertEquals("appended-after-first-page", ((Product1)verified.getContents().get(1)).getName()); //$NON-NLS-1$
+        assertEquals("paged-1", ((Product1)verified.getContents().get(2)).getName()); //$NON-NLS-1$
+        MyEnumListUnsettable verifiedUnsettable = (MyEnumListUnsettable)CDOUtil.getEObject(verification.getObject(unsettableID));
+        assertFalse(verifiedUnsettable.isSetMyEnum());
+        verification.close();
+      }
+      finally
+      {
+        closeSession(verificationSession);
+      }
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(pagedService);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_AUDITING)
+  public void testCollectionPagesRemainAtTheirCapturedHistoricalSnapshot() throws Exception
+  {
+    String resourcePath = getResourcePath("/historical-pages"); //$NON-NLS-1$
+    List<CDOID> originalIDs = new ArrayList<>();
+    CDOID resourceID;
+    CDOSession setupSession = openSession();
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(resourcePath);
+      for (int i = 0; i < 5; i++)
+      {
+        Product1 product = getModel1Factory().createProduct1();
+        product.setName("historical-" + i); //$NON-NLS-1$
+        resource.getContents().add(product);
+      }
+
+      transaction.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      for (EObject product : resource.getContents())
+      {
+        originalIDs.add(CDOUtil.getCDOObject(product).cdoID());
+      }
+
+      String endpoint = "/api/cdo/v1/repositories/test/resources"; //$NON-NLS-1$
+      String query = "path=" + encodeResourceQueryPath(resourcePath) + "&depth=1&collectionLimit=2&metadata=version,branch,permission"; //$NON-NLS-1$
+      TestResponse first = invokeWithQuery(service(), "GET", endpoint, query + "&offset=0", null, null); //$NON-NLS-1$
+      assertEquals(first.body(), 200, first.status);
+      Matcher timestampMatcher = Pattern.compile("\\\"timestamp\\\":([0-9]+)").matcher(first.body()); //$NON-NLS-1$
+      assertTrue(first.body(), timestampMatcher.find());
+      long snapshot = Long.parseLong(timestampMatcher.group(1));
+      assertTrue(first.body(), first.body().contains(idString(originalIDs.get(0))));
+      assertTrue(first.body(), first.body().contains(idString(originalIDs.get(1))));
+
+      CDOTransaction concurrent = setupSession.openTransaction();
+      Product1 appended = getModel1Factory().createProduct1();
+      appended.setName("concurrent-head-item"); //$NON-NLS-1$
+      ((CDOResource)CDOUtil.getEObject(concurrent.getObject(resourceID))).getContents().add(appended);
+      concurrent.commit();
+      CDOID appendedID = CDOUtil.getCDOObject(appended).cdoID();
+
+      List<String> historicalPages = new ArrayList<>();
+      historicalPages.add(first.body());
+      for (int offset : List.of(2, 4))
+      {
+        String pageQuery = query + "&offset=" + offset + "&branch=MAIN&timestamp=" + snapshot; //$NON-NLS-1$
+        TestResponse page = invokeWithQuery(service(), "GET", endpoint, pageQuery, null, null);
+        assertEquals(page.body(), 200, page.status);
+        assertTrue(page.body(), page.body().contains("\"timestamp\":" + snapshot)); //$NON-NLS-1$
+        historicalPages.add(page.body());
+      }
+
+      for (int i = 0; i < originalIDs.size(); i++)
+      {
+        CDOID originalID = originalIDs.get(i);
+        assertTrue("Historical page set omitted original item " + i, historicalPages.stream().anyMatch(body -> body.contains(idString(originalID)))); //$NON-NLS-1$
+      }
+      assertFalse(historicalPages.stream().anyMatch(body -> body.contains(idString(appendedID))));
+
+      String currentQuery = query + "&offset=4"; //$NON-NLS-1$
+      TestResponse currentHead = invokeWithQuery(service(), "GET", endpoint, currentQuery, null, null);
+      assertEquals(currentHead.body(), 200, currentHead.status);
+      assertTrue(currentHead.body(), currentHead.body().contains(idString(originalIDs.get(4))));
+      assertTrue(currentHead.body(), currentHead.body().contains(idString(appendedID)));
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
   }
 
   public void testConcurrentResourceCreationPreservesNamespaceUniqueness() throws Exception
@@ -2407,42 +3072,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse response = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + wireID, null, null); //$NON-NLS-1$
     assertEquals(404, response.status);
     assertTrue(response.body().contains("unknown-object")); //$NON-NLS-1$
-  }
-
-  private static TestResponse invokeAfterBarrier(CDORestService service, String body, CountDownLatch ready, CountDownLatch start) throws Exception
-  {
-    ready.countDown();
-
-    if (!start.await(10, TimeUnit.SECONDS))
-    {
-      throw new IllegalStateException("The concurrent REST test was not released"); //$NON-NLS-1$
-    }
-
-    TestResponse response = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", body, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
-    if (StoreThreadLocal.hasSession())
-    {
-      throw new AssertionError("The request thread retained its store session after completing the REST call"); //$NON-NLS-1$
-    }
-
-    return response;
-  }
-
-  private static TestResponse invokeAfterStart(CDORestService service, CDOID objectID, String userID, CountDownLatch ready, CountDownLatch start)
-      throws Exception
-  {
-    ready.countDown();
-
-    if (!start.await(10, TimeUnit.SECONDS))
-    {
-      throw new IllegalStateException("The concurrent permission test was not released"); //$NON-NLS-1$
-    }
-
-    String path = "/api/cdo/v1/repositories/test/objects/" + idString(objectID); //$NON-NLS-1$
-    CDORestRequest request = new CDORestRequest("GET", path, "metadata=permission", null, null, //$NON-NLS-1$
-        Map.of("Authorization", List.of("Bearer " + userID))); //$NON-NLS-1$
-    TestResponse response = new TestResponse();
-    service.service(request, response);
-    return response;
   }
 
   public void testDetachingAContainedSubgraphLeavesNonContainmentTargetsAttached() throws Exception
@@ -2638,19 +3267,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(graph.body().indexOf(idString(firstID)) < graph.body().indexOf(idString(secondID)));
   }
 
-  private CDORestService service()
-  {
-    if (restService == null)
-    {
-      Map<String, IRepository> repositories = new HashMap<>();
-      repositories.put("test", getRepository()); //$NON-NLS-1$
-      restService = new CDORestService(repositories);
-      LifecycleUtil.activate(restService);
-    }
-
-    return restService;
-  }
-
   @Override
   protected void doTearDown() throws Exception
   {
@@ -2671,12 +3287,23 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
-  private String rootResourceID(CDORestService service) throws IOException
+  private CDORestService service()
   {
-    TestResponse root = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/resources", "path=/", null, null); //$NON-NLS-1$ //$NON-NLS-2$
-    assertEquals(200, root.status);
-    Matcher matcher = Pattern.compile("\"\\$ref\"\\s*:\\s*\"([^\"]+)\"").matcher(root.body()); //$NON-NLS-1$
-    assertTrue("The root resource response must expose its Object ID", matcher.find()); //$NON-NLS-1$
+    if (restService == null)
+    {
+      Map<String, IRepository> repositories = new HashMap<>();
+      repositories.put("test", getRepository()); //$NON-NLS-1$
+      restService = new CDORestService(repositories);
+      LifecycleUtil.activate(restService);
+    }
+
+    return restService;
+  }
+
+  private String graphRootID(String graph)
+  {
+    Matcher matcher = Pattern.compile("\"\\$root\"\\s*:\\s*\\{\\s*\"\\$ref\"\\s*:\\s*\"([^\"]+)\"").matcher(graph); //$NON-NLS-1$
+    assertTrue("The graph response must expose its root Object ID", matcher.find()); //$NON-NLS-1$
     return matcher.group(1);
   }
 
@@ -2699,6 +3326,81 @@ public class CDORestRevisionTest extends AbstractCDOTest
     operations.add(createOperation(resourceTemporaryID, EresourcePackage.eNS_URI, "CDOResource", parentID, parentFeature)); //$NON-NLS-1$
     operations.add(setOperation(resourceTemporaryID, "name", segments[segments.length - 1])); //$NON-NLS-1$
     return operations;
+  }
+
+  private void assertResourceContents(CDOID resourceID, List<CDOID> expectedIDs) throws Exception
+  {
+    CDOSession verificationSession = openSession();
+    try
+    {
+      CDOTransaction verification = verificationSession.openTransaction();
+      CDOResource resource = (CDOResource)CDOUtil.getEObject(verification.getObject(resourceID));
+      assertEquals(expectedIDs.size(), resource.getContents().size());
+      for (int i = 0; i < expectedIDs.size(); i++)
+      {
+        EObject child = resource.getContents().get(i);
+        assertEquals(expectedIDs.get(i), CDOUtil.getCDOObject(child).cdoID());
+      }
+
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+  }
+
+  private static TestResponse invokeAfterBarrier(CDORestService service, String body, CountDownLatch ready, CountDownLatch start) throws Exception
+  {
+    ready.countDown();
+
+    if (!start.await(10, TimeUnit.SECONDS))
+    {
+      throw new IllegalStateException("The concurrent REST test was not released"); //$NON-NLS-1$
+    }
+
+    TestResponse response = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", body, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    if (StoreThreadLocal.hasSession())
+    {
+      throw new AssertionError("The request thread retained its store session after completing the REST call"); //$NON-NLS-1$
+    }
+
+    return response;
+  }
+
+  private static TestResponse invokeAfterStart(CDORestService service, CDOID objectID, String userID, CountDownLatch ready, CountDownLatch start)
+      throws Exception
+  {
+    ready.countDown();
+
+    if (!start.await(10, TimeUnit.SECONDS))
+    {
+      throw new IllegalStateException("The concurrent permission test was not released"); //$NON-NLS-1$
+    }
+
+    String path = "/api/cdo/v1/repositories/test/objects/" + idString(objectID); //$NON-NLS-1$
+    CDORestRequest request = new CDORestRequest("GET", path, "metadata=permission", null, null, //$NON-NLS-1$
+        Map.of("Authorization", List.of("Bearer " + userID))); //$NON-NLS-1$
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static String encodeResourceQueryPath(String path)
+  {
+    String[] segments = path.split("/", -1); //$NON-NLS-1$
+    StringBuilder encoded = new StringBuilder();
+    for (int i = 0; i < segments.length; i++)
+    {
+      if (i > 0)
+      {
+        encoded.append('/');
+      }
+
+      encoded.append(URLEncoder.encode(segments[i], StandardCharsets.UTF_8).replace("+", "%20")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
+    return encoded.toString();
   }
 
   private static String createOperation(String id, String packageURI, String typeName, String container, String feature)

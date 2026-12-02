@@ -12,6 +12,7 @@
     loadedContext: null,
     dirty: false,
     busy: false,
+    baselineValid: false,
     connectionStatus: "Not connected",
     recovery: null,
     activity: []
@@ -81,6 +82,7 @@
 
   function canEdit(object) {
     return canWrite(object)
+      && state.baselineValid
       && currentContextMatchesLoaded()
       && !state.busy
       && state.recovery === null;
@@ -88,7 +90,7 @@
 
   function syncControls() {
     const contextMatches = currentContextMatchesLoaded();
-    const locked = state.busy || state.recovery !== null;
+    const locked = state.busy || state.recovery !== null || !state.baselineValid;
 
     for (const control of document.querySelectorAll(".model-control")) {
       control.disabled = locked || !contextMatches || control.dataset.canWrite !== "true";
@@ -97,11 +99,11 @@
     byId("commit").disabled = locked || !contextMatches || !state.dirty || !state.graph;
     byId("reload").disabled = state.busy || !contextIsRecoverable(readConnectionContext());
     byId("discard").disabled = state.busy || !state.dirty;
-    byId("connect").disabled = locked;
-    byId("settingsToggle").disabled = state.busy;
+    byId("connect").disabled = state.busy || state.recovery !== null;
+    byId("settingsToggle").disabled = false;
 
     for (const id of ["service", "repository", "resource", "token"]) {
-      byId(id).disabled = locked;
+      byId(id).disabled = state.busy || state.recovery !== null;
     }
 
     byId("addCategory").disabled = locked || !contextMatches || !state.graph || !canEdit(state.graph);
@@ -197,16 +199,433 @@
   }
 
   async function readGraph(context, allowInitialization) {
-    const url = `${repositoryURL(context)}/resources?path=${encodeURIComponent(context.resource)}&depth=16&metadata=version,permission`;
+    const capabilities = await request(context, "GET", `${apiBase(context)}/capabilities`);
+    const limits = capabilities.limits;
+    if (!isValidLimit(limits?.maxContainmentDepth, 0) || !isValidLimit(limits?.defaultCollectionLimit, 1)
+        || !isValidLimit(limits?.maxCollectionLimit, 1) || !isValidLimit(limits?.maxCollectionOffset, 0)
+        || limits.maxCollectionLimit !== -1 && limits.defaultCollectionLimit !== -1
+          && limits.defaultCollectionLimit > limits.maxCollectionLimit) {
+      throw new Error("The REST service returned invalid graph limits.");
+    }
+    const containmentDepth = Math.min(16, limits.maxContainmentDepth === -1 ? 16 : limits.maxContainmentDepth);
+    const url = `${repositoryURL(context)}/resources?path=${encodeResourcePath(context.resource)}`
+      + `&depth=${containmentDepth}&metadata=version,branch,permission`;
 
     try {
-      return await request(context, "GET", url);
+      return completeCompanyGraph(context, await readCompleteGraph(context, url, capabilities, undefined, undefined, containmentDepth), capabilities);
     } catch (error) {
       // Only the REST service's explicit unknown-resource error means that initialization is appropriate.
       if (error.status !== 404 || error.body?.code !== "unknown-resource" || !allowInitialization) throw error;
       await initializeCompany(context);
-      return request(context, "GET", url);
+      return completeCompanyGraph(context, await readCompleteGraph(context, url, capabilities, undefined, undefined, containmentDepth), capabilities);
     }
+  }
+
+  async function readCompleteGraph(context, firstURL, capabilities, accumulator, expectedRootID, containmentDepth) {
+    const limits = capabilities.limits;
+    const configuredPageSize = limits.defaultCollectionLimit === -1 ? 100 : limits.defaultCollectionLimit;
+    const pageSize = limits.maxCollectionLimit === -1
+      ? configuredPageSize : Math.min(configuredPageSize, limits.maxCollectionLimit);
+    const initialURL = appendQueryParameters(firstURL, { collectionLimit: pageSize });
+
+    const merged = accumulator || {
+      $root: null,
+      $snapshot: null,
+      $objects: new Map(),
+      $truncated: [],
+      $collections: new Map(),
+      $pendingPages: [],
+      $queuedPages: new Set(),
+      $loadedPages: new Set(),
+      $requestCount: 0
+    };
+    let requestCount = 0;
+    const firstResponseIsInitial = merged.$snapshot === null;
+    let initial;
+    requestCount++;
+    try {
+      initial = await request(context, "GET", initialURL);
+    } catch (error) {
+      if (!isGraphLimitError(error)) throw error;
+      if (containmentDepth === 0) throw graphLimitFailure(error);
+
+      requestCount++;
+      try {
+        initial = await request(context, "GET", replaceQueryParameter(initialURL, "depth", 0));
+      } catch (reducedError) {
+        if (isGraphLimitError(reducedError)) throw graphLimitFailure(reducedError);
+        throw reducedError;
+      }
+    }
+
+    validatePageSize(initial, pageSize);
+    mergeGraphPage(initial, 0, merged, merged.$collections, merged.$pendingPages, merged.$queuedPages,
+      firstResponseIsInitial, expectedRootID);
+
+    while (merged.$pendingPages.length > 0) {
+      const task = merged.$pendingPages.shift();
+      const key = JSON.stringify([task.object, task.feature, task.offset]);
+      merged.$queuedPages.delete(key);
+      if (merged.$loadedPages.has(key)) throw new Error(`The graph repeated page ${key}.`);
+      merged.$loadedPages.add(key);
+      if (limits.maxCollectionOffset !== -1 && task.offset > limits.maxCollectionOffset) {
+        throw new Error(`The Company graph needs collection offset ${task.offset}, beyond the configured limit.`);
+      }
+
+      const objectURL = `${repositoryURL(context)}/objects/${encodeURIComponent(task.object)}`;
+      const pageURL = appendQueryParameters(objectURL, {
+        depth: 0,
+        referenceDepth: 0,
+        features: task.feature,
+        collectionLimit: pageSize,
+        offset: task.offset,
+        metadata: "version,branch,permission",
+        branch: merged.$snapshot.branch,
+        timestamp: merged.$snapshot.auditing ? merged.$snapshot.timestamp : undefined
+      });
+      let page;
+      try {
+        page = await request(context, "GET", pageURL);
+      } catch (error) {
+        if (isGraphLimitError(error)) throw graphLimitFailure(error);
+        throw error;
+      }
+
+      requestCount++;
+      validatePageSize(page, pageSize);
+      mergeGraphPage(page, task.offset, merged, merged.$collections, merged.$pendingPages, merged.$queuedPages,
+        false, task.object, task.feature);
+    }
+
+    for (const [key, collection] of merged.$collections) {
+      if (collection.values.size !== collection.available) {
+        throw new Error(`The Company graph is incomplete: collection ${key} has missing page ranges.`);
+      }
+
+      const [objectID, feature] = JSON.parse(key);
+      const object = merged.$objects.get(objectID);
+      if (!object) throw new Error(`The Company graph is incomplete: collection owner ${objectID} is missing.`);
+      object.$features[feature] = Array.from({ length: collection.available }, (_, index) => {
+        if (!collection.values.has(index)) throw new Error(`The Company graph is incomplete: collection ${key} has a gap at ${index}.`);
+        return collection.values.get(index);
+      });
+    }
+
+    merged.$requestCount += requestCount;
+    return merged;
+  }
+
+  async function completeCompanyGraph(context, data, capabilities) {
+    const companyPackage = "http://www.eclipse.org/emf/CDO/examples/company/1.0.0";
+    const resourceID = data.$root.$ref;
+    const resource = data.$objects.get(resourceID);
+    if (!resource) throw new Error("The resource graph omitted its root resource object.");
+
+    const snapshot = data.$snapshot;
+    const containmentDepth = Math.min(16, capabilities.limits.maxContainmentDepth === -1
+      ? 16 : capabilities.limits.maxContainmentDepth);
+    const relevantIDs = new Set([resourceID]);
+    let company = null;
+    for (const reference of requiredReferences(resource, "contents")) {
+      const object = await readObject(reference.$ref);
+      if (object.$type?.package === companyPackage && object.$type?.name === "Company") {
+        company = object;
+        relevantIDs.add(object.$id);
+        break;
+      }
+    }
+
+    if (!company) throw new Error("The resource does not contain a readable Company object.");
+
+    const loadedCategories = new Set();
+    const loadedProducts = new Set();
+    const pendingCategories = [];
+
+    for (const reference of requiredReferences(company, "categories")) pendingCategories.push(reference.$ref);
+
+    while (pendingCategories.length > 0) {
+      const categoryID = pendingCategories.shift();
+      if (loadedCategories.has(categoryID)) continue;
+      loadedCategories.add(categoryID);
+      relevantIDs.add(categoryID);
+
+      const category = await readObject(categoryID, "name,products,categories");
+      if (category.$type?.package !== companyPackage || category.$type?.name !== "Category") {
+        throw new Error(`The Company graph expected Category ${categoryID}.`);
+      }
+
+      for (const reference of requiredReferences(category, "products")) {
+        const productID = reference.$ref;
+        if (loadedProducts.has(productID)) continue;
+        loadedProducts.add(productID);
+        relevantIDs.add(productID);
+
+        const product = await readObject(productID, "name,price,vat");
+        if (product.$type?.package !== companyPackage || product.$type?.name !== "Product") {
+          throw new Error(`The Company graph expected Product ${productID}.`);
+        }
+      }
+
+      for (const reference of requiredReferences(category, "categories")) pendingCategories.push(reference.$ref);
+    }
+
+    if (!snapshot.auditing && data.$requestCount > 1) {
+      await verifyNonAuditedGraph(context, data, relevantIDs);
+    }
+
+    return data;
+
+    async function readObject(objectID, features) {
+      const alreadyLoaded = data.$objects.get(objectID);
+      const requiredFeatures = features ? features.split(",") : [];
+      if (alreadyLoaded && requiredFeatures.every(feature => Object.hasOwn(alreadyLoaded.$features || {}, feature))) return alreadyLoaded;
+
+      const url = `${repositoryURL(context)}/objects/${encodeURIComponent(objectID)}`;
+      const objectURL = appendQueryParameters(url, {
+        depth: capabilities.limits.maxContainmentDepth,
+        referenceDepth: 0,
+        metadata: "version,branch,permission",
+        branch: snapshot.branch,
+        timestamp: snapshot.auditing ? snapshot.timestamp : undefined
+      });
+
+      await readCompleteGraph(context, objectURL, capabilities, data, objectID, containmentDepth);
+      const object = data.$objects.get(objectID);
+      if (!object) throw new Error(`The REST service omitted requested object ${objectID}.`);
+      return object;
+    }
+  }
+
+  function requiredReferences(object, feature) {
+    const values = object.$features?.[feature];
+    if (!Array.isArray(values)) throw new Error(`The Company graph omitted required collection ${object.$id}.${feature}.`);
+    return values.map(reference => {
+      if (!reference || typeof reference.$ref !== "string") {
+        throw new Error(`The Company graph contains an invalid reference in ${object.$id}.${feature}.`);
+      }
+
+      return reference;
+    });
+  }
+
+  function validatePageSize(page, pageSize) {
+    if (!page || !Array.isArray(page.$objects) || !Array.isArray(page.$truncated)) {
+      throw new Error("The REST service returned an invalid Company graph response.");
+    }
+
+    const descriptors = new Set();
+    for (const entry of page.$truncated) {
+      if (!entry || typeof entry.object !== "string" || typeof entry.feature !== "string"
+          || !Number.isInteger(entry.returned) || entry.returned < 0) {
+        throw new Error("The REST service returned an invalid collection paging descriptor.");
+      }
+
+      if (entry.returned > pageSize) throw new Error("The REST service exceeded the configured collection page size.");
+      descriptors.add(JSON.stringify([entry.object, entry.feature]));
+    }
+
+    for (const object of page.$objects) {
+      for (const [feature, values] of Object.entries(object.$features || {})) {
+        if (Array.isArray(values) && values.length > pageSize
+            && !descriptors.has(JSON.stringify([object.$id, feature]))) {
+          throw new Error(`The REST service returned an unpaged oversized collection ${object.$id}.${feature}.`);
+        }
+      }
+    }
+  }
+
+  function mergeGraphPage(page, requestedOffset, merged, collections, pendingPages, queuedPages, initial, expectedRootID, expectedFeature) {
+    if (!page || !Array.isArray(page.$objects) || !Array.isArray(page.$truncated) || !page.$snapshot || !page.$root) {
+      throw new Error("The REST service returned an invalid Company graph page.");
+    }
+
+    if (merged.$snapshot === null) {
+      merged.$snapshot = page.$snapshot;
+      merged.$root = page.$root;
+    } else if (merged.$snapshot.branch !== page.$snapshot.branch || merged.$snapshot.auditing !== page.$snapshot.auditing
+        || merged.$snapshot.auditing && merged.$snapshot.timestamp !== page.$snapshot.timestamp) {
+      throw new Error("The Company graph changed its snapshot while pages were being loaded.");
+    }
+
+    if (initial && JSON.stringify(merged.$root) !== JSON.stringify(page.$root)
+        || !initial && page.$root.$ref !== expectedRootID) {
+      throw new Error("The REST service returned a page for an unexpected graph root.");
+    }
+
+    const truncations = new Map();
+    for (const entry of page.$truncated) {
+      if (!entry || typeof entry.object !== "string" || typeof entry.feature !== "string"
+          || !Number.isInteger(entry.available) || !Number.isInteger(entry.offset) || !Number.isInteger(entry.returned)) {
+        throw new Error("The REST service returned an invalid collection truncation record.");
+      }
+
+      const key = JSON.stringify([entry.object, entry.feature]);
+      if (truncations.has(key)) throw new Error(`The REST service repeated a truncation record for ${key}.`);
+      if (expectedFeature && (entry.object !== expectedRootID || entry.feature !== expectedFeature)) {
+        throw new Error("The REST service returned a page for a different object or feature.");
+      }
+      if (entry.offset !== Math.min(requestedOffset, entry.available) || entry.returned < 0) {
+        throw new Error(`The REST service returned an inconsistent range for ${key}.`);
+      }
+
+      const end = entry.offset + entry.returned;
+      if (entry.nextOffset !== undefined) {
+        if (entry.returned === 0 || entry.nextOffset !== end || entry.nextOffset <= entry.offset || entry.nextOffset >= entry.available) {
+          throw new Error(`The REST service returned a non-progressing page for ${key}.`);
+        }
+
+        const pageKey = JSON.stringify([entry.object, entry.feature, entry.nextOffset]);
+        if (!queuedPages.has(pageKey)) {
+          queuedPages.add(pageKey);
+          pendingPages.push({ object: entry.object, feature: entry.feature, offset: entry.nextOffset });
+        }
+      } else if (end !== entry.available) {
+        throw new Error(`The REST service omitted a required page for ${key}.`);
+      }
+
+      truncations.set(key, entry);
+    }
+
+    if (expectedFeature && !truncations.has(JSON.stringify([expectedRootID, expectedFeature]))) {
+      throw new Error("The REST service omitted the paging descriptor for a requested collection slice.");
+    }
+
+    const representedCollections = new Set();
+    for (const incoming of page.$objects) {
+      if (!incoming || typeof incoming.$id !== "string" || !incoming.$type || !incoming.$meta
+          || !Number.isInteger(incoming.$meta.version) || typeof incoming.$meta.branch !== "string"
+          || !["NONE", "READ", "WRITE"].includes(incoming.$meta.permission) || !incoming.$features || typeof incoming.$features !== "object") {
+        throw new Error("The Company graph is missing required revision or permission metadata.");
+      }
+
+      const existing = merged.$objects.get(incoming.$id);
+      if (!existing) {
+        merged.$objects.set(incoming.$id, structuredClone(incoming));
+        for (const [feature, values] of Object.entries(incoming.$features)) {
+          if (Array.isArray(values)) mergeCollection(incoming, feature, values, requestedOffset, truncations, collections, representedCollections);
+        }
+
+        continue;
+      }
+
+      if (JSON.stringify(existing.$type) !== JSON.stringify(incoming.$type)
+          || existing.$meta.version !== incoming.$meta.version || existing.$meta.branch !== incoming.$meta.branch
+          || existing.$meta.permission !== incoming.$meta.permission) {
+        throw new Error(`The Company graph revision changed while pages were being loaded: ${incoming.$id}.`);
+      }
+
+      for (const [feature, value] of Object.entries(incoming.$features)) {
+        if (Array.isArray(value)) {
+          mergeCollection(incoming, feature, value, requestedOffset, truncations, collections, representedCollections);
+        } else if (Object.hasOwn(existing.$features, feature)
+            && JSON.stringify(existing.$features[feature]) !== JSON.stringify(value)) {
+          throw new Error(`The Company graph returned inconsistent values for ${incoming.$id}.${feature}.`);
+        } else {
+          existing.$features[feature] = structuredClone(value);
+        }
+      }
+
+      for (const name of incoming.$unset || []) {
+        if (!existing.$unset) existing.$unset = [];
+        if (!existing.$unset.includes(name)) existing.$unset.push(name);
+      }
+    }
+
+    for (const key of truncations.keys()) {
+      if (!representedCollections.has(key)) throw new Error(`The REST service returned a truncation record without its collection: ${key}.`);
+    }
+  }
+
+  function mergeCollection(object, feature, values, requestedOffset, truncations, collections, representedCollections) {
+    const key = JSON.stringify([object.$id, feature]);
+    representedCollections.add(key);
+    const descriptor = truncations.get(key);
+    const start = descriptor ? descriptor.offset : 0;
+    const available = descriptor ? descriptor.available : values.length;
+    if (descriptor && descriptor.returned !== values.length) throw new Error(`The REST service returned an inconsistent item count for ${key}.`);
+
+    let collection = collections.get(key);
+    if (!collection) {
+      collection = { available, values: new Map() };
+      collections.set(key, collection);
+    } else if (collection.available !== available) {
+      throw new Error(`The REST service returned inconsistent collection sizes for ${key}.`);
+    }
+
+    for (let index = 0; index < values.length; index++) {
+      const absoluteIndex = start + index;
+      if (absoluteIndex >= available) throw new Error(`The REST service returned an out-of-range item for ${key}.`);
+      if (collection.values.has(absoluteIndex)
+          && JSON.stringify(collection.values.get(absoluteIndex)) !== JSON.stringify(values[index])) {
+        throw new Error(`The REST service returned conflicting overlapping pages for ${key}.`);
+      }
+
+      collection.values.set(absoluteIndex, structuredClone(values[index]));
+    }
+
+  }
+
+  function encodeResourcePath(path) {
+    return path.split("/").map(encodeURIComponent).join("/");
+  }
+
+  async function verifyNonAuditedGraph(context, data, relevantIDs) {
+    for (const id of relevantIDs) {
+      const object = data.$objects.get(id);
+      if (!object) throw new Error(`The Company graph cannot verify missing object ${id}.`);
+      if (object.$id.startsWith("tmp:")) continue;
+      const url = `${repositoryURL(context)}/objects/${encodeURIComponent(object.$id)}`;
+      const verificationURL = appendQueryParameters(url, {
+        depth: 0,
+        features: "__rest_consistency_probe__",
+        metadata: "version,branch,permission",
+        branch: data.$snapshot.branch
+      });
+      const response = await request(context, "GET", verificationURL);
+      const verified = response?.$objects?.find(candidate => candidate.$id === object.$id);
+      if (!verified?.$meta || verified.$meta.version !== object.$meta.version
+          || verified.$meta.branch !== object.$meta.branch || verified.$meta.permission !== object.$meta.permission) {
+        throw new Error(`The Company graph changed while non-audited revisions were being assembled: ${object.$id}.`);
+      }
+    }
+  }
+
+  function appendQueryParameters(url, values) {
+    const query = Object.entries(values)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}`)
+      .join("&");
+    return query ? `${url}${url.includes("?") ? "&" : "?"}${query}` : url;
+  }
+
+  function isValidLimit(value, minimum) {
+    return Number.isInteger(value) && (value === -1 || value >= minimum);
+  }
+
+  function isGraphLimitError(error) {
+    return error?.status === 413
+      && (error.body?.code === "graph-limit-exceeded" || error.body?.code === "graph-value-limit-exceeded");
+  }
+
+  function graphLimitFailure(error) {
+    const failure = new Error(`The depth=0 graph request still exceeds a configured graph limit (${error.body.code}).`);
+    failure.status = error.status;
+    failure.body = error.body;
+    return failure;
+  }
+
+  function replaceQueryParameter(url, name, value) {
+    const separator = url.indexOf("?");
+    if (separator < 0) return appendQueryParameters(url, { [name]: value });
+
+    const path = url.slice(0, separator);
+    const parameters = url.slice(separator + 1).split("&").map(parameter => {
+      const equals = parameter.indexOf("=");
+      const parameterName = decodeURIComponent(equals < 0 ? parameter : parameter.slice(0, equals));
+      return parameterName === name
+        ? `${encodeURIComponent(name)}=${encodeURIComponent(String(value))}` : parameter;
+    });
+    return `${path}?${parameters.join("&")}`;
   }
 
   async function initializeCompany(context) {
@@ -218,7 +637,7 @@
     const companyPackage = "http://www.eclipse.org/emf/CDO/examples/company/1.0.0";
     const resourcePackage = "http://www.eclipse.org/emf/CDO/Eresource/4.0.0";
     const operations = [
-      { op: "create", id: "tmp:resource", type: { package: resourcePackage, name: "CDOResource" }, container: "$root", feature: "contents" },
+      { op: "create", id: "tmp:resource", type: { package: resourcePackage, name: "CDOResource" }, container: "/", feature: "contents" },
       { op: "set", object: "tmp:resource", feature: "name", value: path },
       { op: "create", id: "tmp:company", type: { package: companyPackage, name: "Company" }, resource: "tmp:resource" },
       { op: "set", object: "tmp:company", feature: "name", value: "Example Company" },
@@ -246,49 +665,83 @@
   }
 
   function decodeGraph(data) {
-    const objects = data.$objects || [];
+    if (!data || !(data.$objects instanceof Map || Array.isArray(data.$objects))
+        || !data.$snapshot || typeof data.$snapshot.branch !== "string") {
+      throw new Error("The REST service returned an incomplete Company graph snapshot.");
+    }
+
+    const objects = data.$objects instanceof Map ? [...data.$objects.values()] : data.$objects;
     const objectsById = new Map(objects.map(object => [object.$id, object]));
     const company = objects.find(object => object.$type?.name === "Company");
     if (!company) throw new Error("The resource does not contain a readable Company object.");
 
+    function metadata(object) {
+      const meta = object.$meta;
+      if (!meta || !Number.isInteger(meta.version) || typeof meta.branch !== "string"
+          || !["READ", "WRITE"].includes(meta.permission)) {
+        throw new Error(`The REST service omitted required revision or permission metadata for ${object.$id}.`);
+      }
+
+      return { id: object.$id, version: meta.version, branch: meta.branch, permission: meta.permission };
+    }
+
     function featureValues(object, name) {
-      const value = object.$features?.[name];
-      return Array.isArray(value) ? value : [];
+      const features = object.$features;
+      if (!features || !Object.hasOwn(features, name) || !Array.isArray(features[name])) {
+        throw new Error(`The Company graph omitted required collection ${object.$id}.${name}.`);
+      }
+
+      return features[name];
     }
 
     function resolveReferences(object, feature) {
       return featureValues(object, feature)
-        .map(reference => objectsById.get(reference?.$ref))
-        .filter(Boolean);
+        .map(reference => {
+          if (!reference || typeof reference.$ref !== "string") {
+            throw new Error(`The Company graph contains an invalid reference in ${object.$id}.${feature}.`);
+          }
+
+          const target = objectsById.get(reference.$ref);
+          if (!target) throw new Error(`The Company graph is missing referenced object ${reference.$ref}.`);
+          return target;
+        });
     }
 
     function decodeProduct(product) {
+      if (!product.$features || !Object.hasOwn(product.$features, "name")
+          || !Object.hasOwn(product.$features, "price") || !Object.hasOwn(product.$features, "vat")) {
+        throw new Error(`The Company graph omitted required Product features for ${product.$id}.`);
+      }
+
       return {
-        id: product.$id,
-        version: product.$meta?.version,
-        permission: product.$meta?.permission || "NONE",
-        name: product.$features?.name || "",
-        price: product.$features?.price ?? 0,
-        vat: product.$features?.vat || "vat15"
+        ...metadata(product),
+        name: product.$features.name,
+        price: product.$features.price,
+        vat: product.$features.vat
       };
     }
 
     function decodeCategory(category) {
+      if (!category.$features || !Object.hasOwn(category.$features, "name")) {
+        throw new Error(`The Company graph omitted the Category name for ${category.$id}.`);
+      }
+
       return {
-        id: category.$id,
-        version: category.$meta?.version,
-        permission: category.$meta?.permission || "NONE",
-        name: category.$features?.name || "",
+        ...metadata(category),
+        name: category.$features.name,
         products: resolveReferences(category, "products").map(decodeProduct),
         categories: resolveReferences(category, "categories").map(decodeCategory)
       };
     }
 
+    if (!company.$features || !Object.hasOwn(company.$features, "name")) {
+      throw new Error(`The Company graph omitted the Company name for ${company.$id}.`);
+    }
+
     return {
-      id: company.$id,
-      version: company.$meta?.version,
-      permission: company.$meta?.permission || "NONE",
-      name: company.$features?.name || "",
+      ...metadata(company),
+      commitBranch: data.$snapshot.branch,
+      name: company.$features.name,
       categories: resolveReferences(company, "categories").map(decodeCategory)
     };
   }
@@ -478,9 +931,17 @@
     let nextTemporaryID = 1;
 
     function addExpectedVersion(object) {
-      if (object && object.local !== true && object.id && Number.isInteger(object.version)) {
-        expectedVersions[object.id] = object.version;
+      if (!object || object.local === true) return;
+      const baselineObject = baselineObjects.get(object.id);
+      if (!baselineObject || !baselineObject.id || !Number.isInteger(baselineObject.version)
+          || typeof baselineObject.branch !== "string" || !baselineObject.branch
+          || typeof baseline.commitBranch !== "string" || !baseline.commitBranch) {
+        throw new Error(`Cannot safely commit ${object.id || "an object"}: the authoritative baseline is missing branch/version metadata.`);
       }
+
+      expectedVersions[baselineObject.id] = baselineObject.branch === baseline.commitBranch
+        ? baselineObject.version
+        : { branch: baselineObject.branch, version: baselineObject.version };
     }
 
     function temporaryID(object, prefix) {
@@ -621,6 +1082,7 @@
     state.baseline = structuredClone(graph);
     state.loadedContext = structuredClone(context);
     state.dirty = false;
+    state.baselineValid = true;
 
     if (state.recovery && sameContext(state.recovery.context, context)) state.recovery = null;
     renderCompany();
@@ -646,6 +1108,7 @@
 
   async function runLoad(context) {
     if (state.busy) return;
+    state.baselineValid = false;
     setBusy("Loading Company graph…");
     setNotice("Loading persisted Company graph…");
 
@@ -679,7 +1142,7 @@
   }
 
   async function commitChanges() {
-    if (state.busy || state.recovery || !state.graph || !state.dirty) return;
+    if (state.busy || state.recovery || !state.baselineValid || !state.graph || !state.dirty) return;
     if (!currentContextMatchesLoaded()) {
       setNotice("Connection settings changed. Restore the loaded settings or load a new context before committing.", "error");
       syncControls();
@@ -706,6 +1169,7 @@
         context,
         message: "Commit succeeded. Reload persisted data before editing or committing again."
       };
+      state.baselineValid = false;
       state.dirty = false;
       syncControls();
       const assigned = Object.keys(result?.idMappings || {}).length;

@@ -369,7 +369,7 @@
         "in": "query",
         "required": false,
         "schema": { "type": "string" },
-        "description": "Encoded slash-separated resource namespace path. Specify this or a path suffix, not both."
+        "description": "URL-encoded slash-separated HTTP path. Split on literal slashes before decoding each segment; keep structural slash separators unencoded. An encoded slash remains inside its segment."
       },
       "Branch": {
         "name": "branch",
@@ -479,9 +479,48 @@
         "type": "object",
         "required": ["$ref"],
         "properties": {
-          "$ref": { "type": "string", "description": "An opaque CDO Object ID in responses, or a permanent or batch-local temporary ID in a modification request." }
+          "$ref": { "$ref": "#/components/schemas/ObjectId", "description": "Opaque CDO Object ID. Response references always use this representation." }
         },
         "additionalProperties": false
+      },
+      "ResourcePath": {
+        "type": "string",
+        "pattern": "^/",
+        "description": "An absolute logical resource path. Paths in JSON are raw values and are never URL-decoded."
+      },
+      "TemporaryIdDeclaration": {
+        "type": "string",
+        "pattern": "^tmp:.+$",
+        "description": "A unique batch-local identifier declared by a create operation."
+      },
+      "ObjectIdentifier": {
+        "anyOf": [
+          { "$ref": "#/components/schemas/ResourcePath" },
+          { "$ref": "#/components/schemas/TemporaryIdDeclaration" },
+          { "$ref": "#/components/schemas/ObjectId" }
+        ],
+        "description": "A commit input identifier: an absolute resource path, a declared batch-local tmp: ID, or an opaque CDO ID. Resource paths resolve in the namespace captured before batch operations begin."
+      },
+      "ExistingObjectIdentifier": {
+        "anyOf": [
+          { "$ref": "#/components/schemas/ResourcePath" },
+          {
+            "allOf": [
+              { "$ref": "#/components/schemas/ObjectId" },
+              { "not": { "type": "string", "pattern": "^tmp:" } }
+            ]
+          }
+        ],
+        "description": "An existing persistent object identified by an opaque CDO ID or an absolute resource path. Temporary IDs are not valid version-precondition keys."
+      },
+      "ObjectReferenceInput": {
+        "type": "object",
+        "required": ["$ref"],
+        "properties": {
+          "$ref": { "$ref": "#/components/schemas/ObjectIdentifier" }
+        },
+        "additionalProperties": false,
+        "description": "A request-side object reference. Its $ref may be an opaque CDO ID, a pre-batch resource path, or a previously declared tmp: ID."
       },
       "Graph": {
         "type": "object",
@@ -532,7 +571,7 @@
           "branch": { "type": "string" },
           "created": { "type": "integer", "format": "int64", "description": "Creation timestamp of this CDO revision." },
           "revised": { "type": "integer", "format": "int64", "description": "End timestamp of this CDO revision, when known." },
-            "resource": { "oneOf": [{ "$ref": "#/components/schemas/ObjectId" }, { "type": "null" }], "description": "The CDO resource directly containing this revision, or null. The REST Architecture article explains EMF containment proxy behavior." },
+          "resource": { "oneOf": [{ "$ref": "#/components/schemas/ObjectId" }, { "type": "null" }], "description": "The CDO resource directly containing this revision, or null. The REST Architecture article explains EMF containment proxy behavior." },
           "container": { "$ref": "#/components/schemas/ObjectId" },
           "containerFeature": { "type": "string", "description": "Name of the logical containing reference." },
           "permission": { "type": "string", "enum": ["NONE", "READ", "WRITE"], "description": "Effective permission for this revision at the selected branch point. The value does not grant more access than the projected representation." }
@@ -677,6 +716,7 @@
       "CommitBatch": {
         "type": "object",
         "required": ["operations"],
+        "description": "Commit object identifiers accept absolute logical resource paths, batch-local tmp: IDs, or opaque CDO IDs. A complete request reference object is described by ObjectReferenceInput and may appear as a feature value; feature values otherwise remain unrestricted JSON. create.id declares a unique tmp: ID. Resource paths resolve against the pre-batch namespace. Response identities and response $ref values remain opaque CDO IDs.",
         "properties": {
           "operations": {
             "type": "array",
@@ -685,7 +725,22 @@
           },
           "expectedVersions": {
             "type": "object",
-            "additionalProperties": { "type": "integer", "minimum": 0 }
+            "propertyNames": { "$ref": "#/components/schemas/ExistingObjectIdentifier" },
+            "additionalProperties": {
+              "oneOf": [
+                { "type": "integer", "format": "int32", "minimum": 0 },
+                {
+                  "type": "object",
+                  "required": ["branch", "version"],
+                  "properties": {
+                    "branch": { "type": "string", "minLength": 1 },
+                    "version": { "type": "integer", "format": "int32", "minimum": 0 }
+                  },
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "description": "The server validates every supplied version precondition; this property is optional and does not have to enumerate all affected objects. Clients should supply preconditions for persistent revisions affected by their intended changes. Keys are existing opaque CDO IDs or absolute logical resource paths. A numeric value matches that version on the selected commit branch. An object matches both the named branch and version of the object's actual revision. Resource paths resolve in the namespace that existed before this batch."
           }
         },
         "additionalProperties": false
@@ -706,10 +761,10 @@
         "required": ["op", "id", "type"],
         "properties": {
           "op": { "const": "create" },
-          "id": { "type": "string", "pattern": "^tmp:.+$" },
+          "id": { "$ref": "#/components/schemas/TemporaryIdDeclaration" },
           "type": { "$ref": "#/components/schemas/TypeIdentity" },
-          "resource": { "type": "string", "description": "A permanent or batch-local temporary CDO resource ID." },
-          "container": { "type": "string", "description": "A permanent or batch-local temporary container ID for resource namespace nodes or contained graph objects." },
+          "resource": { "$ref": "#/components/schemas/ObjectIdentifier" },
+          "container": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string", "description": "The containment feature on container, for example contents or nodes." }
         },
         "allOf": [
@@ -725,9 +780,15 @@
         "required": ["op", "object", "feature", "value"],
         "properties": {
           "op": { "const": "set" },
-          "object": { "type": "string" },
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string" },
-          "value": {}
+          "value": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ObjectReferenceInput" },
+              {}
+            ],
+            "description": "ObjectReferenceInput describes the complete {\"$ref\": identifier} value; other feature values remain unrestricted JSON."
+          }
         },
         "additionalProperties": false
       },
@@ -736,7 +797,7 @@
         "required": ["op", "object", "feature"],
         "properties": {
           "op": { "const": "unset" },
-          "object": { "type": "string" },
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string" }
         },
         "additionalProperties": false
@@ -746,9 +807,15 @@
         "required": ["op", "object", "feature", "value"],
         "properties": {
           "op": { "const": "add" },
-          "object": { "type": "string" },
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string" },
-          "value": {},
+          "value": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/ObjectReferenceInput" },
+              {}
+            ],
+            "description": "ObjectReferenceInput describes the complete {\"$ref\": identifier} value; other feature values remain unrestricted JSON."
+          },
           "index": { "type": "integer", "minimum": 0 }
         },
         "additionalProperties": false
@@ -758,7 +825,7 @@
         "required": ["op", "object", "feature"],
         "properties": {
           "op": { "const": "remove" },
-          "object": { "type": "string" },
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string" },
           "value": {},
           "index": { "type": "integer", "minimum": 0 }
@@ -774,7 +841,7 @@
         "required": ["op", "object", "feature", "from", "to"],
         "properties": {
           "op": { "const": "move" },
-          "object": { "type": "string" },
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string" },
           "from": { "type": "integer", "minimum": 0 },
           "to": { "type": "integer", "minimum": 0 }
@@ -786,7 +853,7 @@
         "required": ["op", "object"],
         "properties": {
           "op": { "const": "detach" },
-          "object": { "type": "string", "description": "A permanent or batch-local temporary object ID." }
+          "object": { "$ref": "#/components/schemas/ObjectIdentifier" }
         },
         "additionalProperties": false
       },
@@ -805,10 +872,11 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "version"],
+              "required": ["id", "version", "branch"],
               "properties": {
                 "id": { "$ref": "#/components/schemas/ObjectId" },
-                "version": { "type": "integer", "format": "int32" }
+                "version": { "type": "integer", "format": "int32" },
+                "branch": { "type": "string" }
               },
               "additionalProperties": false
             }

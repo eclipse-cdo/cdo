@@ -20,6 +20,8 @@ import org.eclipse.emf.cdo.server.ITransaction;
 import org.eclipse.emf.cdo.server.IView;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
 import org.eclipse.emf.cdo.server.internal.rest.bundle.RestRepositoryConfiguratorExtension;
+import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
+import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestRequest;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
@@ -43,6 +45,9 @@ import org.eclipse.net4j.util.event.IListener;
 import org.eclipse.net4j.util.factory.AnnotationFactory;
 import org.eclipse.net4j.util.factory.Factory;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
+import org.eclipse.net4j.util.om.OMPlatform;
+import org.eclipse.net4j.util.om.log.OMLogHandler;
+import org.eclipse.net4j.util.om.log.OMLogger;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -1061,6 +1066,197 @@ public class CDORestProvisioningTest extends PlainTest
     }
   }
 
+  public void testRepositoryDeactivationRemovesRESTContextWithoutLoggingFailure() throws Exception
+  {
+    IManagedContainer container = createRestConfiguredContainer();
+    CDORestService service = null;
+    try
+    {
+      IRepository[] configured = configure(container, "<cdoServer>" + repositoryConfig("rest-shutdown", "") + "</cdoServer>"); //$NON-NLS-1$ //$NON-NLS-2$
+      InternalRepository repository = (InternalRepository)configured[0];
+      AtomicReference<IRepository> activeRepository = new AtomicReference<>(repository);
+      CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+      {
+        @Override
+        public IRepository getRepository(String name)
+        {
+          return "shutdown".equals(name) ? activeRepository.get() : null; //$NON-NLS-1$
+        }
+
+        @Override
+        public Set<String> getRepositoryNames()
+        {
+          return activeRepository.get() == null ? Set.of() : Set.of("shutdown"); //$NON-NLS-1$
+        }
+
+        @Override
+        public CDORestAuthenticator getAuthenticator(String alias)
+        {
+          return null;
+        }
+
+        @Override
+        public long getUserIDRetentionTimeout(String alias)
+        {
+          return -1;
+        }
+      };
+      service = new CDORestService(provider);
+      LifecycleUtil.activate(service);
+
+      TestResponse initialized = invoke(service, "GET", "/api/cdo/v1/repositories/shutdown/resources", "path=/", null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(initialized.body(), 200, initialized.status);
+      assertEquals(1, repository.getSessionManager().getSessions().length);
+
+      AtomicReference<Throwable> loggedFailure = new AtomicReference<>();
+      OMLogHandler logHandler = new OMLogHandler()
+      {
+        @Override
+        public void logged(OMLogger logger, OMLogger.Level level, String message, Throwable throwable)
+        {
+          if (throwable != null)
+          {
+            loggedFailure.compareAndSet(null, throwable);
+          }
+        }
+      };
+
+      try
+      {
+        OMPlatform.INSTANCE.addLogHandler(logHandler);
+        Exception failure = LifecycleUtil.deactivate(repository);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+      finally
+      {
+        OMPlatform.INSTANCE.removeLogHandler(logHandler);
+      }
+
+      assertNull("Repository lifecycle callbacks must not log listener exceptions", loggedFailure.get()); //$NON-NLS-1$
+      assertEquals(0, repository.getSessionManager().getSessions().length);
+
+      TestResponse removed = invoke(service, "GET", "/api/cdo/v1/repositories/shutdown/resources", "path=/", null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(503, removed.status);
+      assertTrue(removed.body().contains("repository-unavailable")); //$NON-NLS-1$
+      activeRepository.set(null);
+      TestResponse noAliases = invoke(service, "GET", "/api/cdo/v1/repositories", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(200, noAliases.status);
+      assertTrue(noAliases.body().contains("\"repositories\":[]")); //$NON-NLS-1$
+
+      TestResponse unknownAlias = invoke(service, "GET", "/api/cdo/v1/repositories/shutdown/resources", "path=/", null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(404, unknownAlias.status);
+      assertTrue(unknownAlias.body().contains("unknown-repository")); //$NON-NLS-1$
+      assertEquals(0, repository.getSessionManager().getSessions().length);
+    }
+    finally
+    {
+      if (service != null)
+      {
+        Exception failure = LifecycleUtil.deactivate(service);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      Exception failure = LifecycleUtil.deactivate(container);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
+  public void testRepositoryDeactivationOverlapsAnOutstandingRESTRequestLease() throws Exception
+  {
+    IManagedContainer container = createRestConfiguredContainer();
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    CDORestService service = null;
+    BlockingResponse response = new BlockingResponse();
+    try
+    {
+      IRepository[] configured = configure(container, "<cdoServer>" + repositoryConfig("rest-lease-shutdown", "") + "</cdoServer>"); //$NON-NLS-1$ //$NON-NLS-2$
+      InternalRepository repository = (InternalRepository)configured[0];
+      Map<String, IRepository> aliases = new LinkedHashMap<>();
+      aliases.put("shutdown", repository); //$NON-NLS-1$
+      service = new CDORestService(aliases);
+      LifecycleUtil.activate(service);
+
+      CDORestService activeService = service;
+      Future<?> request = executor.submit(() -> {
+        activeService.service(new CDORestRequest("GET", "/api/cdo/v1/repositories/shutdown/resources", "path=/", null, null), response); //$NON-NLS-1$ //$NON-NLS-2$
+        return null;
+      });
+      assertTrue("The REST request did not reach response serialization", response.writeStarted.await(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+      assertEquals(1, repository.getSessionManager().getSessions().length);
+
+      AtomicReference<Throwable> loggedFailure = new AtomicReference<>();
+      OMLogHandler logHandler = new OMLogHandler()
+      {
+        @Override
+        public void logged(OMLogger logger, OMLogger.Level level, String message, Throwable throwable)
+        {
+          if (throwable != null)
+          {
+            loggedFailure.compareAndSet(null, throwable);
+          }
+        }
+      };
+
+      OMPlatform.INSTANCE.addLogHandler(logHandler);
+      try
+      {
+        Exception failure = LifecycleUtil.deactivate(repository);
+        if (failure != null)
+        {
+          throw failure;
+        }
+
+        response.release.countDown();
+        request.get(10, TimeUnit.SECONDS);
+      }
+      finally
+      {
+        response.release.countDown();
+        OMPlatform.INSTANCE.removeLogHandler(logHandler);
+      }
+
+      assertNull("Repository lifecycle callbacks must not log listener exceptions", loggedFailure.get()); //$NON-NLS-1$
+      assertEquals(0, repository.getSessionManager().getSessions().length);
+      assertEquals(200, response.status);
+    }
+    finally
+    {
+      response.release.countDown();
+      executor.shutdown();
+      boolean terminated = executor.awaitTermination(10, TimeUnit.SECONDS);
+      if (!terminated)
+      {
+        executor.shutdownNow();
+      }
+
+      if (service != null)
+      {
+        Exception failure = LifecycleUtil.deactivate(service);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+
+      Exception failure = LifecycleUtil.deactivate(container);
+      if (failure != null)
+      {
+        throw failure;
+      }
+
+      assertTrue("REST request worker did not terminate", terminated); //$NON-NLS-1$
+    }
+  }
+
   public void testReplacingDynamicRepositoryAliasClosesThePreviousContext() throws Exception
   {
     IManagedContainer container = createRestConfiguredContainer();
@@ -1274,13 +1470,6 @@ public class CDORestProvisioningTest extends PlainTest
     }
   }
 
-  private static TestResponse invoke(CDORestService service, String method, String path, String query, String contentType) throws IOException
-  {
-    TestResponse response = new TestResponse();
-    service.service(new CDORestRequest(method, path, query, contentType, null), response);
-    return response;
-  }
-
   private IRepository[] configure(IManagedContainer container, String xml) throws Exception
   {
     RepositoryConfigurator configurator = new RepositoryConfigurator(container);
@@ -1289,6 +1478,13 @@ public class CDORestProvisioningTest extends PlainTest
     MEMStoreFactory storeFactory = new MEMStoreFactory();
     configurator.getStoreFactories().put(storeFactory.getStoreType(), storeFactory);
     return configurator.configure(new StringReader(xml));
+  }
+
+  private static TestResponse invoke(CDORestService service, String method, String path, String query, String contentType) throws IOException
+  {
+    TestResponse response = new TestResponse();
+    service.service(new CDORestRequest(method, path, query, contentType, null), response);
+    return response;
   }
 
   private static IManagedContainer createRestConfiguredContainer()
@@ -1395,6 +1591,79 @@ public class CDORestProvisioningTest extends PlainTest
     private String body()
     {
       return new String(output.toByteArray(), StandardCharsets.UTF_8);
+    }
+  }
+
+  /**
+   * @author Eike Stepper
+   */
+  private static final class BlockingResponse implements CDORestResponse
+  {
+    public final CountDownLatch release = new CountDownLatch(1);
+
+    private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+    private final CountDownLatch writeStarted = new CountDownLatch(1);
+
+    private int status;
+
+    public BlockingResponse()
+    {
+    }
+
+    @Override
+    public void setStatus(int status)
+    {
+      this.status = status;
+    }
+
+    @Override
+    public void setHeader(String name, String value)
+    {
+    }
+
+    @Override
+    public OutputStream getOutputStream()
+    {
+      return new OutputStream()
+      {
+        @Override
+        public void write(int value) throws IOException
+        {
+          awaitRelease();
+          output.write(value);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException
+        {
+          awaitRelease();
+          output.write(bytes, offset, length);
+        }
+
+        private void awaitRelease() throws IOException
+        {
+          writeStarted.countDown();
+          try
+          {
+            if (!release.await(10, TimeUnit.SECONDS))
+            {
+              throw new IOException("The blocking REST response was not released"); //$NON-NLS-1$
+            }
+          }
+          catch (InterruptedException ex)
+          {
+            Thread.currentThread().interrupt();
+            throw new IOException(ex);
+          }
+        }
+      };
+    }
+
+    @Override
+    public boolean isCommitted()
+    {
+      return output.size() > 0;
     }
   }
 }

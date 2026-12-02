@@ -12,6 +12,7 @@
 package org.eclipse.emf.cdo.server.internal.rest;
 
 import org.eclipse.emf.cdo.common.CDOCommonRepository.IDGenerationLocation;
+import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
 import org.eclipse.emf.cdo.common.branch.CDOBranchVersion;
 import org.eclipse.emf.cdo.common.id.CDOID;
@@ -65,6 +66,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -88,6 +90,8 @@ final class RevisionGraphWriter
 
   private final Map<String, CDOID> temporaryIDs = new LinkedHashMap<>();
 
+  private final Map<String, CDOID> resourcePathIDs = new LinkedHashMap<>();
+
   private final Map<CDOID, InternalCDORevision> newObjects = CDOIDUtil.createMap();
 
   private final Set<CDOID> attachedNewObjects = new HashSet<>();
@@ -95,6 +99,9 @@ final class RevisionGraphWriter
   private final Map<CDOID, InternalCDORevision> changedObjects = CDOIDUtil.createMap();
 
   private final Map<CDOID, InternalCDORevision> originalObjects = CDOIDUtil.createMap();
+
+  // Non-audited lookups always return the current head, so retain the exact revisions that satisfied preconditions.
+  private final Map<CDOID, InternalCDORevision> validatedRevisions = CDOIDUtil.createMap();
 
   private final List<CDOID> detachedObjects = new ArrayList<>();
 
@@ -143,6 +150,7 @@ final class RevisionGraphWriter
       throw new CDORestException(400, "invalid-batch", "A commit batch must contain " + limit + " operations.");
     }
 
+    captureResourcePaths(operations, document.get("expectedVersions"));
     validateExpectedVersions(document.get("expectedVersions"));
 
     // Reserve IDs up front for forward references, while applying attachments and edits in request order.
@@ -164,6 +172,77 @@ final class RevisionGraphWriter
     }
 
     commitChanges(response);
+  }
+
+  private void captureResourcePaths(List<?> operations, Object expectedVersions)
+  {
+    Set<String> paths = new LinkedHashSet<>();
+
+    for (Object operation : operations)
+    {
+      if (operation instanceof Map<?, ?>)
+      {
+        Map<?, ?> values = (Map<?, ?>)operation;
+
+        collectPathIdentifier(values.get("object"), paths);
+        collectPathIdentifier(values.get("container"), paths);
+        collectPathIdentifier(values.get("resource"), paths);
+        collectReferencePaths(values.get("value"), paths);
+      }
+    }
+
+    if (expectedVersions instanceof Map<?, ?>)
+    {
+      for (Object key : ((Map<?, ?>)expectedVersions).keySet())
+      {
+        if (key instanceof String && ((String)key).startsWith("/"))
+        {
+          paths.add((String)key);
+        }
+      }
+    }
+
+    for (String path : paths)
+    {
+      InternalCDORevision revision = context.resolveResourcePath(path);
+      if (revision == null)
+      {
+        throw new CDORestException(404, "unknown-resource", "A resource path in the batch does not exist in the pre-batch namespace.");
+      }
+
+      resourcePathIDs.put(path, revision.getID());
+    }
+  }
+
+  private void collectPathIdentifier(Object value, Set<String> paths)
+  {
+    if (value instanceof String && ((String)value).startsWith("/"))
+    {
+      paths.add((String)value);
+    }
+  }
+
+  private void collectReferencePaths(Object value, Set<String> paths)
+  {
+    if (value instanceof Map<?, ?>)
+    {
+      Map<?, ?> reference = (Map<?, ?>)value;
+
+      if (reference.size() == 1 && reference.get("$ref") instanceof String)
+      {
+        collectPathIdentifier(reference.get("$ref"), paths);
+      }
+    }
+    else if (value instanceof List<?>)
+    {
+      for (Object item : (List<?>)value)
+      {
+        if (item instanceof Map<?, ?>)
+        {
+          collectReferencePaths(item, paths);
+        }
+      }
+    }
   }
 
   private Map<String, Object> readDocument(InputStream input) throws IOException
@@ -341,41 +420,86 @@ final class RevisionGraphWriter
 
     for (Map.Entry<String, Object> entry : versions.entrySet())
     {
-      if (!(entry.getValue() instanceof BigInteger))
+      if (entry.getKey().startsWith("tmp:"))
       {
-        throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must be JSON integers.");
+        throw new CDORestException(400, "invalid-version-precondition", "Version preconditions can identify only existing persistent objects.");
       }
 
       CDOID id = resolveID(entry.getKey());
       ensureNotDetached(id);
 
-      InternalCDORevision revision = context.getRevision(id);
+      InternalCDORevision revision = validatedRevisions.get(id);
+      if (revision == null)
+      {
+        revision = context.getRevision(id);
+        if (revision != null)
+        {
+          revision = revision.copy();
+          validatedRevisions.put(id, revision);
+        }
+      }
+
       if (revision == null)
       {
         throw new CDORestException(404, "unknown-object", "An object named by expectedVersions does not exist.");
       }
 
-      long expected;
-
-      try
+      CDOBranchVersion expected = parseExpectedVersion(entry.getValue());
+      if (revision.getVersion() != expected.getVersion() || revision.getBranch().getID() != expected.getBranch().getID())
       {
-        expected = ((BigInteger)entry.getValue()).longValueExact();
-      }
-      catch (ArithmeticException ex)
-      {
-        throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must be whole numbers in range.");
-      }
-
-      if (expected < 0)
-      {
-        throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must not be negative.");
-      }
-
-      if (revision.getVersion() != expected)
-      {
-        throw new CDORestException(409, "stale-revision", "An object revision no longer matches its expected version.");
+        throw new CDORestException(409, "stale-revision", "An object revision no longer matches its expected branch and version.");
       }
     }
+  }
+
+  private CDOBranchVersion parseExpectedVersion(Object value)
+  {
+    CDOBranch branch = context.getBranch();
+    Object versionValue = value;
+
+    if (value instanceof Map<?, ?>)
+    {
+      Map<?, ?> version = (Map<?, ?>)value;
+
+      if (version.size() != 2 || !version.containsKey("branch") || !version.containsKey("version") //$NON-NLS-1$
+          || !(version.get("branch") instanceof String) || ((String)version.get("branch")).isEmpty()) //$NON-NLS-1$
+      {
+        throw new CDORestException(400, "invalid-version-precondition",
+            "Expected revision objects must contain only a non-empty branch and an integer version.");
+      }
+
+      String branchName = (String)version.get("branch"); //$NON-NLS-1$
+      branch = context.getRepository().getBranchManager().getBranch(branchName);
+      if (branch == null)
+      {
+        throw new CDORestException(404, "unknown-branch", "A branch named by expectedVersions does not exist.");
+      }
+
+      versionValue = version.get("version"); //$NON-NLS-1$
+    }
+
+    if (!(versionValue instanceof BigInteger))
+    {
+      throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must be JSON integers.");
+    }
+
+    int versionNumber;
+
+    try
+    {
+      versionNumber = ((BigInteger)versionValue).intValueExact();
+    }
+    catch (ArithmeticException ex)
+    {
+      throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must be whole numbers in range.");
+    }
+
+    if (versionNumber < 0)
+    {
+      throw new CDORestException(400, "invalid-version-precondition", "Expected revision versions must not be negative.");
+    }
+
+    return branch.getVersion(versionNumber);
   }
 
   private void reserveNewObjects(List<?> operations)
@@ -1100,7 +1224,12 @@ final class RevisionGraphWriter
       return revision;
     }
 
-    InternalCDORevision original = context.getRevision(id);
+    InternalCDORevision original = validatedRevisions.get(id);
+    if (original == null)
+    {
+      original = context.getRevision(id);
+    }
+
     if (original == null)
     {
       throw new CDORestException(404, "unknown-object", "A commit operation names an object that does not exist.");
@@ -1126,6 +1255,12 @@ final class RevisionGraphWriter
     }
 
     revision = changedObjects.get(id);
+    if (revision != null)
+    {
+      return revision;
+    }
+
+    revision = validatedRevisions.get(id);
     return revision == null ? context.getRevision(id) : revision;
   }
 
@@ -1232,9 +1367,25 @@ final class RevisionGraphWriter
 
   private CDOID resolveID(String value)
   {
-    CDOID temporaryID = temporaryIDs.get(value);
-    if (temporaryID != null)
+    if (value.startsWith("/"))
     {
+      CDOID id = resourcePathIDs.get(value);
+      if (id == null)
+      {
+        throw new CDORestException(400, "invalid-resource-path", "A resource path identifier was not captured before batch application.");
+      }
+
+      return id;
+    }
+
+    if (value.startsWith("tmp:"))
+    {
+      CDOID temporaryID = temporaryIDs.get(value);
+      if (temporaryID == null)
+      {
+        throw new CDORestException(400, "invalid-object-id", "A temporary object ID is not declared by this batch.");
+      }
+
       return temporaryID;
     }
 
@@ -1504,6 +1655,7 @@ final class RevisionGraphWriter
         json.writeStartObject();
         json.writeStringField("id", idString(permanentID));
         json.writeNumberField("version", revision.getVersion());
+        json.writeStringField("branch", revision.getBranch().getPathName());
         json.writeEndObject();
       }
     }
@@ -1516,6 +1668,7 @@ final class RevisionGraphWriter
         json.writeStartObject();
         json.writeStringField("id", idString(entry.getValue()));
         json.writeNumberField("version", revision.getVersion());
+        json.writeStringField("branch", revision.getBranch().getPathName());
         json.writeEndObject();
       }
     }
@@ -1646,7 +1799,11 @@ final class RevisionGraphWriter
 
     if (original == null)
     {
-      original = context.getRevision(id);
+      original = validatedRevisions.get(id);
+      if (original == null)
+      {
+        original = context.getRevision(id);
+      }
     }
 
     if (original == null)

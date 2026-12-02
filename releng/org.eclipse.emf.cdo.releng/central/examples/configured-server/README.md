@@ -293,6 +293,16 @@ Hardware category, Keyboard, and Mouse data used by `RemoteClient`, in one REST 
 use Commit changes to submit one atomic batch; Reload or Discard restores persisted data. The REST Activity Log shows
 request and response JSON but never logs Authorization headers or the token.
 
+Each load makes one service-level capabilities request, then asks for the Company containment graph at the configured
+depth and collection limit. A complete small graph needs no object or page follow-ups. For an incomplete graph, the
+editor requests only missing collection slices or containment objects, merging slices by absolute index while
+preserving order and duplicates. It rejects conflicting overlaps, incompatible revision metadata, unresolved
+containment references, and graphs that cannot be completed within the advertised limits. Audited follow-ups use the
+initial branch and timestamp. Non-audited multi-request loads finish with metadata-only checks of the assembled
+persistent revisions; this detects changes observed during verification but cannot provide cross-object snapshot
+isolation. A failed reload may leave displayed data visible, but invalidates its editing baseline until a successful
+reload. Connection settings and reload remain available for recovery.
+
 Start anonymous access with `mvn -pl configured-server -Prest exec:exec`. For bearer access, use the `rest-bearer`
 profile and provide the required local token and user ID as shown above; enter that token in the editor's Connection
 panel. Static files are public and are not protected by repository authentication. Use two tabs to demonstrate a
@@ -354,15 +364,17 @@ curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/capabilities
 curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/repositories
 ```
 
-The REST API can populate a fresh repository without the `remote-client`. Read the root resource
-to obtain its opaque ID, then create a folder, resource, and Company object in one commit. Replace
-the sample class identity if your server registers another model package:
+The REST API can populate a fresh repository without the `remote-client`. Create a folder, resource,
+and Company object in one commit. Commit identifiers accept three forms: absolute logical resource
+paths beginning with `/`, batch-local temporary IDs beginning with `tmp:`, and opaque CDO IDs.
+Paths in JSON are raw logical paths and resolve against the pre-batch namespace; responses continue
+to use opaque CDO IDs. For HTTP resource queries, encode each name segment separately and preserve
+slash separators (for example, `/models/a%20b`; do not encode the complete path). Replace the sample
+class identity if your server registers another model package:
 
 ```sh
-ROOT=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/')
-ROOT_ID=$(printf '%s' "$ROOT" | jq -r '.id')
-jq -n --arg root "$ROOT_ID" '{operations: [
-  {op:"create", id:"tmp:folder", type:{package:"http://www.eclipse.org/emf/CDO/Eresource/4.0.0", name:"CDOResourceFolder"}, container:$root, feature:"contents"},
+jq -n '{operations: [
+  {op:"create", id:"tmp:folder", type:{package:"http://www.eclipse.org/emf/CDO/Eresource/4.0.0", name:"CDOResourceFolder"}, container:"/", feature:"contents"},
   {op:"set", object:"tmp:folder", feature:"name", value:"initial"},
   {op:"create", id:"tmp:resource", type:{package:"http://www.eclipse.org/emf/CDO/Eresource/4.0.0", name:"CDOResource"}, container:"tmp:folder", feature:"nodes"},
   {op:"set", object:"tmp:resource", feature:"name", value:"company"},
@@ -391,16 +403,20 @@ Copy the Company Object ID from that response for a focused read:
 curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/objects/<company-object-id>?depth=1&metadata=all'
 ```
 
-The default response metadata includes `$meta.version`. A modification can use that revision version
-as an optimistic precondition. The following Bash commands require `jq`; they build a JSON batch
-from the Company Object ID and version in the resource graph, update its `name`, and then read the
-modified resource again:
+Request `metadata=version,branch,permission` to obtain the revision precondition and authorization metadata. A numeric
+`expectedVersions` value matches the version on the selected commit branch. When an object's actual revision is on a
+different branch (for example, an inherited revision read from a child branch), send both its actual branch and version
+as `{ "branch": "MAIN", "version": 3 }`. The server validates every supplied precondition; the property is optional
+and need not list every affected object. Clients should supply preconditions for persistent revisions affected by their
+intended changes. The following Bash commands require `jq`; they build a JSON batch from the
+Company Object ID and its baseline branch and version, update its `name`, and then read the modified resource again:
 
 ```sh
-RESOURCE=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2')
+RESOURCE=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version,branch,permission')
 COMPANY_ID=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$id"')
 COMPANY_VERSION=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".version')
-jq -n --arg id "$COMPANY_ID" --argjson version "$COMPANY_VERSION" '{expectedVersions: {($id): $version}, operations: [{op: "set", object: $id, feature: "name", value: "Updated through REST"}]}' > batch.json
+COMPANY_BRANCH=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".branch')
+jq -n --arg id "$COMPANY_ID" --arg branch "$COMPANY_BRANCH" --argjson version "$COMPANY_VERSION" '{expectedVersions: {($id): {branch: $branch, version: $version}}, operations: [{op: "set", object: $id, feature: "name", value: "Updated through REST"}]}' > batch.json
 curl -fsS -X POST 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/commits' \
   -H 'Content-Type: application/json' --data-binary @batch.json
 curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version'
@@ -408,7 +424,10 @@ curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?p
 
 The batch is one atomic CDO commit. A stale version returns 409 and a rejected batch has no partial
 changes. The commit response includes the branch, commit timestamp, temporary-to-permanent ID
-mappings, and resulting revision versions. Retrieve the static OpenAPI contract at:
+mappings, and each resulting revision's actual branch and version. Large collection responses include `$truncated` entries
+with absolute `offset`, `returned`, and `available` values. Fetch each `nextOffset` page and assemble the feature values
+by absolute index; a response with pending truncation entries is not a complete graph. For audited reads, use the
+snapshot's branch and timestamp for each follow-up page. Retrieve the static OpenAPI contract at:
 
 ```sh
 curl -fsS http://127.0.0.1:8081/cdo/api/cdo/v1/openapi.json

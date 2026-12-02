@@ -51,6 +51,8 @@ final class RepositoryContext implements AutoCloseable
     }
   };
 
+  private final InternalRepository repository;
+
   private final InternalSession session;
 
   private final PooledViews pooledViews;
@@ -71,6 +73,7 @@ final class RepositoryContext implements AutoCloseable
 
   public RepositoryContext(InternalRepository repository, Consumer<RepositoryContext> deactivationCallback, long userIDRetentionTimeout)
   {
+    this.repository = repository;
     this.deactivationCallback = deactivationCallback;
 
     if (userIDRetentionTimeout < -1)
@@ -130,7 +133,7 @@ final class RepositoryContext implements AutoCloseable
 
   public InternalRepository getRepository()
   {
-    return session.getRepository();
+    return repository;
   }
 
   public InternalSession getSession()

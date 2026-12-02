@@ -16,6 +16,7 @@ import org.eclipse.emf.cdo.common.branch.CDOBranchManager;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
 import org.eclipse.emf.cdo.common.commit.CDOCommitInfoManager;
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config.LookupMode;
@@ -34,7 +35,10 @@ import org.eclipse.emf.cdo.spi.server.PooledViews;
 
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 
+import org.eclipse.emf.ecore.EStructuralFeature;
+
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -136,6 +140,121 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     }
 
     return permission;
+  }
+
+  public InternalCDORevision resolveResourcePath(String path)
+  {
+    if (path == null || path.isEmpty() || "/".equals(path))
+    {
+      return resolveResourcePath(List.of());
+    }
+
+    if (!path.startsWith("/"))
+    {
+      throw new CDORestException(400, "invalid-resource-path", "Resource paths must be absolute.");
+    }
+
+    return resolveResourcePath(List.of(path.substring(1).split("/", -1)));
+  }
+
+  public InternalCDORevision resolveResourcePath(List<String> segments)
+  {
+    for (String segment : segments)
+    {
+      if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment))
+      {
+        throw new CDORestException(400, "invalid-resource-path", "Resource paths must not contain empty, '.' or '..' segments.");
+      }
+    }
+
+    CDOID rootID = getRepository().getRootResourceID();
+    InternalCDORevision node = getRevision(rootID);
+    if (node == null)
+    {
+      return null;
+    }
+
+    getPermission(node);
+
+    if (segments.isEmpty())
+    {
+      return node;
+    }
+
+    for (String segment : segments)
+    {
+      boolean rootResource = rootID.equals(node.getID());
+      if (!rootResource && !node.isResourceFolder())
+      {
+        return null;
+      }
+
+      EStructuralFeature nodesFeature = node.getEClass().getEStructuralFeature(rootResource ? "contents" : "nodes");
+      if (nodesFeature == null || !nodesFeature.isMany())
+      {
+        throw new CDORestException(500, "invalid-resource-folder", "The repository resource folder has no node collection.");
+      }
+
+      int size = node.data().size(nodesFeature);
+      InternalCDORevision child = null;
+
+      int chunkSize = configuration.getRevisionReferenceChunk();
+      if (chunkSize == CDORevision.UNCHUNKED)
+      {
+        chunkSize = Math.max(1, size);
+      }
+
+      for (int start = 0; start < size;)
+      {
+        int end = (int)Math.min(size, (long)start + chunkSize);
+        getRepository().ensureChunk(node, nodesFeature, start, end);
+
+        CDOList nodes = node.data().getListOrNull(nodesFeature);
+        if (nodes == null)
+        {
+          throw new CDORestException(500, "revision-not-loaded", "The repository did not load a resource namespace slice.");
+        }
+
+        for (int i = start; i < end; i++)
+        {
+          if (!nodes.isLoadedAt(i))
+          {
+            throw new CDORestException(500, "revision-not-loaded", "The repository did not load a resource namespace slice.");
+          }
+
+          Object value = nodes.get(i, false);
+          if (value instanceof CDOID)
+          {
+            InternalCDORevision candidate = getRevision((CDOID)value);
+            if (candidate != null)
+            {
+              getPermission(candidate);
+
+              if (segment.equals(candidate.getResourceNodeName()))
+              {
+                child = candidate;
+                break;
+              }
+            }
+          }
+        }
+
+        if (child != null)
+        {
+          break;
+        }
+
+        start = end;
+      }
+
+      node = child;
+      if (node == null)
+      {
+        return null;
+      }
+    }
+
+    return node;
   }
 
   public InternalTransaction openTransaction()

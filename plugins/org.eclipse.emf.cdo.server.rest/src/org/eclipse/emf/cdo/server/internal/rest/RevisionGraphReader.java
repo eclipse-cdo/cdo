@@ -572,101 +572,20 @@ final class RevisionGraphReader
 
   private InternalCDORevision resolveResource(String path)
   {
-    CDOID rootID = context.getRepository().getRootResourceID();
-    InternalCDORevision node = context.getRevision(rootID);
-    if (node == null)
+    if (path == null || path.isEmpty() || "/".equals(path))
     {
-      return null;
-    }
-
-    context.getPermission(node);
-
-    if (path.isEmpty() || "/".equals(path))
-    {
-      return node;
+      return context.resolveResourcePath("/");
     }
 
     String normalized = path.startsWith("/") ? path.substring(1) : path;
+    List<String> logicalSegments = new ArrayList<>();
 
     for (String encodedSegment : normalized.split("/", -1))
     {
-      String segment = RestDispatcher.decodePathSegment(encodedSegment);
-      if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment))
-      {
-        throw new CDORestException(400, "invalid-resource-path", "Resource paths must not contain empty, '.' or '..' segments.");
-      }
-
-      boolean rootResource = rootID.equals(node.getID());
-      if (!rootResource && !node.isResourceFolder())
-      {
-        return null;
-      }
-
-      EStructuralFeature nodesFeature = node.getEClass().getEStructuralFeature(rootResource ? "contents" : "nodes");
-      if (nodesFeature == null || !nodesFeature.isMany())
-      {
-        throw new CDORestException(500, "invalid-resource-folder", "The repository resource folder has no node collection.");
-      }
-
-      int size = node.data().size(nodesFeature);
-      InternalCDORevision child = null;
-      int chunkSize = context.getConfiguration().getRevisionReferenceChunk();
-      if (chunkSize == CDORevision.UNCHUNKED)
-      {
-        chunkSize = Math.max(1, size);
-      }
-
-      for (int start = 0; start < size;)
-      {
-        int end = (int)Math.min(size, (long)start + chunkSize);
-        context.getRepository().ensureChunk(node, nodesFeature, start, end);
-
-        CDOList nodes = node.data().getListOrNull(nodesFeature);
-        if (nodes == null)
-        {
-          throw new CDORestException(500, "revision-not-loaded", "The repository did not load a resource namespace slice.");
-        }
-
-        for (int i = start; i < end; i++)
-        {
-          if (!nodes.isLoadedAt(i))
-          {
-            throw new CDORestException(500, "revision-not-loaded", "The repository did not load a resource namespace slice.");
-          }
-
-          Object value = nodes.get(i, false);
-          if (value instanceof CDOID)
-          {
-            InternalCDORevision candidate = context.getRevision((CDOID)value);
-            if (candidate != null)
-            {
-              context.getPermission(candidate);
-
-              if (segment.equals(candidate.getResourceNodeName()))
-              {
-                child = candidate;
-                break;
-              }
-            }
-          }
-        }
-
-        if (child != null)
-        {
-          break;
-        }
-
-        start = end;
-      }
-
-      node = child;
-      if (node == null)
-      {
-        return null;
-      }
+      logicalSegments.add(RestDispatcher.decodePathSegment(encodedSegment));
     }
 
-    return node;
+    return context.resolveResourcePath(logicalSegments);
   }
 
   private void writeFolder(CDORestResponse response, InternalCDORevision folder, String path) throws IOException

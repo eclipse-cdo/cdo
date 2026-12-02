@@ -1081,7 +1081,7 @@ public class DBStore extends Store implements IDBStore, CDOAllRevisionsProvider,
     }
     else
     {
-      OM.LOG.info("No model evolution support configured for repository " + getRepository().getName() + ". Skipping model evolution.");
+      OM.LOG.info("Model evolution support is disabled for repository " + getRepository().getName());
     }
   }
 

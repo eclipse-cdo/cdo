@@ -13,11 +13,11 @@
       <unit id="biz.aQute.bndlib" version="0.0.0"/>
       <unit id="biz.aQute.resolve" version="0.0.0"/>
       <unit id="bndtools.api" version="0.0.0"/>
+      <unit id="com.fasterxml.jackson.core.jackson-core" version="0.0.0"/>
       <unit id="com.github.weisj.jsvg" version="0.0.0"/>
       <unit id="com.google.guava" version="0.0.0"/>
       <unit id="com.google.guava.failureaccess" version="0.0.0"/>
       <unit id="com.h2database" version="0.0.0"/>
-      <unit id="com.fasterxml.jackson.core.jackson-core" version="0.0.0"/>
       <unit id="com.ibm.icu" version="0.0.0"/>
       <unit id="com.jcraft.jsch" version="0.0.0"/>
       <unit id="com.mysql.jdbc" version="0.0.0"/>
@@ -46,8 +46,6 @@
       <unit id="org.apache.lucene.analysis-smartcn" version="0.0.0"/>
       <unit id="org.apache.lucene.core" version="0.0.0"/>
       <unit id="org.apache.tika.core" version="0.0.0"/>
-      <unit id="org.apache.xerces" version="0.0.0"/>
-      <unit id="org.apache.xml.resolver" version="0.0.0"/>
       <unit id="org.aspectj.weaver" version="0.0.0"/>
       <unit id="org.bndtools.headless.build.manager" version="0.0.0"/>
       <unit id="org.bndtools.headless.build.plugin.gradle" version="0.0.0"/>
@@ -68,12 +66,12 @@
       <unit id="org.eclipse.gmf.runtime.notation.edit" version="0.0.0"/>
       <unit id="org.eclipse.gmf.runtime.notation.providers" version="0.0.0"/>
       <unit id="org.eclipse.graphiti.ui" version="0.0.0"/>
+      <unit id="org.eclipse.jetty.ee11.servlet" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.security" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.server" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.servlet" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.websocket.client" version="0.0.0"/>
       <unit id="org.eclipse.jetty.ee8.websocket.server" version="0.0.0"/>
-      <unit id="org.eclipse.jetty.ee11.servlet" version="0.0.0"/>
       <unit id="org.eclipse.jetty.http" version="0.0.0"/>
       <unit id="org.eclipse.jetty.io" version="0.0.0"/>
       <unit id="org.eclipse.jetty.security" version="0.0.0"/>
@@ -111,10 +109,9 @@
       <unit id="org.osgi.service.repository" version="0.0.0"/>
       <unit id="slf4j.api" version="0.0.0"/>
       <unit id="slf4j.simple" version="0.0.0"/>
-      <repository location="https://download.eclipse.org/releases/2026-12"/>
+      <repository location="https://download.eclipse.org/releases/2027-03"/>
       <repository location="https://download.eclipse.org/eclipse/updates/latest"/>
       <repository location="https://download.eclipse.org/tools/orbit/simrel/orbit-aggregation/nightly/latest"/>
-      <repository location="https://download.eclipse.org/tools/orbit/simrel/maven-osgi/release/latest"/>
       <repository location="https://download.eclipse.org/tools/orbit/simrel/maven-jetty/release/latest"/>
       <repository location="https://download.eclipse.org/nebula/archive/releases/3.1.1"/>
       <repository location="https://download.eclipse.org/ecp/releases/releases_116/1160/ecp"/>
@@ -122,7 +119,7 @@
       <repository location="https://www.springsite.com/eclipse/2.1.0/update"/>
       <repository location="https://download.eclipse.org/tools/ajdt/48/dev/update"/>
       <repository location="https://download.eclipse.org/oomph/updates/latest"/>
-      <repository location="https://download.eclipse.org/eclipse/updates/4.42-I-builds"/>
+      <repository location="https://download.eclipse.org/eclipse/updates/4.43-I-builds"/>
     </location>
   </locations>
 </target>

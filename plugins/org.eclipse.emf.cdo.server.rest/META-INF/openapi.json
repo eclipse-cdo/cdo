@@ -50,6 +50,7 @@
           "400": { "$ref": "#/components/responses/Problem" },
           "405": { "$ref": "#/components/responses/Problem" }
         }
+      }
     },
     "/.well-known/cdo-rest": {
       "get": {
@@ -68,6 +69,7 @@
           "400": { "$ref": "#/components/responses/Problem" },
           "405": { "$ref": "#/components/responses/Problem" }
         }
+      }
     },
     "/api/cdo/v1": {
       "get": {
@@ -338,7 +340,6 @@
             "name": "resourcePath",
             "in": "path",
             "required": true,
-            "allowReserved": true,
             "schema": { "type": "string" },
             "description": "Encoded, slash-separated resource namespace path."
           },
@@ -505,7 +506,6 @@
       },
       "patch": { "tags": ["Branches"], "operationId": "renameBranchByID", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchID", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } } }, "responses": { "200": { "description": "The renamed branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } } },
       "delete": { "tags": ["Branches"], "operationId": "deleteBranchByID", "description": "Deletes the branch subtree through the native repository API and requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchID", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } } ], "responses": { "204": { "description": "The branch subtree was deleted." }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "501": { "$ref": "#/components/responses/Problem" } } }
-      }
     },
     "/api/cdo/v1/repositories/{repository}/branches/by-path/{branchPath}": {
       "get": {
@@ -516,7 +516,6 @@
       },
       "patch": { "tags": ["Branches"], "operationId": "renameBranchByPath", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchPath", "in": "path", "required": true, "schema": { "type": "string" } } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } } }, "responses": { "200": { "description": "The renamed branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } } },
       "delete": { "tags": ["Branches"], "operationId": "deleteBranchByPath", "description": "Deletes the branch subtree through the native repository API and requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchPath", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "204": { "description": "The branch subtree was deleted." }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "501": { "$ref": "#/components/responses/Problem" } } }
-      }
     },
     "/api/cdo/v1/repositories/{repository}/tags": {
       "get": { "tags": ["Branches"], "operationId": "getBranchTags", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "$ref": "#/components/parameters/Branch" }, { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0 } }, { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1000 } } ], "responses": { "200": { "description": "A bounded page of tags on the selected branch.", "content": { "application/json": { "schema": { "type": "object", "required": ["tags", "total"], "properties": { "tags": { "type": "array", "items": { "$ref": "#/components/schemas/TagInfo" } }, "total": { "type": "integer" }, "nextOffset": { "type": "integer" } } } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" } } },

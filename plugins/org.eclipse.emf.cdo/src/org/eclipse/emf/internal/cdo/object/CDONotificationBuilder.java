@@ -324,7 +324,7 @@ public class CDONotificationBuilder extends CDOFeatureDeltaVisitorImpl
     }
 
     Class<?> instanceClass = eType.getInstanceClass();
-    if (instanceClass.isPrimitive())
+    if (instanceClass != null && instanceClass.isPrimitive())
     {
       Object defaultValue = null;
       if (oldValue == null)

@@ -1,23 +1,58 @@
 Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
-Bundle-SymbolicName: org.eclipse.emf.cdo.tests;singleton:=true
-Bundle-Version: 4.2.11.qualifier
 Bundle-Name: %pluginName
+Bundle-SymbolicName: org.eclipse.emf.cdo.tests;singleton:=true
+Bundle-Version: 4.2.12.qualifier
+Bundle-ClassPath: .
+Bundle-Activator: org.eclipse.emf.cdo.tests.bundle.OM$Activator
 Bundle-Vendor: %providerName
 Bundle-Localization: plugin
-Bundle-ActivationPolicy: lazy
-Bundle-Activator: org.eclipse.emf.cdo.tests.bundle.OM$Activator
-Bundle-RequiredExecutionEnvironment: JavaSE-21
-Bundle-ClassPath: .
+Export-Package: Testmodel562011;version="4.2.12",
+ Testmodel562011.impl;version="4.2.12",
+ Testmodel562011.util;version="4.2.12",
+ base;version="4.2.12",
+ base.impl;version="4.2.12",
+ base.util;version="4.2.12",
+ derived;version="4.2.12",
+ derived.impl;version="4.2.12",
+ derived.util;version="4.2.12",
+ interface_;version="4.2.12",
+ interface_.impl;version="4.2.12",
+ interface_.util;version="4.2.12",
+ org.eclipse.emf.cdo.internal.server;version="4.2.12",
+ org.eclipse.emf.cdo.internal.server.security;version="4.2.12",
+ org.eclipse.emf.cdo.tests;version="4.2.12",
+ org.eclipse.emf.cdo.tests.bugzilla;version="4.2.12",
+ org.eclipse.emf.cdo.tests.bundle;version="4.2.12";x-friends:="org.eclipse.emf.cdo.tests.db",
+ org.eclipse.emf.cdo.tests.config;version="4.2.12",
+ org.eclipse.emf.cdo.tests.config.impl;version="4.2.12",
+ org.eclipse.emf.cdo.tests.extra;version="4.2.12",
+ org.eclipse.emf.cdo.tests.general;version="4.2.12",
+ org.eclipse.emf.cdo.tests.issues;version="4.2.12",
+ org.eclipse.emf.cdo.tests.models;version="4.2.12",
+ org.eclipse.emf.cdo.tests.offline;version="4.2.12",
+ org.eclipse.emf.cdo.tests.performance;version="4.2.12",
+ org.eclipse.emf.cdo.tests.performance.framework;version="4.2.12",
+ org.eclipse.emf.cdo.tests.plain;version="4.2.12",
+ org.eclipse.emf.cdo.tests.revisioncache;version="4.2.12",
+ org.eclipse.emf.cdo.tests.util;version="4.2.12",
+ reference;version="4.2.12",
+ reference.impl;version="4.2.12";
+  x-friends:="org.eclipse.emf.cdo.dawn.tests,
+   org.eclipse.emf.cdo.tests.db,
+   org.eclipse.emf.cdo.tests.all,
+   org.eclipse.emf.cdo.tests.ui,
+   org.eclipse.emf.cdo.tests.mongodb",
+ reference.util;version="4.2.12"
 Require-Bundle: org.eclipse.net4j.tests;bundle-version="[4.2.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.ecore.xmi;bundle-version="[2.5.0,3.0.0)";visibility:=reexport,
  org.eclipse.emf.edit;bundle-version="[2.5.0,3.0.0)";visibility:=reexport,
  org.eclipse.emf.transaction;bundle-version="[1.4.0,2.0.0)";visibility:=reexport,
- org.eclipse.emf.cdo.common;bundle-version="[4.29.0,5.0.0)";visibility:=reexport,
+ org.eclipse.emf.cdo.common;bundle-version="[4.30.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.compare;bundle-version="[4.8.0,5.0.0)";visibility:=reexport,
- org.eclipse.emf.cdo;bundle-version="[4.31.0,5.0.0)";visibility:=reexport,
+ org.eclipse.emf.cdo;bundle-version="[4.32.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.net4j;bundle-version="[4.10.0,5.0.0)";visibility:=reexport,
- org.eclipse.emf.cdo.server;bundle-version="[4.27.0,5.0.0)";visibility:=reexport,
+ org.eclipse.emf.cdo.server;bundle-version="[4.28.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.server.net4j;bundle-version="[4.10.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.tests.mango;bundle-version="[3.1.0,4.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.tests.model1;bundle-version="[3.1.0,4.0.0)";visibility:=reexport,
@@ -30,7 +65,7 @@ Require-Bundle: org.eclipse.net4j.tests;bundle-version="[4.2.0,5.0.0)";visibilit
  org.eclipse.emf.cdo.server.ocl;bundle-version="[4.6.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.server.embedded;bundle-version="[4.12.0,5.0.0)";visibility:=reexport,
  org.eclipse.emf.cdo.server.security;bundle-version="[4.13.0,5.0.0)";visibility:=reexport,
- org.eclipse.emf.cdo.server.rest;bundle-version="[1.0.0,2.0.0)",
+ org.eclipse.emf.cdo.server.rest;bundle-version="[1.1.0,2.0.0)",
  org.eclipse.emf.cdo.server.rest.jetty;bundle-version="[1.0.0,2.0.0)",
  org.eclipse.emf.cdo.server.rest.servlet.jakarta;bundle-version="[1.0.0,2.0.0)",
  jakarta.servlet-api;bundle-version="[6.0.0,7.0.0)",
@@ -43,50 +78,16 @@ Require-Bundle: org.eclipse.net4j.tests;bundle-version="[4.2.0,5.0.0)";visibilit
  org.apache.log4j;bundle-version="[1.2.0,2.0.0)",
  com.google.guava;bundle-version="[27.0.0,34.0.0)",
  com.google.guava.failureaccess;bundle-version="[1.0.0,2.0.0)",
- org.eclipse.emf.cdo.server.db;bundle-version="[4.16.0,5.0.0)",
+ org.eclipse.emf.cdo.server.db;bundle-version="[4.17.0,5.0.0)",
  org.eclipse.net4j.db.h2;bundle-version="[4.7.0,5.0.0)",
  org.eclipse.net4j.ws;bundle-version="[2.0.0,3.0.0)",
  org.eclipse.net4j.ws.jetty.server;bundle-version="[1.0.0,2.0.0)",
  org.eclipse.jetty.http;bundle-version="[12.1.0,13.0.0)",
  org.eclipse.jetty.server;bundle-version="[12.1.0,13.0.0)",
  org.eclipse.jetty.util;bundle-version="[12.1.0,13.0.0)",
- org.eclipse.jetty.ee11.servlet;bundle-version="[12.1.0,13.0.0)"
-Export-Package: Testmodel562011;version="4.2.11",
- Testmodel562011.impl;version="4.2.11",
- Testmodel562011.util;version="4.2.11",
- base;version="4.2.11",
- base.impl;version="4.2.11",
- base.util;version="4.2.11",
- derived;version="4.2.11",
- derived.impl;version="4.2.11",
- derived.util;version="4.2.11",
- interface_;version="4.2.11",
- interface_.impl;version="4.2.11",
- interface_.util;version="4.2.11",
- org.eclipse.emf.cdo.internal.server;version="4.2.11",
- org.eclipse.emf.cdo.internal.server.security;version="4.2.11",
- org.eclipse.emf.cdo.tests;version="4.2.11",
- org.eclipse.emf.cdo.tests.bugzilla;version="4.2.11",
- org.eclipse.emf.cdo.tests.bundle;version="4.2.11";x-friends:="org.eclipse.emf.cdo.tests.db",
- org.eclipse.emf.cdo.tests.config;version="4.2.11",
- org.eclipse.emf.cdo.tests.config.impl;version="4.2.11",
- org.eclipse.emf.cdo.tests.extra;version="4.2.11",
- org.eclipse.emf.cdo.tests.general;version="4.2.11",
- org.eclipse.emf.cdo.tests.issues;version="4.2.11",
- org.eclipse.emf.cdo.tests.models;version="4.2.11",
- org.eclipse.emf.cdo.tests.offline;version="4.2.11",
- org.eclipse.emf.cdo.tests.performance;version="4.2.11",
- org.eclipse.emf.cdo.tests.performance.framework;version="4.2.11",
- org.eclipse.emf.cdo.tests.plain;version="4.2.11",
- org.eclipse.emf.cdo.tests.revisioncache;version="4.2.11",
- org.eclipse.emf.cdo.tests.util;version="4.2.11",
- reference;version="4.2.11",
- reference.impl;version="4.2.11";
-  x-friends:="org.eclipse.emf.cdo.dawn.tests,
-   org.eclipse.emf.cdo.tests.db,
-   org.eclipse.emf.cdo.tests.all,
-   org.eclipse.emf.cdo.tests.ui,
-   org.eclipse.emf.cdo.tests.mongodb",
- reference.util;version="4.2.11"
+ org.eclipse.jetty.ee11.servlet;bundle-version="[12.1.0,13.0.0)",
+ com.fasterxml.jackson.core.jackson-core;bundle-version="[2.20.0,3.0.0)"
+Bundle-RequiredExecutionEnvironment: JavaSE-21
+Bundle-ActivationPolicy: lazy
 Eclipse-BuddyPolicy: dependent
 Automatic-Module-Name: org.eclipse.emf.cdo.tests

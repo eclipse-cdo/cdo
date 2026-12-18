@@ -4,7 +4,10 @@
   <repository name="repo1">
     <store type="db"/>
     <rest service="company-api" alias="company"
-        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000" userIDRetentionTimeout="-1">
+        maxRequestBytes="1048576" maxOperations="1000" maxAffectedObjects="1000" maxProcessingWork="100000"
+        maxCalculationResponseBytes="16777216" maxCollectionLimit="5000" maxGraphObjects="10000" maxLobUploadBytes="67108864"
+        maxStagedLobBytes="268435456" maxLobStorageBytes="536870912" lobStagingTimeoutMillis="1800000"
+        maxQueryCandidates="10000" maxQueryResults="1000" queryTimeoutMillis="30000" userIDRetentionTimeout="-1">
       <transport type="jetty" host="127.0.0.1" port="8080" path="/cdo" tls="false"/>
     </rest>
   </repository>
@@ -16,7 +19,8 @@
       <permissionCache type="default"/>
     </securityManager>
     <rest service="company-api" alias="catalog"
-        maxRequestBytes="1048576" maxOperations="1000" maxGraphObjects="10000" userIDRetentionTimeout="0">
+        maxRequestBytes="1048576" maxOperations="1000" maxAffectedObjects="1000" maxProcessingWork="100000"
+        maxCalculationResponseBytes="16777216" maxCollectionLimit="5000" maxGraphObjects="10000" userIDRetentionTimeout="0">
       <authenticator type="bearer">
         <token value="$$$system_property(cdo.rest.token)$$$" userID="$$$system_property(cdo.rest.userID)$$$"/>
         <token value="$$$system_property(cdo.rest.backupToken)$$$" userID="$$$system_property(cdo.rest.userID)$$$"/>

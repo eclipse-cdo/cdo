@@ -93,6 +93,7 @@ public class CDORestServiceTest extends PlainTest
     Files.writeString(docs.resolve("index.html"), "<h1>Documentation</h1>", StandardCharsets.UTF_8); //$NON-NLS-1$
 
     CDORestJettyServer server = new CDORestJettyServer(service, "127.0.0.1", 0, "/cdo", false); //$NON-NLS-1$ //$NON-NLS-2$
+
     try
     {
       try (server)
@@ -186,10 +187,11 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse discovery = invoke(service, "GET", "/.well-known/cdo-rest", null, null);
     assertEquals(200, discovery.status);
-    assertTrue(discovery.body().contains("\"preferredVersion\":\"1.0.0\"")); //$NON-NLS-1$
+    assertTrue(discovery.body().contains("\"preferredVersion\":\"1.1.0\"")); //$NON-NLS-1$
     assertTrue(discovery.body().contains("\"effectiveLimits\":\"/api/cdo/v1/capabilities\"")); //$NON-NLS-1$
     assertTrue(discovery.body().contains("\"authentication\":true")); //$NON-NLS-1$
     assertTrue(discovery.body().contains("\"authorization\":true")); //$NON-NLS-1$
+    assertTrue(discovery.body().contains("\"historicalRead\":false")); //$NON-NLS-1$
     assertFalse(discovery.body().contains("\"status\"")); //$NON-NLS-1$
     assertFalse(discovery.body().contains("\"experimental\"")); //$NON-NLS-1$
 
@@ -197,6 +199,7 @@ public class CDORestServiceTest extends PlainTest
     assertEquals(200, openAPI.status);
     assertFalse(openAPI.body().contains("\"experimental\"")); //$NON-NLS-1$
     assertFalse(openAPI.body().contains("\"const\": \"experimental\"")); //$NON-NLS-1$
+    assertTrue(openAPI.body().contains("\"type\": [\"boolean\", \"null\"]")); //$NON-NLS-1$
 
     TestResponse capabilities = invoke(service, "GET", "/api/cdo/v1/capabilities", null, null);
     assertEquals(200, capabilities.status);
@@ -210,6 +213,7 @@ public class CDORestServiceTest extends PlainTest
     assertTrue(capabilities.body().contains("\"defaultCollectionLimit\":9")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"maxCollectionLimit\":9")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"repositoryEnumeration\":true")); //$NON-NLS-1$
+    assertTrue(capabilities.body().contains("\"historicalRead\":false")); //$NON-NLS-1$
     assertFalse(capabilities.body().contains("trustedAccess")); //$NON-NLS-1$
   }
 
@@ -421,6 +425,11 @@ public class CDORestServiceTest extends PlainTest
     assertEquals(404, accepted.status);
     assertEquals(2, authenticationCalls.get());
 
+    TestResponse repositoryInfo = invoke(service, "GET", "/api/cdo/v1/repositories/test", null, null, Map.of("Authorization", List.of("Bearer accept")));
+    assertEquals(503, repositoryInfo.status);
+    assertTrue(repositoryInfo.body().contains("\"code\":\"repository-unavailable\"")); //$NON-NLS-1$
+    assertEquals(3, authenticationCalls.get());
+
     TestResponse systemIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null,
         Map.of("Authorization", List.of("Bearer system"))); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(401, systemIdentity.status);
@@ -430,11 +439,11 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse emptyIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null, Map.of("Authorization", List.of("Bearer empty"))); //$NON-NLS-3$ //$NON-NLS-4$
     assertEquals(401, emptyIdentity.status);
-    assertEquals(5, authenticationCalls.get());
+    assertEquals(6, authenticationCalls.get());
 
     TestResponse openAPI = invoke(service, "GET", "/api/cdo/v1/openapi.json", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(200, openAPI.status);
-    assertEquals(5, authenticationCalls.get());
+    assertEquals(6, authenticationCalls.get());
     assertTrue(openAPI.body().contains("\"test\":{\"authenticationConfigured\":true")); //$NON-NLS-1$
     assertTrue(openAPI.body().contains("\"securitySchemeName\":\"TestBearer\"")); //$NON-NLS-1$
     assertTrue(openAPI.body().contains("\"scheme\":\"bearer\"")); //$NON-NLS-1$

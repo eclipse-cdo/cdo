@@ -90,8 +90,7 @@ public class XRefsQueryHandler implements IQueryHandler
         QueryContext xrefsContext = new QueryContextBranching(info, context);
         accessor.queryXRefs(xrefsContext);
 
-        int maxResults = info.getMaxResults();
-        while (!branch.isMainBranch() && (maxResults == CDOQueryInfo.UNLIMITED_RESULTS || context.getResultCount() < maxResults))
+        while (!branch.isMainBranch() && context.getResultCount() > 0 && !context.isCancelled())
         {
           branchPoint = branch.getBase();
           branch = branchPoint.getBranch();

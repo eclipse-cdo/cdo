@@ -12,7 +12,10 @@
 package org.eclipse.emf.cdo.server.internal.rest;
 
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.id.CDOIDExternal;
 import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.lob.CDOBlob;
+import org.eclipse.emf.cdo.common.lob.CDOClob;
 import org.eclipse.emf.cdo.common.model.CDOModelUtil;
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
@@ -24,11 +27,8 @@ import org.eclipse.emf.cdo.server.rest.CDORestException;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 
-import org.eclipse.emf.common.util.Enumerator;
 import org.eclipse.emf.ecore.EAttribute;
 import org.eclipse.emf.ecore.EClass;
-import org.eclipse.emf.ecore.EEnum;
-import org.eclipse.emf.ecore.EEnumLiteral;
 import org.eclipse.emf.ecore.EPackage;
 import org.eclipse.emf.ecore.EReference;
 import org.eclipse.emf.ecore.EStructuralFeature;
@@ -37,8 +37,6 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import com.fasterxml.jackson.core.JsonGenerator;
 
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -54,11 +52,13 @@ import java.util.Set;
  *
  * @author Eike Stepper
  */
-final class RevisionGraphReader
+public final class GraphReaderService
 {
   private final RepositoryRequestContext context;
 
   private final GraphOptions options;
+
+  private InternalCDORevision rootRevision;
 
   private final Set<CDOID> queued = new HashSet<>();
 
@@ -72,12 +72,25 @@ final class RevisionGraphReader
 
   private long preparedValues;
 
-  public RevisionGraphReader(RepositoryRequestContext context, GraphOptions options)
+  /**
+   * Creates a graph reader for one established repository request context.
+   *
+   * @param context the repository, branch, and revision context
+   * @param options the graph traversal and collection limits
+   */
+  public GraphReaderService(RepositoryRequestContext context, GraphOptions options)
   {
     this.context = context;
     this.options = options;
   }
 
+  /**
+   * Writes a graph rooted at one object ID.
+   *
+   * @param response the response to write
+   * @param rootID the root CDO object ID
+   * @throws IOException if the response cannot be written
+   */
   public void writeObject(CDORestResponse response, CDOID rootID) throws IOException
   {
     InternalCDORevision revision = context.getRevision(rootID);
@@ -89,6 +102,87 @@ final class RevisionGraphReader
     writeGraph(response, rootID, options.getContainmentDepth(), options.getReferenceDepth());
   }
 
+  /**
+   * Writes a graph rooted at a specifically selected object revision. Related objects are resolved at the request
+   * context's branch point, which the caller establishes from the selected revision timestamp.
+   *
+   * @param response the response to write
+   * @param revision the selected persistent object revision
+   * @throws IOException if the response cannot be written
+   */
+  public void writeRevision(CDORestResponse response, InternalCDORevision revision) throws IOException
+  {
+    rootRevision = revision;
+    writeGraph(response, revision.getID(), options.getContainmentDepth(), options.getReferenceDepth());
+  }
+
+  void writeQueryGraph(JsonGenerator json, List<CDOID> rootIDs) throws IOException
+  {
+    List<GraphNode> graph = new ArrayList<>();
+
+    for (CDOID rootID : rootIDs)
+    {
+      graph.addAll(prepareGraph(rootID, options.getContainmentDepth(), options.getReferenceDepth()));
+    }
+
+    json.writeStartObject();
+    json.writeArrayFieldStart("$roots"); //$NON-NLS-1$
+
+    for (CDOID rootID : rootIDs)
+    {
+      json.writeStartObject();
+      json.writeStringField("$ref", JsonUtil.idString(rootID)); //$NON-NLS-1$
+      json.writeEndObject();
+    }
+
+    json.writeEndArray();
+    json.writeObjectFieldStart("$snapshot"); //$NON-NLS-1$
+    json.writeStringField("branch", context.getBranch().getPathName()); //$NON-NLS-1$
+    json.writeNumberField("timestamp", context.getBranchPoint().getTimeStamp()); //$NON-NLS-1$
+    json.writeBooleanField("auditing", context.getRepository().isSupportingAudits()); //$NON-NLS-1$
+    json.writeEndObject();
+    json.writeArrayFieldStart("$objects"); //$NON-NLS-1$
+
+    for (GraphNode graphNode : graph)
+    {
+      InternalCDORevision revision = context.getRevision(graphNode.id);
+      if (revision != null)
+      {
+        writeRevision(json, revision, graphNode.containmentDepth, graphNode.referenceDepth);
+      }
+    }
+
+    json.writeEndArray();
+    json.writeArrayFieldStart("$truncated"); //$NON-NLS-1$
+
+    for (Truncation truncation : truncations)
+    {
+      json.writeStartObject();
+      json.writeStringField("object", JsonUtil.idString(truncation.objectID)); //$NON-NLS-1$
+      json.writeStringField("feature", truncation.feature); //$NON-NLS-1$
+      json.writeNumberField("available", truncation.available); //$NON-NLS-1$
+      json.writeNumberField("offset", truncation.offset); //$NON-NLS-1$
+      json.writeNumberField("returned", truncation.returned); //$NON-NLS-1$
+
+      if (truncation.nextOffset >= 0)
+      {
+        json.writeNumberField("nextOffset", truncation.nextOffset); //$NON-NLS-1$
+      }
+
+      json.writeEndObject();
+    }
+
+    json.writeEndArray();
+    json.writeEndObject();
+  }
+
+  /**
+   * Writes a graph rooted at a resource selected by repository path.
+   *
+   * @param response the response to write
+   * @param path the resource path relative to the repository root
+   * @throws IOException if the response cannot be written
+   */
   public void writeResource(CDORestResponse response, String path) throws IOException
   {
     InternalCDORevision node = resolveResource(path);
@@ -117,10 +211,10 @@ final class RevisionGraphReader
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
-    JsonGenerator json = RestDispatcher.createGenerator(response.getOutputStream());
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeObjectFieldStart("$root");
-    json.writeStringField("$ref", idString(rootID));
+    json.writeStringField("$ref", JsonUtil.idString(rootID));
     json.writeEndObject();
     json.writeObjectFieldStart("$snapshot");
     json.writeStringField("branch", context.getBranch().getPathName());
@@ -136,7 +230,7 @@ final class RevisionGraphReader
         throw new IOException("REST graph serialization was interrupted");
       }
 
-      InternalCDORevision revision = context.getRevision(graphNode.id);
+      InternalCDORevision revision = rootRevision != null && rootRevision.getID().equals(graphNode.id) ? rootRevision : context.getRevision(graphNode.id);
       if (revision != null)
       {
         writeRevision(json, revision, graphNode.containmentDepth, graphNode.referenceDepth);
@@ -149,7 +243,7 @@ final class RevisionGraphReader
     for (Truncation truncation : truncations)
     {
       json.writeStartObject();
-      json.writeStringField("object", idString(truncation.objectID));
+      json.writeStringField("object", JsonUtil.idString(truncation.objectID));
       json.writeStringField("feature", truncation.feature);
       json.writeNumberField("available", truncation.available);
       json.writeNumberField("offset", truncation.offset);
@@ -165,7 +259,7 @@ final class RevisionGraphReader
 
     json.writeEndArray();
     json.writeEndObject();
-    RestDispatcher.finish(json);
+    JsonUtil.finish(json);
   }
 
   private List<GraphNode> prepareGraph(CDOID rootID, int containmentDepth, int referenceDepth)
@@ -184,14 +278,14 @@ final class RevisionGraphReader
         continue;
       }
 
-      InternalCDORevision revision = context.getRevision(node.id);
+      InternalCDORevision revision = rootRevision != null && rootRevision.getID().equals(node.id) ? rootRevision : context.getRevision(node.id);
       if (revision == null)
       {
         continue;
       }
 
       int maxGraphObjects = context.getConfiguration().getMaxGraphObjects();
-      if (expanded == null && maxGraphObjects != CDORestConfiguration.UNLIMITED && graph.size() >= maxGraphObjects)
+      if (expanded == null && maxGraphObjects != CDORestConfiguration.UNLIMITED && expandedNodes.size() >= maxGraphObjects)
       {
         throw new CDORestException(413, "graph-limit-exceeded", "The requested graph exceeds the configured object limit."); //$NON-NLS-1$
       }
@@ -217,7 +311,7 @@ final class RevisionGraphReader
 
     for (EStructuralFeature feature : revision.getEClass().getEAllStructuralFeatures())
     {
-      if (feature.isTransient() //
+      if (!CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(feature) //
           || feature.isVolatile() //
           || feature.isDerived() //
           || !options.includesFeature(feature.getName()) //
@@ -233,6 +327,7 @@ final class RevisionGraphReader
         int end = collectionEnd(start, size);
 
         preparedValues += end - start;
+
         int maxGraphValues = context.getConfiguration().getMaxGraphValues();
         if (maxGraphValues != CDORestConfiguration.UNLIMITED && preparedValues > maxGraphValues)
         {
@@ -282,7 +377,10 @@ final class RevisionGraphReader
     {
       if (value != null && value != CDORevisionData.NIL)
       {
-        attributeString((EAttribute)feature, value);
+        if (!(value instanceof CDOBlob) && !(value instanceof CDOClob))
+        {
+          attributeString((EAttribute)feature, value);
+        }
       }
 
       return;
@@ -294,7 +392,7 @@ final class RevisionGraphReader
     }
 
     EReference reference = (EReference)feature;
-    if (reference.isContainment() ? containmentDepth > 0 : referenceDepth > 0)
+    if (!(value instanceof CDOIDExternal) && (reference.isContainment() ? containmentDepth > 0 : referenceDepth > 0))
     {
       CDOID targetID = (CDOID)value;
 
@@ -316,7 +414,7 @@ final class RevisionGraphReader
     EPackage ePackage = eClass.getEPackage();
     CDOPermission permission = context.getPermission(revision);
     json.writeStartObject();
-    json.writeStringField("$id", idString(revision.getID()));
+    json.writeStringField("$id", JsonUtil.idString(revision.getID()));
     json.writeObjectFieldStart("$type");
     json.writeStringField("package", ePackage.getNsURI());
     json.writeStringField("name", eClass.getName());
@@ -334,7 +432,7 @@ final class RevisionGraphReader
 
     for (EStructuralFeature feature : eClass.getEAllStructuralFeatures())
     {
-      if (!feature.isTransient() //
+      if (CDOModelUtil.getClassInfo(eClass).isPersistent(feature) //
           && !feature.isVolatile() //
           && !feature.isDerived() //
           && options.includesFeature(feature.getName()) //
@@ -374,12 +472,12 @@ final class RevisionGraphReader
 
     if (options.includesMetadata("resource"))
     {
-      json.writeStringField("resource", idString(revision.getResourceID()));
+      json.writeStringField("resource", JsonUtil.idString(revision.getResourceID()));
     }
 
     if (options.includesMetadata("container") && revision.getContainerID() instanceof CDOID)
     {
-      json.writeStringField("container", idString((CDOID)revision.getContainerID()));
+      json.writeStringField("container", JsonUtil.idString((CDOID)revision.getContainerID()));
     }
 
     if (permission.isReadable() && options.includesMetadata("containerFeature"))
@@ -414,7 +512,7 @@ final class RevisionGraphReader
     for (EStructuralFeature feature : revision.getEClass().getEAllStructuralFeatures())
     {
       if (feature.isUnsettable() //
-          && !feature.isTransient() //
+          && CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(feature) //
           && !feature.isVolatile() //
           && !feature.isDerived() //
           && options.includesFeature(feature.getName()) //
@@ -454,7 +552,7 @@ final class RevisionGraphReader
     else
     {
       Object value = data.getValue(feature);
-      writeValue(json, revision, feature, value == null ? feature.getDefaultValue() : value, containmentDepth, referenceDepth);
+      writeValue(json, revision, feature, value == null ? feature.getDefaultValue() : value, containmentDepth, referenceDepth, -1);
     }
   }
 
@@ -482,7 +580,7 @@ final class RevisionGraphReader
           throw new CDORestException(500, "revision-not-loaded", "The repository did not load the requested revision collection slice.");
         }
 
-        writeValue(json, revision, feature, list.get(i, false), containmentDepth, referenceDepth);
+        writeValue(json, revision, feature, list.get(i, false), containmentDepth, referenceDepth, i);
       }
     }
 
@@ -494,80 +592,15 @@ final class RevisionGraphReader
     }
   }
 
-  private void writeValue(JsonGenerator json, InternalCDORevision source, EStructuralFeature feature, Object value, int containmentDepth, int referenceDepth)
-      throws IOException
+  private void writeValue(JsonGenerator json, InternalCDORevision source, EStructuralFeature feature, Object value, int containmentDepth, int referenceDepth,
+      int index) throws IOException
   {
     if (value == CDORevisionUtil.UNLOADED)
     {
       throw new CDORestException(500, "revision-not-loaded", "An unloaded revision value cannot be represented in a graph response.");
     }
 
-    if (feature instanceof EReference)
-    {
-      if (value == null || value == CDORevisionData.NIL || value instanceof CDOID && CDOIDUtil.isNull((CDOID)value))
-      {
-        json.writeNull();
-        return;
-      }
-
-      if (!(value instanceof CDOID))
-      {
-        throw new CDORestException(500, "invalid-revision-value", "A repository reference did not contain a CDO Object ID.");
-      }
-
-      CDOID targetID = (CDOID)value;
-      json.writeStartObject();
-      json.writeStringField("$ref", idString(targetID));
-      json.writeEndObject();
-      return;
-    }
-
-    writeAttributeValue(json, (EAttribute)feature, value);
-  }
-
-  private void writeAttributeValue(JsonGenerator json, EAttribute feature, Object value) throws IOException
-  {
-    if (value == CDORevisionData.NIL || value == null)
-    {
-      json.writeNull();
-    }
-    else if (feature.getEAttributeType() instanceof EEnum && value instanceof Integer)
-    {
-      EEnumLiteral literal = ((EEnum)feature.getEAttributeType()).getEEnumLiteral(((Integer)value).intValue());
-      json.writeString(literal == null ? value.toString() : literal.getLiteral());
-    }
-    else if (value instanceof Boolean)
-    {
-      json.writeBoolean(((Boolean)value).booleanValue());
-    }
-    else if (value instanceof Byte || value instanceof Short || value instanceof Integer)
-    {
-      json.writeNumber(((Number)value).intValue());
-    }
-    else if (value instanceof Long || value instanceof BigInteger || value instanceof BigDecimal)
-    {
-      json.writeString(value.toString());
-    }
-    else if (value instanceof Float || value instanceof Double)
-    {
-      double number = ((Number)value).doubleValue();
-      if (Double.isFinite(number))
-      {
-        json.writeNumber(number);
-      }
-      else
-      {
-        json.writeString(value.toString());
-      }
-    }
-    else if (value instanceof Enumerator)
-    {
-      json.writeString(((Enumerator)value).getLiteral());
-    }
-    else
-    {
-      json.writeString(attributeString(feature, value));
-    }
+    JsonUtil.writeFeatureValue(json, feature, value, source, index);
   }
 
   private InternalCDORevision resolveResource(String path)
@@ -582,7 +615,7 @@ final class RevisionGraphReader
 
     for (String encodedSegment : normalized.split("/", -1))
     {
-      logicalSegments.add(RestDispatcher.decodePathSegment(encodedSegment));
+      logicalSegments.add(RestUtil.decodePathSegment(encodedSegment));
     }
 
     return context.resolveResourcePath(logicalSegments);
@@ -630,10 +663,10 @@ final class RevisionGraphReader
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
-    JsonGenerator json = RestDispatcher.createGenerator(response.getOutputStream());
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("kind", "folder");
-    json.writeStringField("id", idString(folder.getID()));
+    json.writeStringField("id", JsonUtil.idString(folder.getID()));
     json.writeStringField("path", path);
 
     if (options.includesMetadata("permission"))
@@ -659,13 +692,13 @@ final class RevisionGraphReader
       json.writeStartObject();
       json.writeStringField("name", entry.name);
       json.writeStringField("kind", entry.folder ? "folder" : "resource");
-      json.writeStringField("id", idString(entry.id));
+      json.writeStringField("id", JsonUtil.idString(entry.id));
       json.writeEndObject();
     }
 
     json.writeEndArray();
     json.writeEndObject();
-    RestDispatcher.finish(json);
+    JsonUtil.finish(json);
   }
 
   private void enqueue(CDOID id, int containmentDepth, int referenceDepth)
@@ -702,18 +735,6 @@ final class RevisionGraphReader
     {
       throw new CDORestException(422, "unsupported-data-type", "An attribute value cannot be converted to its declared EMF data type.");
     }
-  }
-
-  private static String idString(CDOID id)
-  {
-    if (id == null || CDOIDUtil.isNull(id))
-    {
-      return null;
-    }
-
-    StringBuilder builder = new StringBuilder();
-    CDOIDUtil.write(builder, id);
-    return builder.toString();
   }
 
   /**

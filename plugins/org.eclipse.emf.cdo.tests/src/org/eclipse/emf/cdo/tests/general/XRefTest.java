@@ -14,7 +14,10 @@ package org.eclipse.emf.cdo.tests.general;
 
 import org.eclipse.emf.cdo.CDOObject;
 import org.eclipse.emf.cdo.CDOObjectReference;
+import org.eclipse.emf.cdo.common.branch.CDOBranch;
+import org.eclipse.emf.cdo.common.model.CDOClassifierRef;
 import org.eclipse.emf.cdo.common.model.EMFUtil;
+import org.eclipse.emf.cdo.common.protocol.CDOProtocolConstants;
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.eresource.CDOResource;
 import org.eclipse.emf.cdo.session.CDOSession;
@@ -29,6 +32,7 @@ import org.eclipse.emf.cdo.tests.model1.Supplier;
 import org.eclipse.emf.cdo.tests.model1.VAT;
 import org.eclipse.emf.cdo.transaction.CDOTransaction;
 import org.eclipse.emf.cdo.util.CDOUtil;
+import org.eclipse.emf.cdo.view.CDOQuery;
 import org.eclipse.emf.cdo.view.CDOView;
 
 import org.eclipse.emf.common.util.EList;
@@ -142,6 +146,51 @@ public class XRefTest extends AbstractCDOTest
     CDOSession session2 = openSession();
     CDOView view = session2.openView();
     assertResult(view, supplier, 4);
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
+  public void testXRefsAreCollectedFromAncestorBranches() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOBranch mainBranch = session.getBranchManager().getMainBranch();
+    CDOTransaction transaction = session.openTransaction(mainBranch);
+    CDOResource resource = transaction.createResource(getResourcePath("/xrefs-ancestor"));
+    Supplier supplier = getModel1Factory().createSupplier();
+    resource.getContents().add(supplier);
+    PurchaseOrder inheritedOrder = addPurchaseOrder(supplier);
+    long baseTime = transaction.commit().getTimeStamp();
+
+    CDOBranch childBranch = mainBranch.createBranch(getBranchName("xrefs-ancestor"), baseTime);
+    transaction.close();
+    transaction = session.openTransaction(childBranch);
+    resource = transaction.getResource(getResourcePath("/xrefs-ancestor"));
+    supplier = (Supplier)CDOUtil.getEObject(resource.getContents().get(0));
+
+    List<CDOObjectReference> references = transaction.queryXRefs(CDOUtil.getCDOObject(supplier));
+    assertEquals(1, references.size());
+    assertEquals(CDOUtil.getCDOObject(inheritedOrder).cdoID(), references.get(0).getSourceObject().cdoID());
+    CDOQuery ancestorLimitedQuery = createXRefsQuery(transaction, supplier).setMaxResults(1);
+    assertEquals(1, ancestorLimitedQuery.getResult(CDOObjectReference.class).size());
+
+    PurchaseOrder childOrder = addPurchaseOrder(supplier);
+    transaction.commit();
+    references = transaction.queryXRefs(CDOUtil.getCDOObject(supplier));
+    assertEquals(2, references.size());
+    CDOQuery branchLimitedQuery = createXRefsQuery(transaction, supplier).setMaxResults(1);
+    assertEquals(1, branchLimitedQuery.getResult(CDOObjectReference.class).size());
+    CDOQuery branchAndAncestorQuery = createXRefsQuery(transaction, supplier).setMaxResults(2);
+    assertEquals(2, branchAndAncestorQuery.getResult(CDOObjectReference.class).size());
+    assertTrue(references.stream().anyMatch(reference -> reference.getSourceObject().cdoID().equals(CDOUtil.getCDOObject(childOrder).cdoID())));
+    assertTrue(references.stream().allMatch(reference -> reference.getSourceReference().getEContainingClass().getName().equals("PurchaseOrder")));
+
+    transaction.close();
+    session.close();
+  }
+
+  private CDOQuery createXRefsQuery(CDOTransaction transaction, Supplier supplier)
+  {
+    String queryString = "i" + CDOUtil.getCDOObject(supplier).cdoID().toURIFragment() + "|" + new CDOClassifierRef(supplier.eClass()).getURI(); //$NON-NLS-1$
+    return transaction.createQuery(CDOProtocolConstants.QUERY_LANGUAGE_XREFS, queryString);
   }
 
   private void assertResult(CDOView view, EObject targetObject, int expectedXRefs)

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <component id="org.eclipse.emf.cdo.compare" version="2">
+    <resource path="META-INF/MANIFEST.MF" type="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil">
+        <filter id="305422471">
+            <message_arguments>
+                <message_argument value="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil"/>
+                <message_argument value="org.eclipse.emf.cdo.compare_4.8.0"/>
+            </message_arguments>
+        </filter>
+    </resource>
     <resource path="src/org/eclipse/emf/cdo/compare/CDOComparisonScope.java" type="org.eclipse.emf.cdo.compare.CDOComparisonScope$Minimal">
         <filter id="337682486">
             <message_arguments>

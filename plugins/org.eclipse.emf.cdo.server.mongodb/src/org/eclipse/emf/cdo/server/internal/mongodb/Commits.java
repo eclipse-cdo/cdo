@@ -28,6 +28,7 @@ import org.eclipse.emf.cdo.common.model.EMFUtil;
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.CDORevisionData;
 import org.eclipse.emf.cdo.common.util.CDOCommonUtil;
+import org.eclipse.emf.cdo.common.util.CDODuplicateResourceException;
 import org.eclipse.emf.cdo.server.IStoreAccessor.QueryResourcesContext;
 import org.eclipse.emf.cdo.server.internal.mongodb.MongoDBStore.ValueHandler;
 import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranchManager;
@@ -457,7 +458,7 @@ public class Commits extends Coll
       Set<String> names = namesByFolder.computeIfAbsent(containerID, key -> new HashSet<>());
       if (!names.add(name))
       {
-        throw new IllegalStateException("Duplicate resource: name=" + name + ", folderID=" + containerID); //$NON-NLS-1$
+        throw new CDODuplicateResourceException("Duplicate resource: name=" + name + ", folderID=" + containerID); //$NON-NLS-1$
       }
 
       CDOID existingID = accessor.readResourceID(containerID, name, branchHead);
@@ -468,7 +469,7 @@ public class Commits extends Coll
             && (!containerID.equals(changed.getContainerID()) || !name.equals(changed.data().get(resourceNameFeature(changed), 0)));
         if (!releasesName && !detachedIDs.contains(existingID))
         {
-          throw new IllegalStateException("Duplicate resource: name=" + name + ", folderID=" + containerID); //$NON-NLS-1$
+          throw new CDODuplicateResourceException("Duplicate resource: name=" + name + ", folderID=" + containerID); //$NON-NLS-1$
         }
       }
     }

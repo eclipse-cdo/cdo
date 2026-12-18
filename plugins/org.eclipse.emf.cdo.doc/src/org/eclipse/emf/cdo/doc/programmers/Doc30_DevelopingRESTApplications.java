@@ -11,6 +11,8 @@
  */
 package org.eclipse.emf.cdo.doc.programmers;
 
+import org.eclipse.emf.cdo.doc.reference.rest.RESTArchitecture;
+
 /**
  * Developing REST Applications
  * <p>
@@ -59,6 +61,77 @@ public class Doc30_DevelopingRESTApplications
   }
 
   /**
+   * Service and Repository Capabilities
+   * <p>
+   * Service capabilities describe operations implemented by the REST service. They do not indicate whether a
+   * particular repository can perform them: for example, historical reads are implemented by the service, while a
+   * repository must enable auditing to provide historical revisions. Provider enumeration is a separate capability;
+   * a lookup-only provider can still serve directly addressed repository routes.
+   * <p>
+   * Query {@code GET /api/cdo/v1/capabilities} for service functionality and effective resource limits. Query
+   * {@code GET /api/cdo/v1/repositories/{alias}} for the selected repository's mode, state, store type, identity
+   * generation, auditing, branching, native authentication and authorization, and REST authenticator configuration.
+   * The repository information response omits credentials and secret configuration values.
+   */
+  public class ServiceAndRepositoryCapabilities
+  {
+  }
+
+  /**
+   * Discovering Metamodels
+   * <p>
+   * Generic clients can enumerate package units with {@code GET /api/cdo/v1/repositories/{alias}/schema/packages}.
+   * Supply the exact, URL-encoded {@code nsURI} query parameter to retrieve classifier, inheritance, feature,
+   * multiplicity, opposite, persistence, and enum metadata for one registered package. Features include inherited
+   * declarations and their defining class. The Ecore endpoint accepts any package URI in a package unit and returns the
+   * complete top-level EPackage, including nested packages, as interoperable Ecore XML with
+   * {@code GET /api/cdo/v1/repositories/{alias}/schema/ecore?nsURI=...}. It preserves CDO's established cross-resource
+   * validation and absolute URI handling. These endpoints read the repository's existing package registry; they do not
+   * register or modify metamodels.
+   */
+  public class DiscoveringMetamodels
+  {
+  }
+
+  /**
+   * External References
+   * <p>
+   * Internal references use {@code {"$ref":"opaque-cdo-id"}}. A URI-based reference to an object outside the
+   * repository uses {@code {"$uri":"https://example.org/model/item"}}. The REST service preserves the URI and
+   * does not fetch or resolve it. External references are returned as values and are never expanded as repository
+   * graph nodes. External references cannot be used for containment. When a reference declares an opposite, the REST
+   * commit updates that opposite only for repository-local targets; an external URI has no local revision to update.
+   * Native CDO remains responsible for validating and storing external references, and the URI is not fetched.
+   */
+  public class ExternalReferences
+  {
+  }
+
+  /**
+   * Branches and Tags
+   * <p>
+   * Enumerate branches with {@code GET /api/cdo/v1/repositories/{alias}/branches?fromID=0&limit=100}. The limit covers
+   * numeric branch ID slots, not the number of branches returned. Deleted or unused IDs can leave a page partly full
+   * or empty; follow {@code nextFromID} even after an empty page. Its absence means the processed interval reached the
+   * store's highest branch ID. MAIN occupies ID 0 when the first interval includes it. Continue from the returned
+   * {@code nextFromID}; branch IDs and paths are distinct, so use {@code /branches/by-id/{id}} or
+   * {@code /branches/by-path/{encodedPath}} for lookup. Branch metadata reports {@code head:"HEAD"} as a moving branch
+   * point and includes {@code headTimestamp} only when auditing makes the latest visible commit timestamp available.
+   * Create a branch with {@code POST /branches} and a JSON body containing {@code name}, {@code baseBranch}, and
+   * {@code baseTimestamp}. Rename or delete it through the by-ID or by-path route. Deleting a branch follows native CDO
+   * subtree deletion rules.
+   * <p>
+   * Read tags with {@code GET /tags?branch=MAIN&limit=100}, then continue with the returned {@code nextOffset}. Create
+   * a tag with {@code POST /tags} and {@code name}, {@code branch}, and {@code timestamp}. Use {@code PATCH /tags/{name}}
+   * with a new {@code name} to rename it, or with both {@code branch} and {@code timestamp} to move it. Delete a tag with
+   * {@code DELETE /tags/{name}}. All branch and tag state is managed by CDO itself. Administrative writes require an
+   * authenticated identity and native repository operation authorization; ordinary REST authentication alone does not
+   */
+  public class BranchesAndTags
+  {
+  }
+
+  /**
    * Reading Object Graphs
    * <p>
    * A graph response contains a root reference, snapshot description, object table, and truncation flag. Objects use
@@ -88,6 +161,12 @@ public class Doc30_DevelopingRESTApplications
    * durable application identifiers. Request {@code metadata=version,branch,permission} when the client needs version
    * preconditions and permission-aware controls. Other supported metadata includes created, revised, resource,
    * container, containerFeature, and permission.
+   * <p>
+   * CDO Blob and Clob features appear as {@code {"$lob":{"kind":"blob","id":"...","size":123,"source":{...}}}}.
+   * The digest and size identify native content without placing bytes in the graph response. Graph references include
+   * a readable source revision and feature so that a later commit can prove authorization to reuse stored content.
+   * Upload responses omit {@code source}; uploaded content is instead available to the authenticated identity that
+   * uploaded it, for that repository, for 30 minutes or until its first commit attempt.
    * <p>
    * The graph endpoint accepts {@code branch}, {@code timestamp}, {@code depth}, {@code referenceDepth},
    * {@code collectionLimit}, {@code offset}, {@code metadata}, and {@code features}. Use {@code collectionLimit} with
@@ -143,8 +222,8 @@ public class Doc30_DevelopingRESTApplications
    * revisions too. Temporary objects have no server version and must not appear in the precondition map. A numeric
    * expected version means that version on the selected commit branch. If the object's actual revision is on another
    * branch, send an object containing that actual {@code branch} path name and {@code version}; both fields are compared. A stale branch or version rejects
-   * the whole batch with
-   * HTTP 409; no partial operation list is applied. The response includes the commit branch and timestamp, temporary
+   * the whole batch with HTTP 409 and code {@code stale-revision}; no partial operation list is applied. The response
+   * includes the commit branch and timestamp, temporary
    * to persistent {@code idMappings}, and resulting revisions.
    * <p>
    * Updating a persistent Product uses its branch and version from the baseline graph. When adding a child to an existing
@@ -171,8 +250,307 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * A network failure or server error after submitting the request can leave its result unknown. Never resend that
    * batch: it may already have committed. Reload the affected resource and reconcile from the authoritative graph.
+   * <p>
+   * Large-object transfer
+   * <p>
+   * Upload binary bytes with {@code POST /repositories/{alias}/lobs/blob} and
+   * {@code Content-Type: application/octet-stream}. Upload UTF-8 character data with
+   * {@code POST /repositories/{alias}/lobs/clob} and {@code Content-Type: text/plain; charset=utf-8}. Both return
+   * {@code 201} and the normal value shape, for example
+   * {@code {"$lob":{"kind":"blob","id":"<native digest>","size":123}}}. The server calculates the digest and
+   * size with the native CDO LOB store. BLOB size is bytes; CLOB size is Java characters (UTF-16 code units). CLOB HTTP
+   * bytes are strict UTF-8, while the repository retains the native CDO character representation. Repeated identical
+   * uploads in the same kind use the native content identity and are deduplicated.
+   * <p>
+   * Put the returned {@code $lob} value directly into a normal {@code create}, {@code set}, {@code add}, or
+   * {@code remove} commit operation. The upload itself does not change model state. Staging is scoped to the REST
+   * service instance, repository UUID, and authenticated CDO user. Anonymous requests share the repository's anonymous
+   * staging identity. Default limits are 1 GiB per upload and 4 GiB of staged native content per identity; operators
+   * can configure independent per-upload, per-identity staging, and service-wide storage limits through
+   * {@code maxLobUploadBytes}, {@code maxStagedLobBytes}, and {@code maxLobStorageBytes}. The service-wide limit
+   * accounts for upload temporaries, native staged content, and commit transfer files. A rejected or interrupted upload does not yield a usable
+   * reference. Staging expires after 30 minutes, is removed on repository or service deactivation, and referenced staged
+   * files are removed after the commit attempt whether it succeeds or fails. Native stores may retain physical LOB data
+   * written before a model commit fails; the model revision itself remains atomically committed or rejected by CDO.
+   * <p>
+   * Download a value only through its owning object feature:
+   * {@code GET /repositories/{alias}/objects/{objectId}/lobs/{feature}?branch=MAIN}. Add
+   * {@code index=0} for a multi-valued LOB attribute. Select a historical branch point with {@code timestamp}; for an
+   * exact object revision use {@code branch} and {@code version}. The endpoint checks access to that revision and reads
+   * the actual feature value, so a digest alone never authorizes a download. BLOB responses are streamed as
+   * {@code application/octet-stream}; CLOB responses are streamed as UTF-8 {@code text/plain}. The
+   * {@code X-CDO-LOB-Size} header always reports the native size (bytes for BLOBs, characters for CLOBs); CLOB HTTP
+   * {@code Content-Length} is omitted because UTF-8 byte length differs from native character count.
+   * CDO's native CLOB store uses the JVM platform default charset for its internal character bytes. REST transcodes
+   * strict UTF-8 request and response bodies to and from that native representation; repositories created on systems
+   * with different default charsets may not have portable CLOB byte identity.
+   * <p>
+   * Object comparisons use the same {@code $lob} values and may generate ordinary commit documents for changed LOB
+   * attributes. Apply the nested document with the existing commits endpoint. The comparison identifies the destination
+   * revision as the readable source of the LOB; normal permission checks, staging ownership, and expected-version
+   * preconditions still apply.
+   * <p>
+   * Compare whole repository states with
+   * {@code GET /api/cdo/v1/repositories/{alias}/changesets?originBranch=MAIN&originTimestamp=HEAD&destinationBranch=review&destinationTimestamp=HEAD}.
+   * Omit either timestamp to select that branch's current head. The response records the resolved branch and timestamp,
+   * so a later request can refer to the same audited states. The direction is always origin to destination. Native CDO
+   * change-set discovery supports linear and divergent branch histories. Auditing is required to resolve HEAD to a
+   * stable timestamp and to select historical timestamps; branching is required when the selected branches differ.
+   * <p>
+   * When the destination contains a persistent object ID that is absent from the origin, the exported commit document
+   * uses a {@code create} operation with {@code identitySource} metadata. This explicitly integrates an existing
+   * identity from the same repository; the server verifies its source branch, timestamp, revision version, classifier,
+   * and read permission before copying that revision into the target branch through the normal atomic CDO commit. An
+   * ordinary {@code create} continues to require a batch-local {@code tmp:} ID. Do not edit an integrated ID or its
+   * source metadata independently. The source revision supplies the object's initial feature values and references.
+   * <p>
+   * Submit the nested {@code changeDocument} to {@code POST /api/cdo/v1/repositories/{alias}/commits} on the origin
+   * branch. It includes branch-aware expected versions for changed objects and dependencies; the commit endpoint
+   * validates them again. A stale affected revision rejects the whole commit. You can inspect or selectively edit the
+   * exported JSON, but any edited document is untrusted input and must still satisfy identity, dependency, permission,
+   * and precondition checks. The endpoint returns no executable document when a dependency is unreadable, a change is
+   * unsupported, or a resource limit is exceeded. The independent {@code maxAffectedObjects} setting defaults to 1,000
+   * distinct IDs, while {@code maxOperations} limits generated or submitted operations. {@code maxCollectionLimit}
+   * bounds one collection; {@code -1} disables only that limit. The request-scoped {@code maxProcessingWork}
+   * budget defaults to 100,000 units. It charges REST revision lookup attempts, prepared collection values, containment
+   * and dependency visits, authorization, preconditions, operations, and serialized entries before processing them where
+   * the cost is known. The separate {@code maxCalculationResponseBytes} setting defaults to 16 MiB and bounds the
+   * complete serialized successful comparison, change-set, merge, or conflict response, including metadata and any
+   * embedded document; {@code -1} disables that byte cap. A generated commit document also fits within
+   * {@code maxRequestBytes}, so it can be submitted unchanged. This request-body bound does not restrict pure conflict
+   * responses. Small non-executable diagnostic responses remain deliverable even when their metadata exceeds the
+   * configured response-byte cap. These settings are reported by {@code GET /api/cdo/v1/capabilities}. The independent
+   * count, work, collection, operation, and byte limits accept {@code -1} to disable only their respective bounds. A limit returns a valid
+   * non-executable result with a null {@code changeDocument}; common limitation codes include
+   * {@code affected-object-limit}, {@code processing-work-limit}, {@code collection-limit}, {@code operation-limit}, and
+   * {@code document-size-limit}, {@code calculation-response-size-limit}, and {@code conflict-response-size-limit}. The
+   * work budget bounds REST-side processing; it does not guarantee a hard CPU-time bound on native comparison or merger
+   * algorithms. Native affected-ID discovery through
+   * {@code getMergeData2()} currently materializes
+   * its candidate ID set and loads corresponding revisions before REST applies these limits. That native loading work
+   * remains outside the REST budget and is not bounded by these settings.
+   * <p>
+   * A stale {@code expectedVersions} precondition returns HTTP 409 with {@code stale-revision}. Commit failures are
+   * classified from structured native rollback reasons and namespace exceptions. Permission
+   * failures return HTTP 403 with {@code write-access-denied}; duplicate resource paths or names return HTTP 409 with
+   * {@code duplicate-resource}; native optimistic-locking and commit-conflict reasons, and resource namespace lock
+   * contention, return HTTP 409 with {@code conflict}; validation failures return HTTP 400 with {@code invalid-commit};
+   * other known rejections return HTTP 409 with {@code commit-rejected}; and an unknown rollback reason with an
+   * associated failure returns HTTP 500 with {@code commit-failed}. A generic HTTP 409 does not establish an
+   * optimistic revision conflict; only structured native conflict categories and namespace lock contention map to
+   * {@code conflict}. Failure responses omit internal details. See the {@link RESTArchitecture REST Architecture}
+   * reference for the endpoint error schemas.
    */
   public class CommittingChanges
+  {
+  }
+
+  /**
+   * Querying the Repository
+   * <p>
+   * The REST service delegates query execution to native CDO query facilities. The execution strategy depends on the
+   * repository store and is an implementation detail.
+   * <p>
+   * Branch-point selection uses the same {@code branch} and {@code timestamp} query parameters as graph reads.
+   * Results are native candidate IDs filtered by effective read permission before serialization; xrefs additionally
+   * require readable source and internal target objects. Set {@code graph=true} to add one shared, bounded graph for
+   * the returned roots. The response reports whether candidate or authorized-result limits may have truncated it.
+   * Query execution has a finite candidate cap and timeout, and timed-out or interrupted native queries are cancelled.
+   * No offset pagination or resumable cursor is provided.
+   */
+  public class QueryingTheRepository
+  {
+    /**
+     * Resource Queries
+     * <p>
+     * Submit {@code POST /api/cdo/v1/repositories/{alias}/queries/resources} with a JSON body selecting the native
+     * resource query. Resource queries accept {@code name}, {@code exactMatch}, and an optional folder {@code $ref}.
+     * The endpoint searches resources in the selected branch point.
+     */
+    public class ResourceQueries
+    {
+    }
+
+    /**
+     * Instance Queries
+     * <p>
+     * Submit {@code POST /api/cdo/v1/repositories/{alias}/queries/instances} with a JSON body selecting the native
+     * instance query. Identify an EClass by {@code namespaceURI} and {@code classifier}; set {@code exact=true} to
+     * restrict matches to that exact type.
+     */
+    public class InstanceQueries
+    {
+    }
+
+    /**
+     * Cross-Reference Queries
+     * <p>
+     * Submit {@code POST /api/cdo/v1/repositories/{alias}/queries/xrefs} with a JSON body selecting the native
+     * cross-reference query. Supply {@code targets} containing internal {@code $ref} IDs or external {@code $uri}
+     * values; each target also supplies its logical {@code namespaceURI} and {@code classifier}. Optional
+     * {@code sourceReferences} entries restrict results to logical EReferences identified by package namespace URI,
+     * declaring classifier, and feature name. Native CDO delimiter characters in query identifiers are rejected.
+     */
+    public class CrossReferenceQueries
+    {
+    }
+  }
+
+  /**
+   * Reading Commit History
+   * <p>
+   * Retrieve bounded persisted commit metadata with {@code GET /repositories/{alias}/commits?branch=MAIN&limit=100}.
+   * The response is ordered newest first. Use {@code from} as an inclusive timestamp lower bound and {@code before}
+   * as an exclusive upper bound. When another page exists, continue with the returned {@code nextBefore} value as the
+   * next request's {@code before}; the exclusive boundary avoids repeating the last commit. Retrieve one entry with
+   * {@code GET /repositories/{alias}/commits/{timestamp}}. Entries include native timestamps, branch identity, user,
+   * comment, previous-commit, and merge-source metadata when the repository's commit-info manager makes them
+   * available. Commit information is not a record of object changes and cannot by itself reconstruct a model state.
+   * Auditing and the configured commit-info storage determine which history is available. The endpoint applies normal
+   * repository authentication and authorization; user and comment fields must still be treated as potentially
+   * sensitive metadata.
+   */
+  public class ReadingCommitHistory
+  {
+  }
+
+  /**
+   * Calculating and Applying Branch Merges
+   * <p>
+   * Calculate a merge with
+   * {@code GET /repositories/{alias}/merges?sourceBranch=feature&targetBranch=MAIN}. Optional
+   * {@code sourceTimestamp} and {@code targetTimestamp} parameters select audited timestamps; when omitted, the service
+   * captures stable HEAD snapshots. The default {@code baseMode=common} preserves the earlier contract and selects the
+   * common ancestor. An explicit shared base can be selected with {@code baseBranch} and a concrete numeric
+   * {@code baseTimestamp}. Asymmetric mode likewise requires concrete numeric timestamps for both selected bases;
+   * {@code HEAD} is not valid for an explicit base. Stateless resolution and application requests must repeat the exact
+   * selected base coordinates from the inspection request.
+   * {@code baseMode=auto} delegates merge-base selection to CDO's native automatic merge mechanism, which uses native
+   * persisted merge history. {@code baseMode=asymmetric} accepts separate {@code targetBaseBranch}/
+   * {@code targetBaseTimestamp} and {@code sourceBaseBranch}/{@code sourceBaseTimestamp} pairs. Responses report the
+   * effective {@code targetBase}, {@code sourceBase}, and {@code resultBase}; these points need not be the same. The
+   * legacy {@code base} field continues to report the nearest common ancestor, while those three fields identify the
+   * bases actually used for the calculation.
+   * CDO's {@code DefaultCDOMerger.PerFeature.ManyValued} merger preserves semantic many-valued list handling.
+   * <p>
+   * When native merging finds conflicts, the response has {@code executable:false}, a null {@code changeDocument}, and
+   * a {@code conflicts} array. Each entry identifies the persistent object, native conflict kind, logical feature
+   * identities, result/target/source-base values, and supported choices. Values use the normal REST representations for
+   * references, LOBs, and collections. No partial document is returned while any conflict remains.
+   * <p>
+   * Recalculate with {@code POST /repositories/{alias}/merges} using the exact source, target, and base selection
+   * from the inspection response and a JSON {@code resolutions} array. A changed-in-source-and-target choice includes
+   * the object ID, feature identity ({@code package}, {@code class}, and {@code name}), and either
+   * {@code SOURCE_OVER_TARGET} or {@code TARGET_OVER_SOURCE}. A detach-versus-change choice omits {@code feature} to
+   * select the object-level outcome. The service recomputes from the selected branch points on every request; it keeps
+   * no merge plan, session, or view between calls. A partial selection returns the conflicts still unresolved and no
+   * document. Unknown, contradictory, stale, and inapplicable choices are rejected. Conflict feature values report
+   * the result, target, and source base coordinates separately so choices are interpreted against the bases used by
+   * the native merger.
+   * <p>
+   * Global resolution preferences configure native merger behavior for every conflict that the native merger can
+   * resolve under that preference. Request choices override individual reported conflicts only. Semantic many-valued
+   * merging keeps its occurrence, ordering, uniqueness, CLEAR, and UNSET policies; lists that merge successfully are
+   * preserved with scalar conflict choices. The REST API does not accept arbitrary replacement values.
+   * <p>
+   * A conflict-free result includes the selected source, target, and effective merge bases. Its nested
+   * {@code changeDocument} is normalized against the target snapshot and includes target-relative expected versions.
+   * Submitting that document unchanged to {@code POST /repositories/{alias}/commits?branch=MAIN} applies it as an
+   * ordinary commit and does not record native merge history. The commit endpoint also permits clients to inspect,
+   * modify, or selectively apply exported merge documents; these commits never acquire merge-source semantics.
+   * <p>
+   * To perform a complete native merge, POST the source, target, and base selection plus the JSON resolution body back
+   * to {@code /repositories/{alias}/merges?apply=true}. The server recalculates the authoritative result, validates
+   * every supplied resolution against its current conflict set, checks that the selected target is still the branch
+   * head before opening its commit transaction, and sends the generated complete document through the normal graph
+   * writer. The exact source branch point is stored as native {@code mergeSource} in the same commit context as the
+   * model changes. Native commit-info APIs and
+   * REST commit history expose this metadata, enabling later automatic native remerge. Inspection, conflict
+   * recalculation, ordinary commits, incomplete results, unresolved conflicts, and empty merges do not write merge
+   * history. An empty native merge is a no-op, so it creates no commit.
+   * <p>
+   * The commit path validates target-relative preconditions and native optimistic concurrency for revisions written
+   * by the commit. The REST head check can reject a target that is already stale before its transaction opens. It is
+   * not an atomic branch-head precondition: a concurrent commit can advance the branch after that check, and changes
+   * to revisions omitted from the merge document are not covered by native object-version validation. Source objects
+   * that are new to the target retain their persistent CDO IDs through
+   * checked {@code identitySource} metadata. Source, target, selected bases, and on-demand dependencies are authorized
+   * at their branch-point contexts.
+   * <p>
+   * Explicit bases define which source and target changes participate in that application. Native merge history
+   * records the selected source endpoint, not the selected source base. Therefore, if an explicit source base skips
+   * earlier source commits, a later automatic native or REST remerge treats the whole source history through the
+   * recorded endpoint as integrated and does not recover those skipped changes. Callers must select bases consistent
+   * with the history they intend to mark integrated. This is native CDO merge-source behavior and applies equally to
+   * explicit-base native merges.
+   * <p>
+   * With {@code apply=true}, HTTP 200 contains a commit result only when the merge produces a complete non-empty
+   * change set. Unresolved conflicts, incomplete calculations, and empty merges return HTTP 200 with a merge result
+   * whose {@code executable} field is false and no commit is made. A stale target detected before commit returns HTTP
+   * 409; an authorization failure returns HTTP 403. The current head check does not guarantee rejection of a commit
+   * that races after the check.
+   * <p>
+   * Unexpected merge-calculation failures return HTTP 500 with {@code internal-error}. This includes a native
+   * asymmetric many-valued ordering cycle; the REST layer has no reliable discriminator for that native exception.
+   * Unexpected failures during {@code apply=true} commit processing return HTTP 500 with {@code commit-failed}.
+   * These error categories remain distinct: calculation failures use {@code internal-error}, while the commit
+   * classifier uses structured rollback reasons and does not infer optimistic conflicts from arbitrary failures. See
+   * the {@link RESTArchitecture REST Architecture} reference for the error schemas and commit mapping.
+   * <p>
+   * For example, inspect conflicts, then recalculate and atomically apply the complete merge:
+   * <pre>{@code
+   * GET /api/cdo/v1/repositories/company/merges?sourceBranch=feature&targetBranch=MAIN
+   *
+   * POST /api/cdo/v1/repositories/company/merges?sourceBranch=feature&sourceTimestamp=...&targetBranch=MAIN&targetTimestamp=...&baseMode=auto&apply=true
+   * {"resolutions":[{"object":"L42","feature":{"package":"urn:example:model","class":"Customer","name":"name"},"choice":"SOURCE_OVER_TARGET"}]}
+   * }</pre>
+   */
+  public class CalculatingAndApplyingBranchMerges
+  {
+  }
+
+  /**
+   * Reading and Comparing Object Revisions
+   * <p>
+   * Object history is available when repository auditing is enabled. Request a bounded page with
+   * {@code GET /repositories/{alias}/objects/{objectId}/revisions?branch=MAIN&limit=50}. The response entries identify
+   * the persistent object, its revision branch and version, the revision timestamp, and the time at which that revision
+   * was superseded when known. Results are newest first and branch history includes revisions inherited from the
+   * branch's ancestors. The response omits an exact total so each page can follow native base-revision links without
+   * loading the full object history. Pass the returned {@code nextCursor} as {@code cursor} to continue; the cursor
+   * points after the final revision in the preceding page. A bounded fallback locates detached revisions when a native
+   * detached marker is not available; if that lookup exceeds its limit, the endpoint returns HTTP 413 instead of
+   * presenting an incomplete history.
+   * <p>
+   * Read a particular revision with
+   * {@code GET /repositories/{alias}/objects/{objectId}/revisions/{version}?branch=MAIN}. The branch and version are
+   * the object's revision identity. Related objects expanded from that root are resolved at the selected revision's
+   * branch and timestamp. This navigation context is different from reading an object at a repository snapshot, where
+   * the request selects a repository-wide branch point.
+   * <p>
+   * Compare two revisions using
+   * {@code GET /repositories/{alias}/objects/{objectId}/compare?originBranch=MAIN&originVersion=1&destinationBranch=MAIN&destinationVersion=2}.
+   * The returned operations are directed from origin to destination. They are nested in {@code changeDocument}, which
+   * has the exact {@code expectedVersions} and {@code operations} shape accepted by
+   * {@code POST /repositories/{alias}/commits}. Submit that nested object unchanged. Apply it to a branch whose
+   * current state matches the origin revision; the commit endpoint checks the supplied object versions and applies the
+   * batch through its atomic native commit path. A comparison reports {@code executable:false} with limitations when a
+   * required related object is absent from the origin state, a resource-root change needs operations the commit model
+   * cannot express, a large-object write is needed, or a processing limit is reached. Origin, destination, and their
+   * reference dependencies are authorized at their own branch points.
+   * <p>
+   * For example, after selecting or creating a branch at the origin revision's timestamp, submit the returned
+   * {@code changeDocument} without rebuilding its contents:
+   * <pre>{@code
+   * GET /repositories/company/objects/123/compare?originBranch=MAIN&originVersion=1&destinationBranch=MAIN&destinationVersion=2
+   *
+   * POST /repositories/company/commits?branch=review
+   * {"expectedVersions":{"123":{"branch":"MAIN","version":1}},
+   *  "operations":[{"op":"set","object":"123","feature":"name","value":"Revised"}]}
+   * }</pre>
+   * The document above illustrates the shape only; clients submit the actual nested document returned by the comparison.
+   */
+  public class ReadingAndComparingObjectRevisions
   {
   }
 

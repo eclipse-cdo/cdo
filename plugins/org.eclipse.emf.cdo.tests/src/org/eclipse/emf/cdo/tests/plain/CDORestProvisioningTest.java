@@ -938,6 +938,10 @@ public class CDORestProvisioningTest extends PlainTest
     {
       LifecycleUtil.activate(service);
 
+      TestResponse discovery = invoke(service, "GET", "/.well-known/cdo-rest", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(200, discovery.status);
+      assertTrue(discovery.body().contains("\"historicalRead\":null")); //$NON-NLS-1$
+
       TestResponse capabilities = invoke(service, "GET", "/api/cdo/v1/capabilities", null, null); //$NON-NLS-1$
       assertEquals(200, capabilities.status);
       assertTrue(capabilities.body().contains("\"repositoryEnumeration\":false")); //$NON-NLS-1$
@@ -979,11 +983,44 @@ public class CDORestProvisioningTest extends PlainTest
     }
   }
 
+  public void testHistoricalReadCapabilityAggregatesRepositories() throws Exception
+  {
+    int port = freePort();
+    IManagedContainer container = createRestConfiguredContainer();
+
+    try
+    {
+      String transport = transport(port, "/historical-capability"); //$NON-NLS-1$
+      String xml = "<cdoServer>" //$NON-NLS-1$
+          + repositoryConfig("historical-audits", restConfig("historical-capability", "audited", transport), true) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+          + repositoryConfig("historical-no-audits", restConfig("historical-capability", "not-audited", transport), false) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+          + "</cdoServer>"; //$NON-NLS-1$
+      configure(container, xml);
+
+      HttpResponse<String> discovery = get(port, "/historical-capability/.well-known/cdo-rest"); //$NON-NLS-1$
+      assertEquals(200, discovery.statusCode());
+      assertTrue(discovery.body().contains("\"historicalRead\":true")); //$NON-NLS-1$
+
+      HttpResponse<String> capabilities = get(port, "/historical-capability/api/cdo/v1/capabilities"); //$NON-NLS-1$
+      assertEquals(200, capabilities.statusCode());
+      assertTrue(capabilities.body().contains("\"historicalRead\":true")); //$NON-NLS-1$
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(container);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
   public void testLongLivedRepositoryContextIsSharedAcrossAliasesAndClosedWithService() throws Exception
   {
     IManagedContainer container = createRestConfiguredContainer();
     ExecutorService executor = Executors.newFixedThreadPool(4);
     CDORestService service = null;
+
     try
     {
       IRepository[] configured = configure(container, "<cdoServer>" + repositoryConfig("shared-context", "") //$NON-NLS-1$ //$NON-NLS-2$
@@ -1514,6 +1551,12 @@ public class CDORestProvisioningTest extends PlainTest
   private static String repositoryConfig(String name, String rest)
   {
     return "<repository name=\"" + name + "\"><store type=\"mem\"/>" + rest + "</repository>"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+  }
+
+  private static String repositoryConfig(String name, String rest, boolean supportingAudits)
+  {
+    return "<repository name=\"" + name + "\"><property name=\"supportingAudits\" value=\"" + supportingAudits //$NON-NLS-1$ //$NON-NLS-2$
+        + "\"/><store type=\"mem\"/>" + rest + "</repository>"; //$NON-NLS-1$ //$NON-NLS-2$
   }
 
   private static String restConfig(String service, String alias, String transport)

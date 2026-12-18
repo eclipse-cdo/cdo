@@ -33,6 +33,13 @@ public interface IQueryContext extends CDOBranchPoint
   public boolean isCancelled();
 
   /**
+   * Returns the number of additional results that may still be added to this query.
+   * <p>
+   * The value starts at the configured maximum and decreases after each successful call to {@link #addResult(Object)}.
+   * A value of zero means that the result budget is exhausted. For an unlimited query, the value remains positive
+   * until the integer counter is exhausted.
+   *
+   * @return the remaining result budget
    * @since 4.0
    */
   public int getResultCount();

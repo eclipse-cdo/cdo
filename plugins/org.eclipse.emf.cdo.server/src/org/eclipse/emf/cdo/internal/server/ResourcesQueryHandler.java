@@ -49,7 +49,8 @@ public class ResourcesQueryHandler implements IQueryHandler
 
       CDOBranchPoint branchPoint = context;
       CDOBranch branch = branchPoint.getBranch();
-      while (!branch.isMainBranch() && resourcesContext.getResourceIDs().size() < info.getMaxResults())
+
+      while (!branch.isMainBranch() && context.getResultCount() > 0 && !context.isCancelled())
       {
         branchPoint = branch.getBase();
         branch = branchPoint.getBranch();
@@ -88,11 +89,6 @@ public class ResourcesQueryHandler implements IQueryHandler
     public void setBranchPoint(CDOBranchPoint branchPoint)
     {
       this.branchPoint = branchPoint;
-    }
-
-    public Set<CDOID> getResourceIDs()
-    {
-      return resourceIDs;
     }
 
     @Override
@@ -139,7 +135,7 @@ public class ResourcesQueryHandler implements IQueryHandler
         return context.addResult(resourceID);
       }
 
-      return true;
+      return context.getResultCount() > 0 && !context.isCancelled();
     }
   }
 

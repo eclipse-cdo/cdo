@@ -11,14 +11,29 @@
  */
 package org.eclipse.emf.cdo.tests.general;
 
+import static org.junit.Assume.assumeFalse;
+
+import org.eclipse.emf.cdo.CDOObjectReference;
 import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
+import org.eclipse.emf.cdo.common.commit.CDOChangeSetData;
+import org.eclipse.emf.cdo.common.commit.CDOCommitInfo;
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.id.CDOIDExternal;
 import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.model.CDOClassifierRef;
+import org.eclipse.emf.cdo.common.model.CDOPackageUnit;
+import org.eclipse.emf.cdo.common.model.EMFUtil;
+import org.eclipse.emf.cdo.common.protocol.CDOProtocolConstants;
+import org.eclipse.emf.cdo.common.revision.CDOIDAndVersion;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
+import org.eclipse.emf.cdo.common.revision.CDORevisionProvider;
+import org.eclipse.emf.cdo.common.revision.CDORevisionUtil;
+import org.eclipse.emf.cdo.common.revision.delta.CDOFeatureDelta;
 import org.eclipse.emf.cdo.common.security.CDOPermission;
 import org.eclipse.emf.cdo.eresource.CDOResource;
 import org.eclipse.emf.cdo.eresource.CDOResourceFolder;
+import org.eclipse.emf.cdo.eresource.CDOResourceNode;
 import org.eclipse.emf.cdo.eresource.EresourcePackage;
 import org.eclipse.emf.cdo.security.SecurityFactory;
 import org.eclipse.emf.cdo.security.User;
@@ -29,6 +44,9 @@ import org.eclipse.emf.cdo.server.ISession;
 import org.eclipse.emf.cdo.server.IStoreAccessor;
 import org.eclipse.emf.cdo.server.ITransaction;
 import org.eclipse.emf.cdo.server.StoreThreadLocal;
+import org.eclipse.emf.cdo.server.internal.rest.ChangeDocument;
+import org.eclipse.emf.cdo.server.internal.rest.MergeApplicationPlanner;
+import org.eclipse.emf.cdo.server.internal.rest.RestWorkBudget;
 import org.eclipse.emf.cdo.server.rest.CDORestAuthenticationException;
 import org.eclipse.emf.cdo.server.rest.CDORestAuthenticator;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
@@ -38,19 +56,34 @@ import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.server.rest.CDORestService;
 import org.eclipse.emf.cdo.session.CDOSession;
 import org.eclipse.emf.cdo.session.CDOSessionInvalidationEvent;
+import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranch;
+import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranchManager;
+import org.eclipse.emf.cdo.spi.common.branch.InternalCDOBranchManager.BranchLoader;
+import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
+import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionDelta;
+import org.eclipse.emf.cdo.spi.server.InternalCommitContext;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalSession;
 import org.eclipse.emf.cdo.spi.server.InternalSessionManager;
 import org.eclipse.emf.cdo.tests.AbstractCDOTest;
 import org.eclipse.emf.cdo.tests.config.IRepositoryConfig;
+import org.eclipse.emf.cdo.tests.model1.Address;
+import org.eclipse.emf.cdo.tests.model1.Category;
+import org.eclipse.emf.cdo.tests.model1.Company;
 import org.eclipse.emf.cdo.tests.model1.Customer;
 import org.eclipse.emf.cdo.tests.model1.OrderDetail;
 import org.eclipse.emf.cdo.tests.model1.Product1;
+import org.eclipse.emf.cdo.tests.model1.PurchaseOrder;
 import org.eclipse.emf.cdo.tests.model1.SalesOrder;
+import org.eclipse.emf.cdo.tests.model1.Supplier;
 import org.eclipse.emf.cdo.tests.model1.VAT;
 import org.eclipse.emf.cdo.tests.model2.NotUnsettable;
+import org.eclipse.emf.cdo.tests.model3.File;
+import org.eclipse.emf.cdo.tests.model3.Image;
+import org.eclipse.emf.cdo.tests.model3.MultiLob;
 import org.eclipse.emf.cdo.tests.model4.RefSingleNonContained;
 import org.eclipse.emf.cdo.tests.model4.SingleNonContainedElement;
+import org.eclipse.emf.cdo.tests.model6.ContainmentObject;
 import org.eclipse.emf.cdo.tests.model6.EmptyStringDefaultUnsettable;
 import org.eclipse.emf.cdo.tests.model6.HasNillableAttribute;
 import org.eclipse.emf.cdo.tests.model6.MyEnum;
@@ -58,28 +91,50 @@ import org.eclipse.emf.cdo.tests.model6.MyEnumListUnsettable;
 import org.eclipse.emf.cdo.transaction.CDOTransaction;
 import org.eclipse.emf.cdo.util.CDOUtil;
 import org.eclipse.emf.cdo.util.CommitException;
+import org.eclipse.emf.cdo.util.ObjectNotFoundException;
+import org.eclipse.emf.cdo.view.CDOQuery;
 
+import org.eclipse.net4j.util.HexUtil;
 import org.eclipse.net4j.util.event.IEvent;
 import org.eclipse.net4j.util.event.IListener;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 import org.eclipse.net4j.util.om.monitor.OMMonitor;
 
+import org.eclipse.emf.common.util.TreeIterator;
+import org.eclipse.emf.common.util.URI;
+import org.eclipse.emf.ecore.EClass;
 import org.eclipse.emf.ecore.EGenericType;
 import org.eclipse.emf.ecore.EObject;
+import org.eclipse.emf.ecore.EPackage;
+import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.ecore.EcoreFactory;
 import org.eclipse.emf.ecore.EcorePackage;
+import org.eclipse.emf.ecore.impl.EPackageRegistryImpl;
+import org.eclipse.emf.ecore.resource.Resource;
+import org.eclipse.emf.ecore.resource.ResourceSet;
+import org.eclipse.emf.ecore.resource.impl.ResourceImpl;
+import org.eclipse.emf.ecore.resource.impl.ResourceSetImpl;
 import org.eclipse.emf.ecore.util.EcoreUtil;
+import org.eclipse.emf.spi.cdo.DefaultCDOMerger;
+
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -105,12 +160,5154 @@ public class CDORestRevisionTest extends AbstractCDOTest
 {
   private CDORestService restService;
 
+  public void testNativeRepositoryQueries() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction view = session.openTransaction();
+
+    try
+    {
+      CDOResource queryResource = view.createResource(getResourcePath("/rest-query-interop")); //$NON-NLS-1$
+      Supplier supplier = getModel1Factory().createSupplier();
+      PurchaseOrder purchaseOrder = getModel1Factory().createPurchaseOrder();
+      Address address = getModel1Factory().createAddress();
+      Company company = getModel1Factory().createCompany();
+      Customer customer = getModel1Factory().createCustomer();
+      supplier.getPurchaseOrders().add(purchaseOrder);
+      queryResource.getContents().add(supplier);
+      queryResource.getContents().add(purchaseOrder);
+      queryResource.getContents().add(address);
+      queryResource.getContents().add(company);
+      queryResource.getContents().add(customer);
+      view.commit();
+
+      List<CDOResourceNode> resources = view.queryResources(null, null, false);
+      String resourceQuery = "{\"language\":\"resources\",\"name\":null,\"exactMatch\":false}"; //$NON-NLS-1$
+      TestResponse resourceResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/resources", resourceQuery, "application/json"); //$NON-NLS-1$
+      assertEquals(resourceResponse.body(), 200, resourceResponse.status);
+      List<String> resourceIDs = readQueryResultIDs(resourceResponse.body());
+      assertEquals(resources.size(), resourceIDs.size());
+
+      for (CDOResourceNode resource : resources)
+      {
+        assertTrue(resourceIDs.contains(idString(resource.cdoID())));
+      }
+
+      EPackage modelPackage = supplier.eClass().getEPackage();
+      EClass supplierType = supplier.eClass();
+      List<? extends EObject> objects = view.queryInstances(supplierType);
+      assertNotNull(objects);
+      String instanceQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+          + "\",\"classifier\":\"" + supplierType.getName() + "\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse instanceResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", instanceQuery, "application/json"); //$NON-NLS-1$
+      assertEquals(instanceResponse.body(), 200, instanceResponse.status);
+      List<String> instanceIDs = readQueryResultIDs(instanceResponse.body());
+      assertEquals(instanceResponse.body(), objects.size(), instanceIDs.size());
+      assertTrue(instanceIDs.contains(idString(CDOUtil.getCDOObject(supplier).cdoID())));
+
+      EClass addressType = getModel1Package().getAddress();
+      List<? extends EObject> nativeAddressInstances = view.queryInstances(addressType);
+      Set<String> nativeAddressIDs = new HashSet<>();
+      Set<String> nativeExactAddressIDs = new HashSet<>();
+
+      for (EObject object : nativeAddressInstances)
+      {
+        String id = idString(CDOUtil.getCDOObject(object).cdoID());
+        nativeAddressIDs.add(id);
+        if (object.eClass() == addressType)
+        {
+          nativeExactAddressIDs.add(id);
+        }
+      }
+
+      assertTrue(nativeAddressIDs.size() > nativeExactAddressIDs.size());
+      String subtypeQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+          + "\",\"classifier\":\"Address\",\"exact\":false}"; //$NON-NLS-1$
+      TestResponse subtypeResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", subtypeQuery, "application/json"); //$NON-NLS-1$
+      assertEquals(subtypeResponse.body(), 200, subtypeResponse.status);
+      assertEquals(nativeAddressIDs, new HashSet<>(readQueryResultIDs(subtypeResponse.body())));
+
+      String exactQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+          + "\",\"classifier\":\"Address\",\"exact\":true}"; //$NON-NLS-1$
+      TestResponse exactResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", exactQuery, "application/json"); //$NON-NLS-1$
+      assertEquals(exactResponse.body(), 200, exactResponse.status);
+      assertEquals(nativeExactAddressIDs, new HashSet<>(readQueryResultIDs(exactResponse.body())));
+
+      List<CDOObjectReference> nativeReferences = view.queryXRefs(CDOUtil.getCDOObject(supplier));
+      assertEquals(1, nativeReferences.size());
+      EClass sourceType = nativeReferences.get(0).getSourceReference().getEContainingClass();
+      String sourceFeature = nativeReferences.get(0).getSourceReference().getName();
+      String xrefsQuery = "{\"language\":\"xrefs\",\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
+          + "\"}],\"sourceReferences\":[{\"namespaceURI\":\"" + sourceType.getEPackage().getNsURI() + "\",\"classifier\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+          + sourceType.getName() + "\",\"feature\":\"" + sourceFeature + "\"}]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse xrefsResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", xrefsQuery, "application/json"); //$NON-NLS-1$
+      assertEquals(xrefsResponse.body(), 200, xrefsResponse.status);
+      List<String> sourceIDs = readXRefSourceIDs(xrefsResponse.body());
+      assertEquals(nativeReferences.size(), sourceIDs.size());
+      assertEquals(idString(nativeReferences.get(0).getSourceObject().cdoID()), sourceIDs.get(0));
+
+      String mismatchedTargetQuery = "{\"language\":\"xrefs\",\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
+          + "\",\"namespaceURI\":\"" + modelPackage.getNsURI() + "\",\"classifier\":\"PurchaseOrder\"}]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse mismatchResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", mismatchedTargetQuery, //$NON-NLS-1$
+          "application/json"); //$NON-NLS-1$
+      assertEquals(mismatchResponse.body(), 400, mismatchResponse.status);
+      assertEquals("target-type-mismatch", readStringField(mismatchResponse.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(view);
+      LifecycleUtil.deactivate(session);
+    }
+  }
+
+  public void testNativeQueryCandidateAndAuthorizedResultLimits() throws Exception
+  {
+    CDOSession session = openSession();
+    int supplierCount;
+    int purchaseOrderCount;
+    CDOID deniedSupplierID;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      int suppliersBefore = transaction.queryInstances(getModel1Package().getSupplier()).size();
+      int purchaseOrdersBefore = transaction.queryInstances(getModel1Package().getPurchaseOrder()).size();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-query-limit")); //$NON-NLS-1$
+      Supplier deniedSupplier = null;
+
+      for (int i = 0; i < 3; i++)
+      {
+        Supplier supplier = getModel1Factory().createSupplier();
+
+        if (i == 0)
+        {
+          deniedSupplier = supplier;
+        }
+
+        resource.getContents().add(supplier);
+      }
+
+      resource.getContents().add(getModel1Factory().createPurchaseOrder());
+
+      transaction.commit();
+      supplierCount = transaction.queryInstances(getModel1Package().getSupplier()).size();
+      purchaseOrderCount = transaction.queryInstances(getModel1Package().getPurchaseOrder()).size();
+      deniedSupplierID = CDOUtil.getCDOObject(deniedSupplier).cdoID();
+      assertEquals(suppliersBefore + 3, supplierCount);
+      assertEquals(purchaseOrdersBefore + 1, purchaseOrderCount);
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String body = "{\"language\":\"instances\",\"namespaceURI\":\"" + getModel1Package().getNsURI() + "\",\"classifier\":\"Supplier\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+    CDORestConfiguration candidateConfiguration = new CDORestConfiguration();
+    candidateConfiguration.setMaxQueryCandidates(1);
+    candidateConfiguration.setMaxQueryResults(10);
+    CDORestService candidateLimitedService = new CDORestService(Map.of("test", getRepository()), candidateConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(candidateLimitedService);
+      TestResponse response = invoke(candidateLimitedService, "POST", "/api/cdo/v1/repositories/test/queries/instances", body, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(response.body(), 200, response.status);
+      assertEquals(1, readQueryResultIDs(response.body()).size());
+      assertTrue(response.body(), readBooleanField(response.body(), "truncated")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(candidateLimitedService);
+    }
+
+    int authorizedSupplierCount = supplierCount - 1;
+    assertTrue(authorizedSupplierCount > 1);
+    InternalSessionManager sessionManager = getRepository().getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+
+    CDORestRepositoryProvider queryProvider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? CDORestRevisionTest.this.getRepository() : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? (request, repository) -> "query-reader" : null; //$NON-NLS-1$ //$NON-NLS-2$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    Map<String, List<String>> queryHeaders = Map.of("Authorization", List.of("Bearer query-reader")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    IPermissionManager permissionManager = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        return deniedSupplierID.equals(revision.getID()) ? CDOPermission.NONE : CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession permissionSession)
+      {
+        return getPermission(revision, securityContext, permissionSession.getUserID());
+      }
+
+      @Override
+      public void validateUserID(String userID)
+      {
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession permissionSession, Set<? extends Object> rules)
+      {
+        return false;
+      }
+    };
+
+    sessionManager.setPermissionManager(permissionManager);
+
+    try
+    {
+      CDORestConfiguration resultConfiguration = new CDORestConfiguration();
+      resultConfiguration.setMaxQueryCandidates(supplierCount);
+      resultConfiguration.setMaxQueryResults(1);
+      CDORestService resultLimitedService = new CDORestService(queryProvider, resultConfiguration);
+
+      try
+      {
+        LifecycleUtil.activate(resultLimitedService);
+        TestResponse response = invokeWithQueryAndHeaders(resultLimitedService, "POST", "/api/cdo/v1/repositories/test/queries/instances", null, body, //$NON-NLS-1$
+            "application/json", queryHeaders); //$NON-NLS-1$
+        assertEquals(response.body(), 200, response.status);
+        List<String> resultIDs = readQueryResultIDs(response.body());
+        assertEquals(1, resultIDs.size());
+        assertFalse(resultIDs.contains(idString(deniedSupplierID)));
+        assertTrue(readBooleanField(response.body(), "truncated")); //$NON-NLS-1$
+      }
+      finally
+      {
+        LifecycleUtil.deactivate(resultLimitedService);
+      }
+
+      CDORestConfiguration exactLimitConfiguration = new CDORestConfiguration();
+      exactLimitConfiguration.setMaxQueryCandidates(supplierCount);
+      exactLimitConfiguration.setMaxQueryResults(authorizedSupplierCount);
+      CDORestService exactLimitService = new CDORestService(queryProvider, exactLimitConfiguration);
+
+      try
+      {
+        LifecycleUtil.activate(exactLimitService);
+
+        TestResponse exactLimitResponse = invokeWithQueryAndHeaders(exactLimitService, "POST", "/api/cdo/v1/repositories/test/queries/instances", null, body, //$NON-NLS-1$
+            "application/json", queryHeaders); //$NON-NLS-1$
+        assertEquals(exactLimitResponse.body(), 200, exactLimitResponse.status);
+        List<String> exactResultIDs = readQueryResultIDs(exactLimitResponse.body());
+        assertEquals(authorizedSupplierCount, exactResultIDs.size());
+        assertFalse(exactResultIDs.contains(idString(deniedSupplierID)));
+        assertFalse(exactLimitResponse.body(), readBooleanField(exactLimitResponse.body(), "truncated")); //$NON-NLS-1$
+      }
+      finally
+      {
+        LifecycleUtil.deactivate(exactLimitService);
+      }
+    }
+    finally
+    {
+      sessionManager.setPermissionManager(previousPermissionManager);
+    }
+  }
+
+  // A pre-existing native H2 DBStore race can reject concurrent persistence of the same previously unknown LOB digest.
+  @Skips("H2")
+  public void testConcurrentLargeObjectCommitsSurviveStageExpiration() throws Exception
+  {
+    byte[] content = "rest-concurrent-expiring-lob".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
+    CDOSession session = openSession();
+    CDOID firstImageID;
+    CDOID secondImageID;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-concurrent-lob")); //$NON-NLS-1$
+      Image firstImage = getModel3Factory().createImage();
+      firstImage.setData(session.newBlob("first".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      resource.getContents().add(firstImage);
+      Image secondImage = getModel3Factory().createImage();
+      secondImage.setData(session.newBlob("second".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      resource.getContents().add(secondImage);
+      transaction.commit();
+      firstImageID = CDOUtil.getCDOObject(firstImage).cdoID();
+      secondImageID = CDOUtil.getCDOObject(secondImage).cdoID();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    Map<String, IRepository> repositories = new HashMap<>();
+    repositories.put("test", getRepository()); //$NON-NLS-1$
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setLobStagingTimeoutMillis(1000);
+    CDORestService concurrentService = new CDORestService(repositories, configuration);
+    LifecycleUtil.activate(concurrentService);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+
+    try
+    {
+      TestResponse upload = invokeBytes(concurrentService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", content, "application/octet-stream"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(upload.body(), 201, upload.status);
+      String lob = upload.body();
+      String firstBody = batch(List.of(setRawOperation(idString(firstImageID), "data", lob))); //$NON-NLS-1$
+      String secondBody = batch(List.of(setRawOperation(idString(secondImageID), "data", lob))); //$NON-NLS-1$
+      CountDownLatch bothReading = new CountDownLatch(2);
+      CountDownLatch release = new CountDownLatch(1);
+      BlockingInputStream firstInput = new BlockingInputStream(firstBody.getBytes(StandardCharsets.UTF_8), bothReading, release);
+      BlockingInputStream secondInput = new BlockingInputStream(secondBody.getBytes(StandardCharsets.UTF_8), bothReading, release);
+      Future<TestResponse> firstCommit = executor.submit(() -> invokeBlockingCommit(concurrentService, firstInput));
+      Future<TestResponse> secondCommit = executor.submit(() -> invokeBlockingCommit(concurrentService, secondInput));
+      assertTrue("Both commits must acquire their request bodies", bothReading.await(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+      Thread.sleep(1500);
+      release.countDown();
+      TestResponse firstResult = firstCommit.get(10, TimeUnit.SECONDS);
+      TestResponse secondResult = secondCommit.get(10, TimeUnit.SECONDS);
+      assertEquals(firstResult.body(), 200, firstResult.status);
+      assertEquals(secondResult.body(), 200, secondResult.status);
+
+      String lobID = readStringField(lob, "id"); //$NON-NLS-1$
+      CDOSession verificationSession = openSession();
+
+      try
+      {
+        CDOTransaction verification = verificationSession.openTransaction();
+        Image first = (Image)CDOUtil.getEObject(verification.getObject(firstImageID));
+        Image second = (Image)CDOUtil.getEObject(verification.getObject(secondImageID));
+        assertTrue(Arrays.equals(content, first.getData().getBytes()));
+        assertTrue(Arrays.equals(content, second.getData().getBytes()));
+        assertEquals(lobID, HexUtil.bytesToHex(first.getData().getID()));
+        assertEquals(lobID, HexUtil.bytesToHex(second.getData().getID()));
+        verification.close();
+      }
+      finally
+      {
+        closeSession(verificationSession);
+      }
+    }
+    finally
+    {
+      executor.shutdownNow();
+      LifecycleUtil.deactivate(concurrentService);
+    }
+  }
+
+  public void testLargeObjectDownloadUsesCurrentPermissionContext() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID imageID;
+    int imageVersion;
+    long oldRevisionTime;
+    long restrictionTime;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-lob-permission")); //$NON-NLS-1$
+      Image image = getModel3Factory().createImage();
+      image.setData(session.newBlob("permission-context-lob".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      resource.getContents().add(image);
+      transaction.commit();
+      imageID = CDOUtil.getCDOObject(image).cdoID();
+      CDORevision imageRevision = CDOUtil.getCDOObject(image).cdoRevision();
+      imageVersion = imageRevision.getVersion();
+      oldRevisionTime = imageRevision.getTimeStamp();
+
+      transaction.createResource(getResourcePath("/rest-lob-permission-advance")); //$NON-NLS-1$
+      restrictionTime = transaction.commit().getTimeStamp();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    InternalRepository repository = getRepository();
+    InternalSessionManager sessionManager = repository.getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+    IPermissionManager permissionManager = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        if (imageID.equals(revision.getID())
+            && (securityContext.getTimeStamp() == CDOBranchPoint.UNSPECIFIED_DATE || securityContext.getTimeStamp() >= restrictionTime))
+        {
+          return CDOPermission.NONE;
+        }
+
+        return CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession permissionSession)
+      {
+        return getPermission(revision, securityContext, permissionSession.getUserID());
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession permissionSession, Set<? extends Object> rules)
+      {
+        return false;
+      }
+    };
+
+    sessionManager.setPermissionManager(permissionManager);
+
+    CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? (request, addressedRepository) -> "lob-reader" : null; //$NON-NLS-1$ //$NON-NLS-2$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    CDORestService permissionService = new CDORestService(provider);
+
+    try
+    {
+      LifecycleUtil.activate(permissionService);
+      String lobPath = "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/lobs/data"; //$NON-NLS-1$
+      Map<String, List<String>> headers = Map.of("Authorization", List.of("Bearer lob-reader")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse currentDownload = invokeWithQueryAndHeaders(permissionService, "GET", lobPath, "branch=MAIN", null, null, headers); //$NON-NLS-1$
+      assertEquals(currentDownload.body(), 403, currentDownload.status);
+
+      TestResponse historicalDownload = invokeWithQueryAndHeaders(permissionService, "GET", lobPath, "branch=MAIN&timestamp=" + oldRevisionTime, null, null, //$NON-NLS-1$
+          headers);
+
+      if (getRepository().isSupportingAudits())
+      {
+        assertEquals(historicalDownload.body(), 200, historicalDownload.status);
+        assertEquals("permission-context-lob", historicalDownload.body()); //$NON-NLS-1$
+      }
+      else
+      {
+        assertEquals(historicalDownload.body(), 501, historicalDownload.status);
+        assertTrue(historicalDownload.body().contains("auditing-unavailable")); //$NON-NLS-1$
+      }
+
+      TestResponse exactHistoricalDownload = invokeWithQueryAndHeaders(permissionService, "GET", lobPath, "branch=MAIN&version=" + imageVersion, null, null, //$NON-NLS-1$
+          headers);
+
+      if (getRepository().isSupportingAudits())
+      {
+        assertEquals(exactHistoricalDownload.body(), 200, exactHistoricalDownload.status);
+        assertEquals("permission-context-lob", exactHistoricalDownload.body()); //$NON-NLS-1$
+      }
+      else
+      {
+        assertEquals(exactHistoricalDownload.body(), 501, exactHistoricalDownload.status);
+        assertTrue(exactHistoricalDownload.body().contains("auditing-unsupported")); //$NON-NLS-1$
+      }
+
+      assertTrue(oldRevisionTime < restrictionTime);
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(permissionService);
+      sessionManager.setPermissionManager(previousPermissionManager);
+
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
+  private static TestResponse invokeBlockingCommit(CDORestService service, InputStream input) throws IOException
+  {
+    CDORestRequest request = new CDORestRequest("POST", "/api/cdo/v1/repositories/test/commits", null, "application/json", input); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static List<String> readQueryResultIDs(String json) throws IOException
+  {
+    List<String> ids = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() != JsonToken.END_ARRAY)
+          {
+            if (parser.currentToken() != JsonToken.START_OBJECT)
+            {
+              parser.skipChildren();
+              continue;
+            }
+
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+                ids.add(parser.getValueAsString());
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return ids;
+        }
+      }
+    }
+
+    throw new IOException("Query response omitted results"); //$NON-NLS-1$
+  }
+
+  private static List<String> readXRefSourceIDs(String json) throws IOException
+  {
+    List<String> ids = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() != JsonToken.END_ARRAY)
+          {
+            if (parser.currentToken() != JsonToken.START_OBJECT)
+            {
+              parser.skipChildren();
+              continue;
+            }
+
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "source".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+
+                while (parser.nextToken() != JsonToken.END_OBJECT)
+                {
+                  if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
+                  {
+                    parser.nextToken();
+                    ids.add(parser.getValueAsString());
+                  }
+                  else if (parser.currentToken() == JsonToken.FIELD_NAME)
+                  {
+                    parser.nextToken();
+                    parser.skipChildren();
+                  }
+                }
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return ids;
+        }
+      }
+    }
+
+    throw new IOException("Query response omitted results"); //$NON-NLS-1$
+  }
+
+  public void testRepositoryInformation() throws Exception
+  {
+    TestResponse response = invoke(service(), "GET", "/api/cdo/v1/repositories/test", null, null); //$NON-NLS-1$
+    assertEquals(response.body(), 200, response.status);
+    assertTrue(response.body().contains("\"lookupName\":\"test\"")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"uuid\":")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"storeType\":")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"nativeAuthentication\":")); //$NON-NLS-1$
+  }
+
+  public void testBranchDiscovery() throws Exception
+  {
+    TestResponse branches = invoke(service(), "GET", "/api/cdo/v1/repositories/test/branches", null, null); //$NON-NLS-1$
+    assertEquals(branches.body(), 200, branches.status);
+    assertTrue(branches.body().contains("\"branches\"")); //$NON-NLS-1$
+    assertTrue(branches.body().contains("\"path\":\"MAIN\"")); //$NON-NLS-1$
+
+    TestResponse mainBranch = invoke(service(), "GET", "/api/cdo/v1/repositories/test/branches/by-id/0", null, null); //$NON-NLS-1$
+    assertEquals(mainBranch.body(), 200, mainBranch.status);
+    assertTrue(mainBranch.body().contains("\"main\":true")); //$NON-NLS-1$
+    assertTrue(mainBranch.body().contains("\"head\":\"HEAD\"")); //$NON-NLS-1$
+    assertFalse(mainBranch.body().contains("\"head\":-1")); //$NON-NLS-1$
+
+    TestResponse tags = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/tags", "branch=MAIN&limit=5", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(tags.body(), 200, tags.status);
+    assertTrue(tags.body().contains("\"tags\"")); //$NON-NLS-1$
+
+    TestResponse adminOperation = invoke(service(), "POST", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
+        "{\"name\":\"rest-branch\",\"baseBranch\":\"MAIN\",\"baseTimestamp\":0}", "application/json"); //$NON-NLS-1$
+    assertEquals(adminOperation.body(), 403, adminOperation.status);
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
+  public void testBranchEnumerationPagesWithoutSkippingBranches() throws Exception
+  {
+    CDOSession session = openSession();
+
+    try
+    {
+      CDOBranch mainBranch = session.getBranchManager().getMainBranch();
+      CDOBranch deletedFirst = mainBranch.createBranch(getBranchName("rest-page-deleted-a")); //$NON-NLS-1$
+      CDOBranch deletedSecond = mainBranch.createBranch(getBranchName("rest-page-deleted-b")); //$NON-NLS-1$
+      CDOBranch live = mainBranch.createBranch(getBranchName("rest-page-live-a")); //$NON-NLS-1$
+      mainBranch.createBranch(getBranchName("rest-page-live-b")); //$NON-NLS-1$
+      deletedFirst.delete(null);
+      deletedSecond.delete(null);
+
+      Set<Integer> expectedIDs = new HashSet<>();
+      expectedIDs.add(CDOBranch.MAIN_BRANCH_ID);
+      session.getBranchManager().getBranches(1, 0, branch -> expectedIDs.add(branch.getID()));
+      assertFalse(expectedIDs.contains(deletedFirst.getID()));
+      assertFalse(expectedIDs.contains(deletedSecond.getID()));
+      assertTrue(expectedIDs.contains(live.getID()));
+
+      TestResponse emptyPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
+          "fromID=" + deletedFirst.getID() + "&limit=2", null, null); //$NON-NLS-1$
+      assertEquals(emptyPage.body(), 200, emptyPage.status);
+      assertTrue(emptyPage.body().contains("\"branches\":[]")); //$NON-NLS-1$
+      assertTrue(emptyPage.body().contains("\"nextFromID\":" + live.getID())); //$NON-NLS-1$
+
+      Set<Integer> actualIDs = new HashSet<>();
+      int fromID = 0;
+      int pageCount = 0;
+
+      while (true)
+      {
+        TestResponse page = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
+            "fromID=" + fromID + "&limit=2", null, null); //$NON-NLS-1$
+        assertEquals(page.body(), 200, page.status);
+
+        Matcher branchIDs = Pattern.compile("\\\"id\\\"\\s*:\\s*(\\d+)").matcher(page.body()); //$NON-NLS-1$
+        while (branchIDs.find())
+        {
+          assertTrue("Branch was returned more than once: " + branchIDs.group(1), //$NON-NLS-1$
+              actualIDs.add(Integer.valueOf(branchIDs.group(1))));
+        }
+
+        Matcher next = Pattern.compile("\\\"nextFromID\\\"\\s*:\\s*(\\d+)").matcher(page.body()); //$NON-NLS-1$
+        if (!next.find())
+        {
+          break;
+        }
+
+        int nextFromID = Integer.parseInt(next.group(1));
+        assertTrue("Branch page cursor did not advance", nextFromID > fromID); //$NON-NLS-1$
+        fromID = nextFromID;
+        assertTrue("Branch pagination did not terminate", ++pageCount < 10000); //$NON-NLS-1$
+      }
+
+      assertEquals(expectedIDs, actualIDs);
+
+      TestResponse maximumIDPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
+          "fromID=" + Integer.MAX_VALUE + "&limit=2", null, null); //$NON-NLS-1$
+      assertEquals(maximumIDPage.body(), 200, maximumIDPage.status);
+      assertFalse(maximumIDPage.body().contains("nextFromID")); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
+  public void testNativeBranchIDRangeBoundariesAndLocalBranches() throws Exception
+  {
+    CDOSession session = openSession();
+
+    try
+    {
+      InternalCDOBranchManager branchManager = (InternalCDOBranchManager)session.getBranchManager();
+      InternalCDOBranch mainBranch = branchManager.getMainBranch();
+      CDOBranch first = mainBranch.createBranch(getBranchName("rest-range-a")); //$NON-NLS-1$
+      CDOBranch second = mainBranch.createBranch(getBranchName("rest-range-b")); //$NON-NLS-1$
+
+      Set<Integer> exactRange = new HashSet<>();
+      int exactCount = branchManager.getBranches(first.getID(), first.getID(), branch -> exactRange.add(branch.getID()));
+      assertEquals(1, exactCount);
+      assertEquals(Set.of(first.getID()), exactRange);
+
+      Set<Integer> openEndedRange = new HashSet<>();
+      int openEndedCount = branchManager.getBranches(second.getID(), 0, branch -> openEndedRange.add(branch.getID()));
+      assertTrue(openEndedCount >= 1);
+      assertTrue(openEndedRange.contains(second.getID()));
+
+      Set<Integer> reversedRange = new HashSet<>();
+      assertEquals(0, branchManager.getBranches(second.getID(), first.getID(), branch -> reversedRange.add(branch.getID())));
+      assertTrue(reversedRange.isEmpty());
+
+      InternalCDOBranch localBranch = branchManager.createBranch(BranchLoader.NEW_LOCAL_BRANCH, getBranchName("rest-range-local"), mainBranch, 0);
+      Set<Integer> localRange = new HashSet<>();
+      int localCount = branchManager.getBranches(localBranch.getID(), localBranch.getID(), branch -> localRange.add(branch.getID()));
+      assertEquals(1, localCount);
+      assertEquals(Set.of(localBranch.getID()), localRange);
+    }
+    finally
+    {
+      closeSession(session);
+    }
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
+  public void testAuthenticatedAdministrationFailsClosedWithoutNativeOperationAuthorization() throws Exception
+  {
+    IRepository repository = getRepository();
+    assumeFalse("This test requires a repository without native operation authorizers", repository.isAuthorizingOperations()); //$NON-NLS-1$
+
+    CDORestAuthenticator authenticator = (request, addressedRepository) -> "rest-admin-test-user"; //$NON-NLS-1$
+    CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? repository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? authenticator : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    CDORestService authenticatedService = new CDORestService(provider);
+    LifecycleUtil.activate(authenticatedService);
+
+    try
+    {
+      Map<String, List<String>> headers = Map.of("Authorization", List.of("Bearer test-token")); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse createBranch = invokeWithHeaders(authenticatedService, "POST", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
+          "{\"name\":\"rest-admin-denied\",\"baseBranch\":\"MAIN\",\"baseTimestamp\":0}", "application/json", headers); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(createBranch.body(), 403, createBranch.status);
+
+      TestResponse createTag = invokeWithHeaders(authenticatedService, "POST", "/api/cdo/v1/repositories/test/tags", //$NON-NLS-1$
+          "{\"name\":\"rest-admin-denied\",\"branch\":\"MAIN\",\"timestamp\":0}", "application/json", headers); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(createTag.body(), 403, createTag.status);
+    }
+    finally
+    {
+      Exception failure = LifecycleUtil.deactivate(authenticatedService);
+      if (failure != null)
+      {
+        throw failure;
+      }
+    }
+  }
+
+  public void testReadOnlySchemaRegistry() throws Exception
+  {
+    CDOSession session = openSession();
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-schema")); //$NON-NLS-1$
+      resource.getContents().add(getModel1Factory().createCustomer());
+      resource.getContents().add(getModel2Factory().createSpecialPurchaseOrder());
+      transaction.commit();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String nsURI = getModel1Package().getNsURI();
+    String encodedNsURI = URLEncoder.encode(nsURI, StandardCharsets.UTF_8);
+    TestResponse packages = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/packages", "nsURI=" + encodedNsURI, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(packages.body(), 200, packages.status);
+    assertTrue(packages.body().contains("\"nsURI\":\"" + nsURI + "\"")); //$NON-NLS-1$
+    assertTrue(packages.body(), packages.body().contains("\"name\":\"Customer\"")); //$NON-NLS-1$
+
+    TestResponse ecore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/ecore", "nsURI=" + encodedNsURI, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(ecore.body(), 200, ecore.status);
+    assertTrue(ecore.headers.get("Content-Type").startsWith("application/ecore+xml")); //$NON-NLS-1$
+    assertTrue(ecore.body().contains(nsURI));
+
+    CDOPackageUnit unit = getRepository().getPackageRegistry().getPackageUnit(nsURI);
+    EPackage topLevelPackage = unit.getTopLevelPackageInfo().getEPackage(true);
+    Resource originalResource = topLevelPackage.eResource();
+    EObject originalContainer = topLevelPackage.eContainer();
+    ResourceSet independentResourceSet = new ResourceSetImpl();
+    independentResourceSet.setPackageRegistry(new EPackageRegistryImpl());
+    independentResourceSet.getPackageRegistry().put(EcorePackage.eNS_URI, EcorePackage.eINSTANCE);
+
+    for (CDOPackageUnit packageUnit : getRepository().getPackageRegistry().getPackageUnits())
+    {
+      String topLevelURI = packageUnit.getID();
+      if (EcorePackage.eNS_URI.equals(topLevelURI))
+      {
+        continue;
+      }
+
+      TestResponse unitEcore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/ecore", //$NON-NLS-1$
+          "nsURI=" + URLEncoder.encode(topLevelURI, StandardCharsets.UTF_8), null, null); //$NON-NLS-1$
+      assertEquals(unitEcore.body(), 200, unitEcore.status);
+      EPackage importedPackage = EMFUtil.createEPackage(topLevelURI, unitEcore.body().getBytes(StandardCharsets.UTF_8), independentResourceSet, false);
+      independentResourceSet.getPackageRegistry().put(importedPackage.getNsURI(), importedPackage);
+    }
+
+    EcoreUtil.resolveAll(independentResourceSet);
+    EPackage importedTopLevelPackage = independentResourceSet.getPackageRegistry().getEPackage(unit.getID());
+    assertNotNull(importedTopLevelPackage);
+    assertEquals(unit.getPackageInfos().length, countPackages(importedTopLevelPackage));
+
+    EPackage importedModel1 = independentResourceSet.getPackageRegistry().getEPackage(getModel1Package().getNsURI());
+    EPackage importedModel2 = independentResourceSet.getPackageRegistry().getEPackage(getModel2Package().getNsURI());
+    assertNotNull(importedModel1);
+    assertNotNull(importedModel2);
+    EClass importedPurchaseOrder = (EClass)importedModel1.getEClassifier("PurchaseOrder"); //$NON-NLS-1$
+    EClass importedSpecialPurchaseOrder = (EClass)importedModel2.getEClassifier("SpecialPurchaseOrder"); //$NON-NLS-1$
+    assertTrue(importedSpecialPurchaseOrder.getESuperTypes().contains(importedPurchaseOrder));
+    assertSame(importedModel1.getEClassifier("Address"), importedSpecialPurchaseOrder.getEStructuralFeature("shippingAddress").getEType()); //$NON-NLS-1$ //$NON-NLS-2$
+    assertSame(originalResource, topLevelPackage.eResource());
+    assertSame(originalContainer, topLevelPackage.eContainer());
+
+    for (CDOPackageUnit packageUnit : getRepository().getPackageRegistry().getPackageUnits())
+    {
+      EPackage importedPackage = independentResourceSet.getPackageRegistry().getEPackage(packageUnit.getID());
+      if (importedPackage == null)
+      {
+        continue;
+      }
+
+      for (TreeIterator<EObject> it = importedPackage.eAllContents(); it.hasNext();)
+      {
+        EObject element = it.next();
+        for (EObject reference : element.eCrossReferences())
+        {
+          assertFalse("Unresolved Ecore cross-reference " + reference, reference.eIsProxy()); //$NON-NLS-1$
+        }
+      }
+    }
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_EXTERNAL_REFS)
+  public void testExternalReferenceWithOppositeRoundTripsWithoutDereferencing() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOID orderID;
+
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-external-reference")); //$NON-NLS-1$
+      SalesOrder order = getModel1Factory().createSalesOrder();
+      resource.getContents().add(order);
+      transaction.commit();
+      orderID = CDOUtil.getCDOObject(order).cdoID();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    String uri = "https://example.org/models/customer#customer-42"; //$NON-NLS-1$
+    String operation = "{\"op\":\"set\",\"object\":\"" + idString(orderID) + "\",\"feature\":\"customer\",\"value\":{\"$uri\":\"" + uri //$NON-NLS-1$
+        + "\"}}"; //$NON-NLS-1$
+    TestResponse commit = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "{\"operations\":[" + operation + "]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(commit.body(), 200, commit.status);
+
+    CDOSession verificationSession = openSession();
+
+    try
+    {
+      CDOTransaction verification = verificationSession.openTransaction();
+      CDORevision orderRevision = verificationSession.getRevisionManager().request().getRevision(orderID, verification.getBranch().getHead());
+      CDOIDExternal externalID = (CDOIDExternal)orderRevision.data().get(getModel1Package().getSalesOrder_Customer(), 0);
+      assertEquals(uri, externalID.getURI());
+
+      TestResponse graph = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(orderID), null, null); //$NON-NLS-1$
+      assertEquals(graph.body(), 200, graph.status);
+      assertTrue(graph.body().contains("\"$uri\":\"" + uri + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+
+    CDOSession nativeSession = openSession();
+    CDOID nativeOrderID;
+    String nativeURI;
+
+    try
+    {
+      CDOTransaction transaction = nativeSession.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-external-reference-native")); //$NON-NLS-1$
+      SalesOrder order = getModel1Factory().createSalesOrder();
+      Customer customer = getModel1Factory().createCustomer();
+      Resource externalResource = new ResourceImpl(URI.createURI("urn:cdo-rest-external-native")); //$NON-NLS-1$
+      transaction.getResourceSet().getResources().add(externalResource);
+      externalResource.getContents().add(customer);
+      order.setCustomer(customer);
+      resource.getContents().add(order);
+      nativeURI = EcoreUtil.getURI(customer).toString();
+      transaction.commit();
+      nativeOrderID = CDOUtil.getCDOObject(order).cdoID();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(nativeSession);
+    }
+
+    TestResponse nativeGraph = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(nativeOrderID), null, null); //$NON-NLS-1$
+    assertEquals(nativeGraph.body(), 200, nativeGraph.status);
+    assertTrue(nativeGraph.body().contains("\"$uri\":\"" + nativeURI + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    CDOSession xrefsSession = openSession();
+
+    try
+    {
+      CDOTransaction transaction = xrefsSession.openTransaction();
+      CDOIDExternal targetID = CDOIDUtil.createExternal(nativeURI);
+      String nativeQueryString = "e" + targetID.toURIFragment() + "|" + new CDOClassifierRef(getModel1Package().getCustomer()).getURI(); //$NON-NLS-1$
+      CDOQuery nativeQuery = transaction.createQuery(CDOProtocolConstants.QUERY_LANGUAGE_XREFS, nativeQueryString);
+      List<CDOObjectReference> nativeReferences = nativeQuery.getResult(CDOObjectReference.class);
+      assertEquals(1, nativeReferences.size());
+
+      EClass sourceType = nativeReferences.get(0).getSourceReference().getEContainingClass();
+      String sourceFeature = nativeReferences.get(0).getSourceReference().getName();
+      String xrefsBody = "{\"language\":\"xrefs\",\"targets\":[{\"$uri\":\"" + nativeURI + "\",\"namespaceURI\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+          + getModel1Package().getNsURI() + "\",\"classifier\":\"Customer\"}],\"sourceReferences\":[{\"namespaceURI\":\"" //$NON-NLS-1$
+          + sourceType.getEPackage().getNsURI() + "\",\"classifier\":\"" + sourceType.getName() + "\",\"feature\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+          + sourceFeature + "\"}]}"; //$NON-NLS-1$
+      TestResponse xrefsResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", xrefsBody, "application/json"); //$NON-NLS-1$
+      assertEquals(xrefsResponse.body(), 200, xrefsResponse.status);
+      List<String> sourceIDs = readXRefSourceIDs(xrefsResponse.body());
+      assertEquals(nativeReferences.size(), sourceIDs.size());
+      assertEquals(idString(nativeOrderID), sourceIDs.get(0));
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(xrefsSession);
+    }
+  }
+
+  private static int countPackages(EPackage ePackage)
+  {
+    int count = 1;
+
+    for (EPackage subpackage : ePackage.getESubpackages())
+    {
+      count += countPackages(subpackage);
+    }
+
+    return count;
+  }
+
+  public void testLargeObjectGraphValuesExposeOnlyMetadata() throws Exception
+  {
+    byte[] content = "rest-large-object-content-\u0000\u00e9-\ud83d\ude03".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
+    String text = "rest-large-object-text-\u00e9-\ud83d\ude03"; //$NON-NLS-1$
+    CDOSession session = openSession();
+    CDOID imageID;
+    CDOID fileID;
+    CDOID multiLobID;
+    int imageVersion;
+    String lobID;
+    String clobID;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-large-object")); //$NON-NLS-1$
+      Image image = getModel3Factory().createImage();
+      image.setData(session.newBlob(content));
+      resource.getContents().add(image);
+      File file = getModel3Factory().createFile();
+      file.setName("large-object-text.txt"); //$NON-NLS-1$
+      file.setData(session.newClob(text));
+      resource.getContents().add(file);
+      MultiLob multiLob = getModel3Factory().createMultiLob();
+      multiLob.setName("multiple large objects"); //$NON-NLS-1$
+      multiLob.getBlobs().add(session.newBlob("first multi blob".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      multiLob.getBlobs().add(session.newBlob("second multi blob".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      multiLob.getClobs().add(session.newClob("multi clob \ud83d\ude03")); //$NON-NLS-1$
+      resource.getContents().add(multiLob);
+      lobID = HexUtil.bytesToHex(image.getData().getID());
+      clobID = HexUtil.bytesToHex(file.getData().getID());
+      transaction.commit();
+      imageID = CDOUtil.getCDOObject(image).cdoID();
+      fileID = CDOUtil.getCDOObject(file).cdoID();
+      multiLobID = CDOUtil.getCDOObject(multiLob).cdoID();
+      imageVersion = session.getRevisionManager().request().getRevision(imageID, transaction.getBranch().getHead()).getVersion();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    TestResponse response = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(imageID), null, null); //$NON-NLS-1$
+    assertEquals(response.body(), 200, response.status);
+    assertTrue(response.body(), response.body().contains("\"$lob\"")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"kind\":\"blob\"")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"id\":\"" + lobID + "\"")); //$NON-NLS-1$
+    assertTrue(response.body().contains("\"size\":" + content.length)); //$NON-NLS-1$
+    assertFalse(response.body().contains(HexUtil.bytesToHex(content)));
+
+    TestResponse blobDownload = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/lobs/data", //$NON-NLS-1$
+        null, null);
+    assertEquals(blobDownload.body(), 200, blobDownload.status);
+    assertEquals(Long.toString(content.length), blobDownload.headers.get("Content-Length")); //$NON-NLS-1$
+    assertEquals(Long.toString(content.length), blobDownload.headers.get("X-CDO-LOB-Size")); //$NON-NLS-1$
+    assertTrue(Arrays.equals(content, blobDownload.bytes()));
+
+    TestResponse textResponse = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(fileID), null, null); //$NON-NLS-1$
+    assertEquals(textResponse.body(), 200, textResponse.status);
+    assertTrue(textResponse.body().contains("\"kind\":\"clob\"")); //$NON-NLS-1$
+    assertTrue(textResponse.body().contains("\"id\":\"" + clobID + "\"")); //$NON-NLS-1$
+    assertTrue(textResponse.body().contains("\"size\":" + text.length())); //$NON-NLS-1$
+    assertFalse(textResponse.body().contains(text));
+
+    TestResponse clobDownload = invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(fileID) + "/lobs/data", //$NON-NLS-1$
+        null, null);
+    assertEquals(clobDownload.body(), 200, clobDownload.status);
+    assertEquals(text, clobDownload.body());
+    assertEquals(Integer.toString(text.length()), clobDownload.headers.get("X-CDO-LOB-Size")); //$NON-NLS-1$
+    assertFalse(clobDownload.headers.containsKey("Content-Length")); //$NON-NLS-1$
+
+    TestResponse historicalBlobDownload = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/lobs/data", //$NON-NLS-1$
+        "branch=MAIN&version=" + imageVersion, null, null); //$NON-NLS-1$
+
+    if (getRepository().isSupportingAudits())
+    {
+      assertEquals(historicalBlobDownload.body(), 200, historicalBlobDownload.status);
+      assertTrue(Arrays.equals(content, historicalBlobDownload.bytes()));
+    }
+    else
+    {
+      assertEquals(historicalBlobDownload.body(), 501, historicalBlobDownload.status);
+      assertTrue(historicalBlobDownload.body().contains("auditing-unsupported")); //$NON-NLS-1$
+    }
+
+    TestResponse multiBlobDownload = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(multiLobID) + "/lobs/blobs", //$NON-NLS-1$
+        "branch=MAIN&index=1", null, null); //$NON-NLS-1$
+    assertEquals(multiBlobDownload.body(), 200, multiBlobDownload.status);
+    assertTrue(Arrays.equals("second multi blob".getBytes(StandardCharsets.UTF_8), multiBlobDownload.bytes())); //$NON-NLS-1$
+    TestResponse multiClobDownload = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(multiLobID) + "/lobs/clobs", //$NON-NLS-1$
+        "branch=MAIN&index=0", null, null); //$NON-NLS-1$
+    assertEquals(multiClobDownload.body(), 200, multiClobDownload.status);
+    assertEquals("multi clob \ud83d\ude03", multiClobDownload.body()); //$NON-NLS-1$
+    assertEquals(400, invoke(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(multiLobID) + "/lobs/blobs", null, null).status); //$NON-NLS-1$
+    assertEquals(404, invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(multiLobID) + "/lobs/blobs", //$NON-NLS-1$
+        "index=99", null, null).status); //$NON-NLS-1$
+    assertEquals(400, invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/lobs/data", //$NON-NLS-1$
+        "index=0", null, null).status); //$NON-NLS-1$
+
+    byte[] uploadedBlob = new byte[2 * 1024 * 1024];
+
+    for (int i = 0; i < uploadedBlob.length; i++)
+    {
+      uploadedBlob[i] = (byte)(i * 31);
+    }
+
+    TestResponse blobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", uploadedBlob, "application/octet-stream"); //$NON-NLS-1$
+    assertEquals(blobUpload.body(), 201, blobUpload.status);
+    TestResponse duplicateBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", uploadedBlob, "application/octet-stream"); //$NON-NLS-1$
+    assertEquals(duplicateBlobUpload.body(), 201, duplicateBlobUpload.status);
+    assertEquals(readStringField(blobUpload.body(), "id"), readStringField(duplicateBlobUpload.body(), "id")); //$NON-NLS-1$
+
+    TestResponse emptyBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[0], "application/octet-stream"); //$NON-NLS-1$
+    assertEquals(emptyBlobUpload.body(), 201, emptyBlobUpload.status);
+    assertTrue(emptyBlobUpload.body().contains("\"size\":0")); //$NON-NLS-1$
+
+    byte[] stalePayload = "stale-upload-content".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
+    TestResponse staleUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", stalePayload, "application/octet-stream"); //$NON-NLS-1$
+    String staleBatch = "{\"expectedVersions\":{\"" + idString(imageID) + "\":2147483647},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
+        + setRawOperation(idString(imageID), "data", staleUpload.body()) + "]}"; //$NON-NLS-1$
+    TestResponse staleCommit = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", staleBatch, "application/json"); //$NON-NLS-1$
+    assertEquals(staleCommit.body(), 409, staleCommit.status);
+    TestResponse consumedStaleUpload = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        batch(List.of(setRawOperation(idString(imageID), "data", staleUpload.body()))), "application/json"); //$NON-NLS-1$
+    assertEquals(consumedStaleUpload.body(), 403, consumedStaleUpload.status);
+
+    String uploadedText = "REST \u03bb\u00e9 \ud83d\ude03"; //$NON-NLS-1$
+    TestResponse clobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/clob", //$NON-NLS-1$
+        uploadedText.getBytes(StandardCharsets.UTF_8), "text/plain; charset=utf-8"); //$NON-NLS-1$
+    assertEquals(clobUpload.body(), 201, clobUpload.status);
+
+    TestResponse emptyClobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/clob", new byte[0], //$NON-NLS-1$
+        "text/plain; charset=utf-8"); //$NON-NLS-1$
+    assertEquals(emptyClobUpload.body(), 201, emptyClobUpload.status);
+    assertTrue(emptyClobUpload.body().contains("\"size\":0")); //$NON-NLS-1$
+
+    String wrongKindReference = blobUpload.body().replace("\"kind\":\"blob\"", "\"kind\":\"clob\""); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse invalidLobType = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        batch(List.of(setRawOperation(idString(imageID), "data", wrongKindReference))), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(invalidLobType.body(), 422, invalidLobType.status);
+
+    TestResponse digestOnlyDownload = invoke(service(), "GET", "/api/cdo/v1/repositories/test/lobs/" + readStringField(blobUpload.body(), "id"), null, null); //$NON-NLS-1$
+    assertEquals(405, digestOnlyDownload.status);
+
+    String uploadBatch = batch(List.of(setRawOperation(idString(imageID), "data", blobUpload.body()), //$NON-NLS-1$
+        setRawOperation(idString(fileID), "data", clobUpload.body()))); //$NON-NLS-1$
+    TestResponse committed = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", uploadBatch, "application/json"); //$NON-NLS-1$
+    assertEquals(committed.body(), 200, committed.status);
+
+    String removeMultiLobValue = "{\"op\":\"remove\",\"object\":" + jsonString(idString(multiLobID)) //$NON-NLS-1$
+        + ",\"feature\":\"blobs\",\"index\":0}"; //$NON-NLS-1$
+    TestResponse removedMultiLobValue = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        batch(List.of(removeMultiLobValue)), "application/json"); //$NON-NLS-1$
+    assertEquals(removedMultiLobValue.body(), 200, removedMultiLobValue.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction();
+      Image verifiedImage = (Image)CDOUtil.getEObject(verify.getObject(imageID));
+      File verifiedFile = (File)CDOUtil.getEObject(verify.getObject(fileID));
+      MultiLob verifiedMultiLob = (MultiLob)CDOUtil.getEObject(verify.getObject(multiLobID));
+      assertTrue(Arrays.equals(uploadedBlob, verifiedImage.getData().getBytes()));
+      assertEquals(readStringField(blobUpload.body(), "id"), HexUtil.bytesToHex(verifiedImage.getData().getID())); //$NON-NLS-1$
+      assertEquals(uploadedText, verifiedFile.getData().getString());
+      assertEquals(readStringField(clobUpload.body(), "id"), HexUtil.bytesToHex(verifiedFile.getData().getID())); //$NON-NLS-1$
+      assertEquals(1, verifiedMultiLob.getBlobs().size());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  public void testLargeObjectUploadLimit() throws Exception
+  {
+    CDORestService limitedService = createLobLimitService(1, CDORestConfiguration.UNLIMITED);
+
+    try
+    {
+      TestResponse response = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[2], //$NON-NLS-1$
+          "application/octet-stream"); //$NON-NLS-1$
+      assertEquals(response.body(), 413, response.status);
+      assertEquals("lob-upload-limit", readStringField(response.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(limitedService);
+    }
+  }
+
+  public void testLargeObjectStagedAggregateLimit() throws Exception
+  {
+    CDORestService limitedService = createLobLimitService(CDORestConfiguration.UNLIMITED, 1);
+
+    try
+    {
+      TestResponse first = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
+          "application/octet-stream"); //$NON-NLS-1$
+      assertEquals(first.body(), 201, first.status);
+
+      TestResponse second = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 2 }, //$NON-NLS-1$
+          "application/octet-stream"); //$NON-NLS-1$
+      assertEquals(second.body(), 413, second.status);
+      assertEquals("lob-staging-limit", readStringField(second.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(limitedService);
+    }
+  }
+
+  private CDORestService createLobLimitService(long maxUploadBytes, long maxStagedBytes)
+  {
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setMaxLobUploadBytes(maxUploadBytes);
+    configuration.setMaxStagedLobBytes(maxStagedBytes);
+    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
+    LifecycleUtil.activate(limitedService);
+    return limitedService;
+  }
+
+  public void testRepeatedLargeObjectStorageLimitFailuresDoNotExhaustBudget() throws Exception
+  {
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setMaxLobStorageBytes(4);
+    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(limitedService);
+
+      for (int i = 0; i < 3; i++)
+      {
+        TestResponse rejected = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[5], //$NON-NLS-1$
+            "application/octet-stream"); //$NON-NLS-1$
+        assertEquals(rejected.body(), 413, rejected.status);
+        assertEquals("lob-storage-limit", readStringField(rejected.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+      }
+
+      TestResponse accepted = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
+          "application/octet-stream"); //$NON-NLS-1$
+      assertEquals(accepted.body(), 201, accepted.status);
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(limitedService);
+    }
+  }
+
+  public void testBoundedCommitHistory() throws Exception
+  {
+    CDOSession session = openSession();
+    List<Long> timestamps = new ArrayList<>();
+
+    try
+    {
+      for (int i = 0; i < 4; i++)
+      {
+        CDOTransaction transaction = session.openTransaction();
+        transaction.createResource(getResourcePath("/rest-commit-history-" + i)); //$NON-NLS-1$
+        transaction.setCommitComment("rest-history-" + i); //$NON-NLS-1$
+        transaction.commit();
+        timestamps.add(Long.valueOf(getRepository().getCommitInfoManager().getLastCommit()));
+        transaction.close();
+      }
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    long commitTime = timestamps.get(timestamps.size() - 1).longValue();
+    TestResponse history = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", "branch=MAIN&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(history.body(), 200, history.status);
+    assertTrue(history.body().contains("\"timestamp\":" + commitTime)); //$NON-NLS-1$
+    assertTrue(history.body().contains("\"branchID\":0")); //$NON-NLS-1$
+    assertTrue(history.body().contains("\"comment\":\"rest-history-3\"")); //$NON-NLS-1$
+    List<Long> firstPage = getCommitTimestamps(history.body());
+    assertEquals(List.of(timestamps.get(3), timestamps.get(2)), firstPage);
+    Matcher nextBefore = Pattern.compile("\\\"nextBefore\\\"\\s*:\\s*(\\d+)").matcher(history.body()); //$NON-NLS-1$
+    assertTrue(history.body(), nextBefore.find());
+
+    TestResponse secondPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=MAIN&from=" + timestamps.get(0) + "&before=" + nextBefore.group(1) + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(secondPage.body(), 200, secondPage.status);
+    assertEquals(List.of(timestamps.get(1), timestamps.get(0)), getCommitTimestamps(secondPage.body()));
+    assertFalse(secondPage.body(), secondPage.body().contains("nextBefore")); //$NON-NLS-1$
+
+    TestResponse fromPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=MAIN&from=" + timestamps.get(1) + "&limit=2", null, null); //$NON-NLS-1$
+    assertEquals(fromPage.body(), 200, fromPage.status);
+    assertEquals(List.of(timestamps.get(3), timestamps.get(2)), getCommitTimestamps(fromPage.body()));
+    Matcher fromNextBefore = Pattern.compile("\\\"nextBefore\\\"\\s*:\\s*(\\d+)").matcher(fromPage.body()); //$NON-NLS-1$
+    assertTrue(fromNextBefore.find());
+    TestResponse fromLastPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=MAIN&from=" + timestamps.get(1) + "&before=" + fromNextBefore.group(1) + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(fromLastPage.body(), 200, fromLastPage.status);
+    assertEquals(List.of(timestamps.get(1)), getCommitTimestamps(fromLastPage.body()));
+    assertFalse(fromLastPage.body().contains("nextBefore")); //$NON-NLS-1$
+
+    TestResponse commit = invoke(service(), "GET", "/api/cdo/v1/repositories/test/commits/" + commitTime, null, null); //$NON-NLS-1$
+    assertEquals(commit.body(), 200, commit.status);
+    assertTrue(commit.body().contains("\"timestamp\":" + commitTime)); //$NON-NLS-1$
+    assertTrue(commit.body().contains("\"comment\":\"rest-history-3\"")); //$NON-NLS-1$
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testObjectRevisionHistoryAndComparisonCommit() throws Exception
+  {
+    assertTrue(getRepository().isSupportingAudits());
+    assertTrue(getRepository().isSupportingBranches());
+
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOBranch reviewBranch;
+    CDOBranch applyBranch;
+    CDORevision firstRevision;
+    CDORevision originRevision;
+    CDORevision destinationRevision;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-object-revision-comparison")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("Origin name"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      transaction.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      firstRevision = session.getRevisionManager().request().getRevision(customerID, transaction.getBranch().getHead());
+      customer.setName("Origin name v2"); //$NON-NLS-1$
+      transaction.commit();
+      originRevision = session.getRevisionManager().request().getRevision(customerID, transaction.getBranch().getHead());
+      reviewBranch = transaction.getBranch().createBranch(getBranchName("rest-object-comparison"), originRevision.getTimeStamp()); //$NON-NLS-1$
+      transaction.close();
+
+      CDOTransaction review = session.openTransaction(reviewBranch);
+      Customer changedCustomer = (Customer)CDOUtil.getEObject(review.getObject(customerID));
+      changedCustomer.setName("Destination name"); //$NON-NLS-1$
+      review.commit();
+      destinationRevision = session.getRevisionManager().request().getRevision(customerID, reviewBranch.getHead());
+      review.close();
+      applyBranch = session.getBranchManager().getMainBranch().createBranch(getBranchName("rest-object-apply"), originRevision.getTimeStamp()); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
+    TestResponse history = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
+        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$
+    assertEquals(history.body(), 200, history.status);
+    List<Map<String, Object>> firstHistoryPage = readRevisionEntries(history.body());
+    assertEquals(1, firstHistoryPage.size());
+    assertEquals(reviewBranch.getPathName(), firstHistoryPage.get(0).get("branch")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(destinationRevision.getVersion()), firstHistoryPage.get(0).get("version")); //$NON-NLS-1$
+    assertTrue(readBooleanField(history.body(), "hasMore")); //$NON-NLS-1$
+    String historyCursor = readStringField(history.body(), "nextCursor"); //$NON-NLS-1$
+
+    TestResponse secondHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
+        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(historyCursor), null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(secondHistoryPage.body(), 200, secondHistoryPage.status);
+    List<Map<String, Object>> secondEntries = readRevisionEntries(secondHistoryPage.body());
+    assertEquals(1, secondEntries.size());
+    assertEquals("MAIN", secondEntries.get(0).get("branch")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(originRevision.getVersion()), secondEntries.get(0).get("version")); //$NON-NLS-1$
+    assertTrue(readBooleanField(secondHistoryPage.body(), "hasMore")); //$NON-NLS-1$
+
+    TestResponse thirdHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
+        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(readStringField(secondHistoryPage.body(), "nextCursor")), //$NON-NLS-1$ //$NON-NLS-2$
+        null, null);
+    assertEquals(thirdHistoryPage.body(), 200, thirdHistoryPage.status);
+    List<Map<String, Object>> thirdEntries = readRevisionEntries(thirdHistoryPage.body());
+    assertEquals(1, thirdEntries.size());
+    assertEquals("MAIN", thirdEntries.get(0).get("branch")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(firstRevision.getVersion()), thirdEntries.get(0).get("version")); //$NON-NLS-1$
+    assertFalse(readBooleanField(thirdHistoryPage.body(), "hasMore")); //$NON-NLS-1$
+
+    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + originRevision.getVersion(), //$NON-NLS-1$
+        "branch=MAIN&metadata=all", null, null); //$NON-NLS-1$
+    assertEquals(originGraph.body(), 200, originGraph.status);
+    assertTrue(originGraph.body().contains("Origin name")); //$NON-NLS-1$
+
+    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + destinationRevision.getVersion(), //$NON-NLS-1$
+        "branch=" + encode(reviewBranch.getPathName()) + "&metadata=all", null, null); //$NON-NLS-1$
+    assertEquals(destinationGraph.body(), 200, destinationGraph.status);
+    assertTrue(destinationGraph.body().contains("Destination name")); //$NON-NLS-1$
+
+    String comparisonQuery = "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
+        + "&destinationVersion=" + destinationRevision.getVersion(); //$NON-NLS-1$
+    TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
+    assertEquals(comparison.body(), 200, comparison.status);
+    assertTrue(readBooleanField(comparison.body(), "executable")); //$NON-NLS-1$
+    String changeDocument = extractChangeDocument(comparison.body());
+    assertTrue(changeDocument.contains("\"expectedVersions\"")); //$NON-NLS-1$
+    assertTrue(changeDocument.contains("\"operations\"")); //$NON-NLS-1$
+    assertTrue(comparison.body().contains("Destination name")); //$NON-NLS-1$
+
+    CDORestConfiguration responseLimitedConfiguration = new CDORestConfiguration();
+    responseLimitedConfiguration.setMaxCalculationResponseBytes(32);
+    CDORestService responseLimitedService = new CDORestService(Map.of("test", getRepository()), responseLimitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(responseLimitedService);
+      TestResponse responseLimited = invokeWithQuery(responseLimitedService, "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
+      assertEquals(responseLimited.body(), 200, responseLimited.status);
+      assertFalse(readBooleanField(responseLimited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(responseLimited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(responseLimited.body(), "limitations").contains("document-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(responseLimitedService);
+    }
+
+    CDORestConfiguration workLimitedConfiguration = new CDORestConfiguration();
+    workLimitedConfiguration.setMaxProcessingWork(1);
+    CDORestService workLimitedService = new CDORestService(Map.of("test", getRepository()), workLimitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(workLimitedService);
+      TestResponse workLimited = invokeWithQuery(workLimitedService, "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
+      assertEquals(workLimited.body(), 200, workLimited.status);
+      assertFalse(readBooleanField(workLimited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(workLimited.body(), "limitations").contains("processing-work-limit")); //$NON-NLS-1$
+      assertTrue(workLimited.body(), workLimited.body().contains("\"timestamp\":" + originRevision.getTimeStamp())); //$NON-NLS-1$
+      assertTrue(workLimited.body(), workLimited.body().contains("\"timestamp\":" + destinationRevision.getTimeStamp())); //$NON-NLS-1$
+
+      String unknownRevisionQuery = "originBranch=MAIN&originVersion=" + Integer.MAX_VALUE + "&destinationBranch=" //$NON-NLS-1$
+          + encode(reviewBranch.getPathName()) + "&destinationVersion=" + destinationRevision.getVersion(); //$NON-NLS-1$
+      TestResponse unknownRevision = invokeWithQuery(workLimitedService, "GET", objectPath + "/compare", unknownRevisionQuery, null, null); //$NON-NLS-1$
+      assertEquals(404, unknownRevision.status);
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(workLimitedService);
+    }
+
+    CDORestConfiguration fullResponseLimit = new CDORestConfiguration();
+    fullResponseLimit.setMaxCalculationResponseBytes(changeDocument.getBytes(StandardCharsets.UTF_8).length + 1);
+    CDORestService fullResponseLimitedService = new CDORestService(Map.of("test", getRepository()), fullResponseLimit); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(fullResponseLimitedService);
+      TestResponse responseTooLarge = invokeWithQuery(fullResponseLimitedService, "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
+      assertEquals(responseTooLarge.body(), 200, responseTooLarge.status);
+      assertFalse(readBooleanField(responseTooLarge.body(), "executable")); //$NON-NLS-1$
+      assertTrue(responseTooLarge.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(responseTooLarge.body(), "limitations").contains("calculation-response-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(fullResponseLimitedService);
+    }
+
+    CDORestConfiguration requestBodyLimit = new CDORestConfiguration();
+    requestBodyLimit.setMaxRequestBytes(32);
+    CDORestService requestBodyLimitedService = new CDORestService(Map.of("test", getRepository()), requestBodyLimit); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(requestBodyLimitedService);
+      TestResponse notDirectlyApplicable = invokeWithQuery(requestBodyLimitedService, "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
+      assertEquals(notDirectlyApplicable.body(), 200, notDirectlyApplicable.status);
+      assertFalse(readBooleanField(notDirectlyApplicable.body(), "executable")); //$NON-NLS-1$
+      assertTrue(notDirectlyApplicable.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(notDirectlyApplicable.body(), "limitations").contains("document-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(requestBodyLimitedService);
+    }
+
+    String reverseQuery = "originBranch=" + encode(reviewBranch.getPathName()) + "&originVersion=" + destinationRevision.getVersion() //$NON-NLS-1$
+        + "&destinationBranch=MAIN&destinationVersion=" + originRevision.getVersion(); //$NON-NLS-1$
+    TestResponse reverse = invokeWithQuery(service(), "GET", objectPath + "/compare", reverseQuery, null, null); //$NON-NLS-1$
+    assertEquals(reverse.body(), 200, reverse.status);
+    assertTrue(reverse.body().contains("Origin name v2")); //$NON-NLS-1$
+
+    TestResponse unchanged = invokeWithQuery(service(), "GET", objectPath + "/compare", //$NON-NLS-1$
+        "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=MAIN&destinationVersion=" //$NON-NLS-1$ //$NON-NLS-2$
+            + originRevision.getVersion(),
+        null, null);
+    assertEquals(unchanged.body(), 200, unchanged.status);
+    assertFalse(readBooleanField(unchanged.body(), "executable")); //$NON-NLS-1$
+    assertTrue(unchanged.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+    assertTrue(readStringArrayField(unchanged.body(), "limitations").contains("no-changes")); //$NON-NLS-1$
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$
+    assertEquals(comparison.body() + " Applied: " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      Customer verifiedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      assertEquals("Destination name", verifiedCustomer.getName()); //$NON-NLS-1$
+      assertEquals(customerID, CDOUtil.getCDOObject(verifiedCustomer).cdoID());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @SuppressWarnings("restriction")
+  public void testUnlimitedOperationCountHasNoFormerThousandOperationFallback()
+  {
+    ChangeDocument document = new ChangeDocument();
+
+    for (int i = 0; i < 1001; i++)
+    {
+      document.addOperation(CDORestConfiguration.UNLIMITED, "op", "set", "object", Integer.toString(i)); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
+    assertEquals(1001, document.getOperations().size());
+    assertFalse(document.isOperationLimitExceeded());
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_BRANCHING })
+  @SuppressWarnings("restriction")
+  public void testDetachClosureStopsAtAggregateWorkBudget() throws Exception
+  {
+    CDOSession session = openSession();
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-planner-detach-budget")); //$NON-NLS-1$
+      Company company = getModel1Factory().createCompany();
+      resource.getContents().add(company);
+      List<Customer> customers = new ArrayList<>();
+
+      for (int i = 0; i < 64; i++)
+      {
+        Customer customer = getModel1Factory().createCustomer();
+        company.getCustomers().add(customer);
+        customers.add(customer);
+      }
+
+      transaction.commit();
+      Map<CDOID, InternalCDORevision> revisions = new HashMap<>();
+      InternalCDORevision companyRevision = (InternalCDORevision)CDOUtil.getCDOObject(company).cdoRevision();
+      revisions.put(companyRevision.getID(), companyRevision);
+
+      for (Customer customer : customers)
+      {
+        InternalCDORevision revision = (InternalCDORevision)CDOUtil.getCDOObject(customer).cdoRevision();
+        revisions.put(revision.getID(), revision);
+      }
+
+      List<CDOIDAndVersion> detached = List.of(CDOIDUtil.createIDAndVersion(companyRevision.getID(), companyRevision.getVersion()));
+      CDOChangeSetData goalData = CDORevisionUtil.createChangeSetData(Collections.emptyList(), Collections.emptyList(), detached);
+      CDOChangeSetData expectedGoalData = goalData.copy();
+      Map<CDOID, InternalCDORevision> expectedRevisions = new HashMap<>();
+
+      for (Map.Entry<CDOID, InternalCDORevision> entry : revisions.entrySet())
+      {
+        expectedRevisions.put(entry.getKey(), entry.getValue().copy());
+      }
+
+      CDOID expectedRootID = companyRevision.getID();
+      int expectedRootVersion = companyRevision.getVersion();
+      long expectedRootTimeStamp = companyRevision.getTimeStamp();
+      EStructuralFeature customersFeature = ((EClass)getModel1Package().getEClassifier("Company")).getEStructuralFeature("customers"); //$NON-NLS-1$ //$NON-NLS-2$
+      Object[] expectedRootCustomers = companyRevision.data().toArray(customersFeature);
+      int[] providerLookups = { 0 };
+
+      CDORevisionProvider provider = id -> {
+        ++providerLookups[0];
+        return revisions.get(id);
+      };
+
+      int[] preparedRevisions = { 0 };
+      RestWorkBudget workBudget = new RestWorkBudget(10);
+
+      try
+      {
+        MergeApplicationPlanner.plan(goalData, provider, provider, provider, revisions.keySet(), transaction.getBranch().getHead(), (revision, features) -> {
+          ++preparedRevisions[0];
+          return revision.copy();
+        }, workBudget);
+
+        fail("Expected the aggregate work budget to stop detach-closure discovery"); //$NON-NLS-1$
+      }
+      catch (RestWorkBudget.LimitExceededException ex)
+      {
+        assertEquals("processing-work-limit", ex.getLimitation()); //$NON-NLS-1$
+      }
+
+      assertEquals(expectedGoalData.getNewObjects(), goalData.getNewObjects());
+      assertEquals(expectedGoalData.getChangedObjects(), goalData.getChangedObjects());
+      assertEquals(expectedGoalData.getDetachedObjects(), goalData.getDetachedObjects());
+      assertEquals(expectedRootID, revisions.get(expectedRootID).getID());
+      assertEquals(expectedRootVersion, revisions.get(expectedRootID).getVersion());
+      assertEquals(expectedRootTimeStamp, revisions.get(expectedRootID).getTimeStamp());
+      assertEquals(Arrays.asList(expectedRootCustomers), Arrays.asList(revisions.get(expectedRootID).data().toArray(customersFeature)));
+
+      for (Map.Entry<CDOID, InternalCDORevision> entry : expectedRevisions.entrySet())
+      {
+        InternalCDORevision actual = revisions.get(entry.getKey());
+        InternalCDORevision expected = entry.getValue();
+        assertEquals(expected.getID(), actual.getID());
+        assertEquals(expected.getVersion(), actual.getVersion());
+        assertEquals(expected.getTimeStamp(), actual.getTimeStamp());
+        assertEquals(expected.data().getContainerID(), actual.data().getContainerID());
+        assertEquals(expected.data().getContainerFeatureID(), actual.data().getContainerFeatureID());
+      }
+
+      assertTrue(providerLookups[0] < revisions.size());
+      assertEquals(1, preparedRevisions[0]);
+      assertTrue(workBudget.getConsumed() <= workBudget.getMaximum());
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testMergeDetachCollectionLimitReturnsNonExecutableResult() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID rootID;
+    CDOID resourceID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-lazy-target-fallback-limit")); //$NON-NLS-1$
+      ContainmentObject root = getModel6Factory().createContainmentObject();
+      ContainmentObject child = getModel6Factory().createContainmentObject();
+
+      for (int i = 0; i < 4; i++)
+      {
+        child.getContainmentList().add(getModel6Factory().createContainmentObject());
+      }
+
+      root.getContainmentList().add(child);
+      resource.getContents().add(root);
+      long baseTimeStamp = setup.commit().getTimeStamp();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      rootID = CDOUtil.getCDOObject(root).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-lazy-target-fallback-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-lazy-target-fallback-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().remove(source.getObject(rootID));
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+      targetTimeStamp = baseTimeStamp;
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setMaxCollectionLimit(1);
+    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(limitedService);
+      String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+          + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+      TestResponse limited = invokeWithQuery(limitedService, "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+      assertEquals(limited.body(), 200, limited.status);
+      assertFalse(readBooleanField(limited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(limited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(limited.body(), "limitations").contains("collection-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(limitedService);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testExplicitDetachIncludesPersistedContainerPrecondition() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID orderID;
+    CDOID detailID;
+    CDOBranch destinationBranch;
+    long originTimeStamp;
+    long destinationTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-explicit-detach-dependency")); //$NON-NLS-1$
+      SalesOrder order = getModel1Factory().createSalesOrder();
+      OrderDetail detail = getModel1Factory().createOrderDetail();
+      detail.setOrder(order);
+      resource.getContents().add(order);
+      setup.commit();
+      orderID = CDOUtil.getCDOObject(order).cdoID();
+      detailID = CDOUtil.getCDOObject(detail).cdoID();
+      originTimeStamp = setup.getBranch().getHead().getTimeStamp();
+      destinationBranch = setup.getBranch().createBranch(getBranchName("rest-explicit-detach-destination"), originTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction destination = session.openTransaction(destinationBranch);
+      OrderDetail detachedDetail = (OrderDetail)CDOUtil.getEObject(destination.getObject(detailID));
+      detachedDetail.setOrder(null);
+      destinationTimeStamp = destination.commit().getTimeStamp();
+      destination.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "originBranch=MAIN&originTimestamp=" + originTimeStamp + "&destinationBranch=" //$NON-NLS-1$
+        + encode(destinationBranch.getPathName()) + "&destinationTimestamp=" + destinationTimeStamp; //$NON-NLS-1$
+    TestResponse changeSet = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+    assertEquals(changeSet.body(), 200, changeSet.status);
+    assertTrue(changeSet.body(), readBooleanField(changeSet.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(changeSet.body());
+    assertTrue(document, hasExpectedVersion(document, detailID, "MAIN", 1)); //$NON-NLS-1$
+    assertTrue(document, hasExpectedVersion(document, orderID, "MAIN", 1)); //$NON-NLS-1$
+    assertTrue(document, document.contains("\"op\":\"detach\",\"object\":\"" + idString(detailID) + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  @SuppressWarnings("deprecation")
+  public void testContainmentOwnerContextsUseSelectedBranchPoints() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID previousOwnerID;
+    CDOID prospectiveOwnerID;
+    CDOID customerID;
+    CDOBranch originBranch;
+    CDOBranch destinationBranch;
+    CDOBranch historicalApplyBranch;
+    long baseTimeStamp;
+    long originTimeStamp;
+    long destinationTimeStamp;
+    int destinationCustomerVersion;
+    int selectedPreviousOwnerVersion;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-containment-owner-contexts")); //$NON-NLS-1$
+      Company previousOwner = getModel1Factory().createCompany();
+      previousOwner.setName("previous-owner"); //$NON-NLS-1$
+      Company prospectiveOwner = getModel1Factory().createCompany();
+      prospectiveOwner.setName("prospective-owner"); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("moving-customer"); //$NON-NLS-1$
+      previousOwner.getCustomers().add(customer);
+      resource.getContents().add(previousOwner);
+      resource.getContents().add(prospectiveOwner);
+      baseTimeStamp = setup.commit().getTimeStamp();
+      previousOwnerID = CDOUtil.getCDOObject(previousOwner).cdoID();
+      prospectiveOwnerID = CDOUtil.getCDOObject(prospectiveOwner).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      originBranch = setup.getBranch().createBranch(getBranchName("rest-containment-origin"), baseTimeStamp); //$NON-NLS-1$
+      destinationBranch = setup.getBranch().createBranch(getBranchName("rest-containment-destination"), baseTimeStamp); //$NON-NLS-1$
+      historicalApplyBranch = setup.getBranch().createBranch(getBranchName("rest-containment-historical-apply"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction origin = session.openTransaction(originBranch);
+      Company selectedPreviousOwner = (Company)CDOUtil.getEObject(origin.getObject(previousOwnerID));
+      selectedPreviousOwner.setCity("selected-origin-state"); //$NON-NLS-1$
+      originTimeStamp = origin.commit().getTimeStamp();
+      selectedPreviousOwnerVersion = CDOUtil.getCDOObject(selectedPreviousOwner).cdoRevision().getVersion();
+      Customer inheritedCustomer = (Customer)CDOUtil.getEObject(origin.getObject(customerID));
+      assertEquals("MAIN", CDOUtil.getCDOObject(inheritedCustomer).cdoRevision().getBranch().getPathName()); //$NON-NLS-1$
+      assertEquals(originBranch.getPathName(), CDOUtil.getCDOObject(selectedPreviousOwner).cdoRevision().getBranch().getPathName());
+      assertTrue(
+          CDOUtil.getCDOObject(selectedPreviousOwner).cdoRevision().getTimeStamp() > CDOUtil.getCDOObject(inheritedCustomer).cdoRevision().getTimeStamp());
+      origin.close();
+
+      CDOTransaction destination = session.openTransaction(destinationBranch);
+      Company destinationPreviousOwner = (Company)CDOUtil.getEObject(destination.getObject(previousOwnerID));
+      Company destinationProspectiveOwner = (Company)CDOUtil.getEObject(destination.getObject(prospectiveOwnerID));
+      Customer destinationCustomer = (Customer)CDOUtil.getEObject(destination.getObject(customerID));
+      destinationPreviousOwner.getCustomers().remove(destinationCustomer);
+      destinationProspectiveOwner.getCustomers().add(destinationCustomer);
+      destinationTimeStamp = destination.commit().getTimeStamp();
+      destinationCustomerVersion = CDOUtil.getCDOObject(destinationCustomer).cdoRevision().getVersion();
+      destination.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
+    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/1", "branch=MAIN&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(originGraph.body(), 200, originGraph.status);
+    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + destinationCustomerVersion,
+        "branch=" + encode(destinationBranch.getPathName()) + "&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(destinationGraph.body(), 200, destinationGraph.status);
+    String compareQuery = "originBranch=MAIN&originVersion=1&destinationBranch=" //$NON-NLS-1$
+        + encode(destinationBranch.getPathName()) + "&destinationVersion=" + destinationCustomerVersion; //$NON-NLS-1$
+    TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", compareQuery, null, null); //$NON-NLS-1$
+    assertEquals(comparison.body(), 200, comparison.status);
+    assertTrue(comparison.body(), readBooleanField(comparison.body(), "executable")); //$NON-NLS-1$
+    String changeDocument = extractChangeDocument(comparison.body());
+    assertTrue(changeDocument, hasExpectedVersion(changeDocument, previousOwnerID, "MAIN", 1)); //$NON-NLS-1$
+    assertTrue(changeDocument, hasExpectedVersion(changeDocument, prospectiveOwnerID, "MAIN", 1)); //$NON-NLS-1$
+
+    TestResponse historicalApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(historicalApplyBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$
+    assertEquals(historicalApply.body(), 200, historicalApply.status);
+
+    CDOSession historicalVerifySession = openSession();
+
+    try
+    {
+      CDOTransaction historicalVerify = historicalVerifySession.openTransaction(historicalApplyBranch);
+      Company historicalProspectiveOwner = (Company)CDOUtil.getEObject(historicalVerify.getObject(prospectiveOwnerID));
+      Customer historicalCustomer = (Customer)CDOUtil.getEObject(historicalVerify.getObject(customerID));
+      assertTrue(historicalProspectiveOwner.getCustomers().contains(historicalCustomer));
+      historicalVerify.close();
+    }
+    finally
+    {
+      closeSession(historicalVerifySession);
+    }
+
+    String changeSetQuery = "originBranch=" + encode(originBranch.getPathName()) + "&originTimestamp=" + originTimeStamp //$NON-NLS-1$
+        + "&destinationBranch=" + encode(destinationBranch.getPathName()) + "&destinationTimestamp=" + destinationTimeStamp; //$NON-NLS-1$
+    TestResponse changeSet = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", changeSetQuery, null, null); //$NON-NLS-1$
+    assertEquals(changeSet.body(), 200, changeSet.status);
+    assertTrue(changeSet.body(), readBooleanField(changeSet.body(), "executable")); //$NON-NLS-1$
+    String changeSetDocument = extractChangeDocument(changeSet.body());
+    // The prospective owner's list delta already carries the moved child, so the child's duplicate container operation
+    // is parent-covered.
+    assertTrue(changeSetDocument, hasExpectedVersion(changeSetDocument, previousOwnerID, originBranch.getPathName(), selectedPreviousOwnerVersion));
+    assertTrue(changeSetDocument, hasExpectedVersion(changeSetDocument, prospectiveOwnerID, "MAIN", 1)); //$NON-NLS-1$
+
+    CDOSession laterOwnerSession = openSession();
+
+    try
+    {
+      CDOTransaction laterMain = laterOwnerSession.openTransaction();
+      Company laterMainPreviousOwner = (Company)CDOUtil.getEObject(laterMain.getObject(previousOwnerID));
+      laterMainPreviousOwner.setCity("later-main-state"); //$NON-NLS-1$
+      laterMain.commit();
+      laterMain.close();
+
+      CDOTransaction laterOrigin = laterOwnerSession.openTransaction(originBranch);
+      Company laterPreviousOwner = (Company)CDOUtil.getEObject(laterOrigin.getObject(previousOwnerID));
+      laterPreviousOwner.setCity("later-origin-state"); //$NON-NLS-1$
+      laterOrigin.commit();
+      laterOrigin.close();
+
+      CDOTransaction laterDestination = laterOwnerSession.openTransaction(destinationBranch);
+      Company laterProspectiveOwner = (Company)CDOUtil.getEObject(laterDestination.getObject(prospectiveOwnerID));
+      laterProspectiveOwner.setCity("later-destination-state"); //$NON-NLS-1$
+      laterDestination.commit();
+      laterDestination.close();
+    }
+    finally
+    {
+      closeSession(laterOwnerSession);
+    }
+
+    List<String> historicalOwnerPermissions = new ArrayList<>();
+    Set<CDOID> deniedHistoricalOwnerIDs = new HashSet<>();
+
+    IPermissionManager historicalPermissionPolicy = new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        if (previousOwnerID.equals(revision.getID()) || prospectiveOwnerID.equals(revision.getID()))
+        {
+          boolean historicalOrigin = "MAIN".equals(securityContext.getBranch().getPathName()) && securityContext.getTimeStamp() == baseTimeStamp; //$NON-NLS-1$
+          boolean historicalDestination = prospectiveOwnerID.equals(revision.getID())
+              && destinationBranch.getPathName().equals(securityContext.getBranch().getPathName()) && securityContext.getTimeStamp() == destinationTimeStamp;
+          boolean historical = previousOwnerID.equals(revision.getID()) && historicalOrigin
+              || prospectiveOwnerID.equals(revision.getID()) && (historicalOrigin || historicalDestination);
+          boolean readable = historical && !deniedHistoricalOwnerIDs.contains(revision.getID());
+          historicalOwnerPermissions.add(idString(revision.getID()) + "@" + revision.getBranch().getPathName() + ":" //$NON-NLS-1$ //$NON-NLS-2$
+              + revision.getVersion() + "/" + securityContext.getBranch().getPathName() + "@" + securityContext.getTimeStamp() + "=" //$NON-NLS-1$ //$NON-NLS-2$
+              + (readable ? "READ" : "NONE")); //$NON-NLS-1$
+          return readable ? CDOPermission.READ : CDOPermission.NONE;
+        }
+
+        return CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession permissionSession)
+      {
+        return getPermission(revision, securityContext, permissionSession.getUserID());
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession permissionSession, Set<? extends Object> rules)
+      {
+        return false;
+      }
+
+      @Override
+      public void validateUserID(String userID)
+      {
+      }
+    };
+
+    int historicalPreviousOwnerVersion;
+    int historicalProspectiveOwnerOriginVersion;
+    int historicalProspectiveOwnerVersion;
+    CDOSession policySession = openSession();
+
+    try
+    {
+      CDOBranch mainBranch = policySession.getBranchManager().getMainBranch();
+      CDOBranchPoint historicalOriginPoint = mainBranch.getPoint(baseTimeStamp);
+      CDORevision historicalPreviousOwner = policySession.getRevisionManager().request().getRevision(previousOwnerID, historicalOriginPoint);
+      CDORevision currentPreviousOwner = policySession.getRevisionManager().request().getRevision(previousOwnerID, mainBranch.getHead());
+      CDORevision historicalProspectiveOwnerAtOrigin = policySession.getRevisionManager().request().getRevision(prospectiveOwnerID, historicalOriginPoint);
+      CDORevision historicalProspectiveOwner = policySession.getRevisionManager().request().getRevision(prospectiveOwnerID,
+          destinationBranch.getPoint(destinationTimeStamp));
+      CDORevision currentProspectiveOwner = policySession.getRevisionManager().request().getRevision(prospectiveOwnerID, destinationBranch.getHead());
+      historicalPreviousOwnerVersion = historicalPreviousOwner.getVersion();
+      historicalProspectiveOwnerOriginVersion = historicalProspectiveOwnerAtOrigin.getVersion();
+      historicalProspectiveOwnerVersion = historicalProspectiveOwner.getVersion();
+      assertEquals(CDOPermission.READ, historicalPermissionPolicy.getPermission(historicalPreviousOwner, historicalOriginPoint, "test")); //$NON-NLS-1$
+      assertEquals(CDOPermission.NONE, historicalPermissionPolicy.getPermission(currentPreviousOwner, mainBranch.getHead(), "test")); //$NON-NLS-1$
+      assertEquals(CDOPermission.READ, historicalPermissionPolicy.getPermission(historicalProspectiveOwnerAtOrigin, historicalOriginPoint, "test")); //$NON-NLS-1$
+      assertEquals(CDOPermission.READ,
+          historicalPermissionPolicy.getPermission(historicalProspectiveOwner, destinationBranch.getPoint(destinationTimeStamp), "test")); //$NON-NLS-1$
+      assertEquals(CDOPermission.NONE, historicalPermissionPolicy.getPermission(currentProspectiveOwner, destinationBranch.getHead(), "test")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(), historicalOwnerPermissions
+          .contains(idString(previousOwnerID) + "@MAIN:" + historicalPreviousOwner.getVersion() + "/MAIN@" + baseTimeStamp + "=READ")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(),
+          historicalOwnerPermissions.contains(idString(currentPreviousOwner.getID()) + "@MAIN:" + currentPreviousOwner.getVersion() + "/MAIN@" //$NON-NLS-1$
+              + mainBranch.getHead().getTimeStamp() + "=NONE")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(), historicalOwnerPermissions.contains(idString(prospectiveOwnerID) + "@" //$NON-NLS-1$
+          + destinationBranch.getPathName() + ":" + historicalProspectiveOwner.getVersion() + "/" + destinationBranch.getPathName() + "@" //$NON-NLS-1$ //$NON-NLS-2$
+          + destinationTimeStamp + "=READ")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(), historicalOwnerPermissions.contains(idString(currentProspectiveOwner.getID()) + "@" //$NON-NLS-1$
+          + destinationBranch.getPathName() + ":" + currentProspectiveOwner.getVersion() + "/" + destinationBranch.getPathName() + "@" //$NON-NLS-1$ //$NON-NLS-2$
+          + destinationBranch.getHead().getTimeStamp() + "=NONE")); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(policySession);
+    }
+
+    InternalRepository historicalRepository = getRepository();
+    InternalSessionManager historicalSessionManager = historicalRepository.getSessionManager();
+    IPermissionManager previousHistoricalPermissionManager = historicalSessionManager.getPermissionManager();
+    CDORestAuthenticator historicalAuthenticator = (request, addressedRepository) -> "history-reader"; //$NON-NLS-1$
+    CDORestRepositoryProvider historicalProvider = new CDORestRepositoryProvider()
+    {
+      @Override
+      public IRepository getRepository(String alias)
+      {
+        return "test".equals(alias) ? historicalRepository : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public Set<String> getRepositoryNames()
+      {
+        return Set.of("test"); //$NON-NLS-1$
+      }
+
+      @Override
+      public CDORestAuthenticator getAuthenticator(String alias)
+      {
+        return "test".equals(alias) ? historicalAuthenticator : null; //$NON-NLS-1$
+      }
+
+      @Override
+      public long getUserIDRetentionTimeout(String alias)
+      {
+        return -1;
+      }
+    };
+
+    CDORestService historicalService = new CDORestService(historicalProvider);
+    Map<String, List<String>> historicalHeaders = Map.of("Authorization", List.of("Bearer history-reader")); //$NON-NLS-1$ //$NON-NLS-2$
+    historicalOwnerPermissions.clear();
+    historicalSessionManager.setPermissionManager(historicalPermissionPolicy);
+
+    try
+    {
+      LifecycleUtil.activate(historicalService);
+      TestResponse historicalComparison = invokeWithQueryAndHeaders(historicalService, "GET", objectPath + "/compare", compareQuery, null, null, //$NON-NLS-1$
+          historicalHeaders);
+      assertEquals(historicalOwnerPermissions + " " + historicalComparison.body(), 200, historicalComparison.status); //$NON-NLS-1$
+      assertTrue(historicalComparison.body(), readBooleanField(historicalComparison.body(), "executable")); //$NON-NLS-1$
+      String historicalDocument = extractChangeDocument(historicalComparison.body());
+      assertEquals(changeDocument, historicalDocument);
+      assertTrue(historicalOwnerPermissions.toString(),
+          historicalOwnerPermissions.contains(idString(previousOwnerID) + "@MAIN:" + historicalPreviousOwnerVersion + "/MAIN@" + baseTimeStamp + "=READ")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(), historicalOwnerPermissions
+          .contains(idString(prospectiveOwnerID) + "@MAIN:" + historicalProspectiveOwnerOriginVersion + "/MAIN@" + baseTimeStamp + "=READ")); //$NON-NLS-1$
+      assertTrue(historicalOwnerPermissions.toString(), historicalOwnerPermissions.contains(idString(prospectiveOwnerID) + "@" //$NON-NLS-1$
+          + destinationBranch.getPathName() + ":" + historicalProspectiveOwnerVersion + "/" + destinationBranch.getPathName() + "@" //$NON-NLS-1$ //$NON-NLS-2$
+          + destinationTimeStamp + "=READ")); //$NON-NLS-1$
+
+      for (String permission : historicalOwnerPermissions)
+      {
+        assertFalse(historicalOwnerPermissions.toString(), permission.endsWith("=NONE")); //$NON-NLS-1$
+      }
+
+      deniedHistoricalOwnerIDs.add(previousOwnerID);
+      historicalOwnerPermissions.clear();
+      TestResponse deniedHistoricalComparison = invokeWithQueryAndHeaders(historicalService, "GET", objectPath + "/compare", compareQuery, null, null, //$NON-NLS-1$
+          historicalHeaders);
+      assertEquals(deniedHistoricalComparison.body(), 403, deniedHistoricalComparison.status);
+      assertTrue(historicalOwnerPermissions.toString(),
+          historicalOwnerPermissions.contains(idString(previousOwnerID) + "@MAIN:" + historicalPreviousOwnerVersion + "/MAIN@" + baseTimeStamp + "=NONE")); //$NON-NLS-1$
+    }
+    finally
+    {
+      try
+      {
+        Exception failure = LifecycleUtil.deactivate(historicalService);
+        if (failure != null)
+        {
+          throw failure;
+        }
+      }
+      finally
+      {
+        historicalSessionManager.setPermissionManager(previousHistoricalPermissionManager);
+      }
+    }
+
+    InternalRepository repository = getRepository();
+    InternalSessionManager sessionManager = repository.getSessionManager();
+    IPermissionManager previousPermissionManager = sessionManager.getPermissionManager();
+    sessionManager.setPermissionManager(new IPermissionManager()
+    {
+      @Override
+      @Deprecated
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, String userID)
+      {
+        return previousOwnerID.equals(revision.getID()) && originBranch.equals(securityContext.getBranch()) ? CDOPermission.NONE : CDOPermission.WRITE;
+      }
+
+      @Override
+      public CDOPermission getPermission(CDORevision revision, CDOBranchPoint securityContext, ISession permissionSession)
+      {
+        return getPermission(revision, securityContext, permissionSession.getUserID());
+      }
+
+      @Override
+      public boolean hasAnyRule(ISession permissionSession, Set<? extends Object> rules)
+      {
+        return false;
+      }
+    });
+
+    try
+    {
+      TestResponse deniedChangeSet = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", changeSetQuery, null, null); //$NON-NLS-1$
+      assertEquals(deniedChangeSet.body(), 403, deniedChangeSet.status);
+
+      TestResponse deniedCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+          "branch=" + encode(originBranch.getPathName()), changeSetDocument, "application/json"); //$NON-NLS-1$
+      assertEquals(deniedCommit.body(), 403, deniedCommit.status);
+    }
+    finally
+    {
+      sessionManager.setPermissionManager(previousPermissionManager);
+    }
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(originBranch);
+      Company previousOwner = (Company)CDOUtil.getEObject(verify.getObject(previousOwnerID));
+      Company prospectiveOwner = (Company)CDOUtil.getEObject(verify.getObject(prospectiveOwnerID));
+      Customer customer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      assertTrue(previousOwner.getCustomers().contains(customer));
+      assertFalse(prospectiveOwner.getCustomers().contains(customer));
+      assertEquals("later-origin-state", previousOwner.getCity()); //$NON-NLS-1$
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRepositoryChangeSetIntegratesPersistentIdentities() throws Exception
+  {
+    InternalRepository repository = getRepository();
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID customerID;
+    CDOID supplierID;
+    CDOID orderID;
+    CDOID imageID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch reverseApplyBranch;
+    CDORevision originCustomer;
+    CDORevision destinationCustomer;
+    CDORevision destinationSupplier;
+    InternalCDORevision serverCustomerRevision;
+    EStructuralFeature salesOrdersFeature;
+    Object[] originSalesOrders;
+    byte[] blob = "repository-change-set-blob".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
+    CDOChangeSetData nativeChangeSet;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-repository-changeset")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("Before repository change set"); //$NON-NLS-1$
+      SalesOrder firstSalesOrder = getModel1Factory().createSalesOrder();
+      SalesOrder secondSalesOrder = getModel1Factory().createSalesOrder();
+      SalesOrder thirdSalesOrder = getModel1Factory().createSalesOrder();
+      customer.getSalesOrders().add(firstSalesOrder);
+      customer.getSalesOrders().add(secondSalesOrder);
+      customer.getSalesOrders().add(thirdSalesOrder);
+      resource.getContents().add(customer);
+      resource.getContents().add(firstSalesOrder);
+      resource.getContents().add(secondSalesOrder);
+      resource.getContents().add(thirdSalesOrder);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      originCustomer = session.getRevisionManager().request().getRevision(customerID, setup.getBranch().getHead());
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-repository-changeset-source"), originCustomer.getTimeStamp()); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-repository-changeset-target"), originCustomer.getTimeStamp()); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer changedCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      changedCustomer.setName("After repository change set"); //$NON-NLS-1$
+      changedCustomer.getSalesOrders().remove(1);
+      Supplier supplier = getModel1Factory().createSupplier();
+      PurchaseOrder order = getModel1Factory().createPurchaseOrder();
+      Image image = getModel3Factory().createImage();
+      image.setData(session.newBlob(blob));
+      supplier.getPurchaseOrders().add(order);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().add(supplier);
+      sourceResource.getContents().add(order);
+      sourceResource.getContents().add(image);
+      source.commit();
+      supplierID = CDOUtil.getCDOObject(supplier).cdoID();
+      orderID = CDOUtil.getCDOObject(order).cdoID();
+      imageID = CDOUtil.getCDOObject(image).cdoID();
+      destinationCustomer = session.getRevisionManager().request().getRevision(customerID, sourceBranch.getHead());
+      destinationSupplier = session.getRevisionManager().request().getRevision(supplierID, sourceBranch.getHead());
+      nativeChangeSet = session.compareRevisions(targetBranch.getPoint(originCustomer.getTimeStamp()),
+          sourceBranch.getPoint(destinationCustomer.getTimeStamp()));
+      CDOBranch serverMainBranch = repository.getBranchManager().getBranch(setup.getBranch().getID());
+      CDOBranchPoint originPoint = serverMainBranch.getPoint(originCustomer.getTimeStamp());
+      serverCustomerRevision = StoreThreadLocal.wrap(repository.getSessionManager().getSession(session.getSessionID()),
+          () -> StoreThreadLocal.getAccessor().readRevision(customerID, originPoint, CDORevision.UNCHUNKED, repository.getRevisionManager())).call();
+      assertNotNull("The repository store should load the origin customer revision used by REST comparison.", serverCustomerRevision); //$NON-NLS-1$
+      salesOrdersFeature = serverCustomerRevision.getEClass().getEStructuralFeature("salesOrders"); //$NON-NLS-1$
+      originSalesOrders = serverCustomerRevision.data().toArray(salesOrdersFeature);
+      reverseApplyBranch = sourceBranch.createBranch(getBranchName("rest-repository-changeset-reverse"), destinationCustomer.getTimeStamp()); //$NON-NLS-1$
+      source.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "originBranch=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
+        + "&destinationBranch=" + encode(sourceBranch.getPathName()) + "&destinationTimestamp=" + destinationCustomer.getTimeStamp(); //$NON-NLS-1$
+    TestResponse comparison = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+    assertEquals(comparison.body(), 200, comparison.status);
+    assertTrue("Repository change-set comparison modified the cached server-side origin collection.", //$NON-NLS-1$
+        Arrays.equals(originSalesOrders, serverCustomerRevision.data().toArray(salesOrdersFeature)));
+    assertTrue(comparison.body(), readBooleanField(comparison.body(), "executable")); //$NON-NLS-1$
+    String changeDocument = extractChangeDocument(comparison.body());
+    assertTrue(changeDocument, changeDocument.contains("\"identitySource\"")); //$NON-NLS-1$
+    assertTrue(changeDocument, changeDocument.contains(idString(supplierID)));
+    assertTrue(changeDocument, changeDocument.contains(idString(orderID)));
+    assertTrue(changeDocument, changeDocument.contains(idString(imageID)));
+    assertEquals(3, nativeChangeSet.getNewObjects().size());
+    assertEquals(3, nativeChangeSet.getChangedObjects().size());
+    assertEquals(0, nativeChangeSet.getDetachedObjects().size());
+
+    for (CDOID affectedID : nativeChangeSet.getAffectedIDs())
+    {
+      assertTrue("The REST change document omitted native affected ID " + affectedID, changeDocument.contains(idString(affectedID))); //$NON-NLS-1$
+    }
+
+    CDORestConfiguration unlimitedOperationConfiguration = new CDORestConfiguration();
+    unlimitedOperationConfiguration.setMaxOperations(CDORestConfiguration.UNLIMITED);
+    CDORestService unlimitedOperationService = new CDORestService(Map.of("test", getRepository()), unlimitedOperationConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(unlimitedOperationService);
+      TestResponse unlimitedOperations = invokeWithQuery(unlimitedOperationService, "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+      assertEquals(unlimitedOperations.body(), 200, unlimitedOperations.status);
+      assertTrue(unlimitedOperations.body(), readBooleanField(unlimitedOperations.body(), "executable")); //$NON-NLS-1$
+      List<String> operationNames = readOperationNames(extractChangeDocument(unlimitedOperations.body()));
+      assertTrue(operationNames.toString(), operationNames.contains("create")); //$NON-NLS-1$
+      assertTrue(operationNames.toString(), operationNames.contains("remove")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(unlimitedOperationService);
+    }
+
+    TestResponse empty = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", //$NON-NLS-1$
+        "originBranch=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
+            + "&destinationBranch=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(),
+        null, null);
+    assertEquals(empty.body(), 200, empty.status);
+    assertFalse(readBooleanField(empty.body(), "executable")); //$NON-NLS-1$
+    assertTrue(empty.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+
+    CDORestConfiguration limitedConfiguration = new CDORestConfiguration();
+    limitedConfiguration.setMaxAffectedObjects(1);
+    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), limitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(limitedService);
+      TestResponse limited = invokeWithQuery(limitedService, "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+      assertEquals(limited.body(), 200, limited.status);
+      assertFalse(readBooleanField(limited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(limited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(limited.body(), "limitations").contains("affected-object-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(limitedService);
+    }
+
+    CDORestConfiguration workLimitedConfiguration = new CDORestConfiguration();
+    workLimitedConfiguration.setMaxProcessingWork(1);
+    workLimitedConfiguration.setMaxCollectionLimit(CDORestConfiguration.UNLIMITED);
+    CDORestService workLimitedService = new CDORestService(Map.of("test", getRepository()), workLimitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(workLimitedService);
+      TestResponse workLimited = invokeWithQuery(workLimitedService, "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+      assertEquals(workLimited.body(), 200, workLimited.status);
+      assertFalse(readBooleanField(workLimited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(workLimited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(workLimited.body(), "limitations").contains("processing-work-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(workLimitedService);
+    }
+
+    CDORestConfiguration unlimitedCollectionConfiguration = new CDORestConfiguration();
+    unlimitedCollectionConfiguration.setMaxCollectionLimit(CDORestConfiguration.UNLIMITED);
+    CDORestService unlimitedCollectionService = new CDORestService(Map.of("test", getRepository()), unlimitedCollectionConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(unlimitedCollectionService);
+      TestResponse unlimitedCollection = invokeWithQuery(unlimitedCollectionService, "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+      assertEquals(unlimitedCollection.body(), 200, unlimitedCollection.status);
+      assertTrue(unlimitedCollection.body(), readBooleanField(unlimitedCollection.body(), "executable")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(unlimitedCollectionService);
+    }
+
+    CDORestConfiguration fullResponseLimitConfiguration = new CDORestConfiguration();
+    fullResponseLimitConfiguration.setMaxCalculationResponseBytes(changeDocument.getBytes(StandardCharsets.UTF_8).length + 1);
+    CDORestService fullResponseLimitedService = new CDORestService(Map.of("test", getRepository()), fullResponseLimitConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(fullResponseLimitedService);
+      TestResponse responseTooLarge = invokeWithQuery(fullResponseLimitedService, "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
+      assertEquals(responseTooLarge.body(), 200, responseTooLarge.status);
+      assertFalse(readBooleanField(responseTooLarge.body(), "executable")); //$NON-NLS-1$
+      assertTrue(responseTooLarge.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(responseTooLarge.body(), "limitations").contains("calculation-response-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(fullResponseLimitedService);
+    }
+
+    String invalidChangeDocument = "{\"operations\":[{\"op\":\"create\",\"id\":\"" + idString(supplierID) //$NON-NLS-1$
+        + "\",\"type\":{\"package\":\"" + getModel1Package().getNsURI() + "\",\"name\":\"Supplier\"},\"identitySource\":{\"branch\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+        + destinationSupplier.getBranch().getPathName() + "\",\"timestamp\":" + destinationSupplier.getTimeStamp() + ",\"version\":2147483647}}]}"; //$NON-NLS-1$
+    TestResponse rejectedIdentity = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()), invalidChangeDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(rejectedIdentity.body(), 409, rejectedIdentity.status);
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(comparison.body() + " Applied: " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    String duplicateIntegration = "{\"operations\":[{\"op\":\"create\",\"id\":\"" + idString(supplierID) //$NON-NLS-1$
+        + "\",\"type\":{\"package\":\"" + getModel1Package().getNsURI() + "\",\"name\":\"Supplier\"},\"identitySource\":{\"branch\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+        + destinationSupplier.getBranch().getPathName() + "\",\"timestamp\":" + destinationSupplier.getTimeStamp() + ",\"version\":" //$NON-NLS-1$ //$NON-NLS-2$
+        + destinationSupplier.getVersion() + "}}]}"; //$NON-NLS-1$
+    TestResponse collision = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()), duplicateIntegration, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(collision.body(), 409, collision.status);
+
+    String reverseQuery = "originBranch=" + encode(sourceBranch.getPathName()) + "&originTimestamp=" + destinationCustomer.getTimeStamp() //$NON-NLS-1$
+        + "&destinationBranch=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(); //$NON-NLS-1$
+    TestResponse reverse = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", reverseQuery, null, null); //$NON-NLS-1$
+    assertEquals(reverse.body(), 200, reverse.status);
+    assertTrue(reverse.body(), readBooleanField(reverse.body(), "executable")); //$NON-NLS-1$
+    TestResponse reverseApplied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(reverseApplyBranch.getPathName()), extractChangeDocument(reverse.body()), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(reverse.body() + " Applied: " + reverseApplied.body(), 200, reverseApplied.status); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(targetBranch);
+      Customer verifiedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      Supplier verifiedSupplier = (Supplier)CDOUtil.getEObject(verify.getObject(supplierID));
+      PurchaseOrder verifiedOrder = (PurchaseOrder)CDOUtil.getEObject(verify.getObject(orderID));
+      Image verifiedImage = (Image)CDOUtil.getEObject(verify.getObject(imageID));
+      CDOResource verifiedResource = (CDOResource)CDOUtil.getEObject(verify.getObject(resourceID));
+      assertEquals("After repository change set", verifiedCustomer.getName()); //$NON-NLS-1$
+      assertEquals(supplierID, CDOUtil.getCDOObject(verifiedSupplier).cdoID());
+      assertEquals(orderID, CDOUtil.getCDOObject(verifiedOrder).cdoID());
+      assertTrue(verifiedSupplier.getPurchaseOrders().contains(verifiedOrder));
+      assertSame(verifiedSupplier, verifiedOrder.getSupplier());
+      assertTrue(Arrays.equals(blob, verifiedImage.getData().getBytes()));
+      assertTrue(verifiedResource.getContents().contains(verifiedSupplier));
+      assertTrue(verifiedResource.getContents().contains(verifiedOrder));
+      verify.close();
+
+      CDOTransaction reverseVerify = verifySession.openTransaction(reverseApplyBranch);
+      Customer reversedCustomer = (Customer)CDOUtil.getEObject(reverseVerify.getObject(customerID));
+      CDOResource reversedResource = (CDOResource)CDOUtil.getEObject(reverseVerify.getObject(resourceID));
+      assertEquals("Before repository change set", reversedCustomer.getName()); //$NON-NLS-1$
+      assertFalse(reversedResource.getContents().stream().anyMatch(object -> supplierID.equals(CDOUtil.getCDOObject(object).cdoID())));
+      assertFalse(reversedResource.getContents().stream().anyMatch(object -> orderID.equals(CDOUtil.getCDOObject(object).cdoID())));
+      assertFalse(reversedResource.getContents().stream().anyMatch(object -> imageID.equals(CDOUtil.getCDOObject(object).cdoID())));
+      reverseVerify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testNativeMergeChangeDocumentAppliesAndMatchesNativeMerge() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID customerID;
+    CDOID targetProductID;
+    CDOID sourceProductID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch nativeTargetBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-native-merge")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("base-name"); //$NON-NLS-1$
+      customer.setCity("base-city"); //$NON-NLS-1$
+      customer.setStreet("base-street"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(customer).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-native-merge-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-native-merge-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("source-name"); //$NON-NLS-1$
+      Product1 sourceProduct = getModel1Factory().createProduct1();
+      sourceProduct.setName("source-product"); //$NON-NLS-1$
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().add(sourceProduct);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      sourceProductID = CDOUtil.getCDOObject(sourceProduct).cdoID();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      targetCustomer.setCity("target-city"); //$NON-NLS-1$
+      Product1 targetProduct = getModel1Factory().createProduct1();
+      targetProduct.setName("target-product"); //$NON-NLS-1$
+      CDOResource targetResource = (CDOResource)CDOUtil.getEObject(target.getObject(resourceID));
+      targetResource.getContents().add(targetProduct);
+      targetTimeStamp = target.commit().getTimeStamp();
+      targetProductID = CDOUtil.getCDOObject(targetProduct).cdoID();
+      nativeTargetBranch = targetBranch.createBranch(getBranchName("rest-native-merge-native-target"), targetTimeStamp); //$NON-NLS-1$
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String mergeQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse staleMerge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", mergeQuery, null, null); //$NON-NLS-1$
+    assertEquals(staleMerge.body(), 200, staleMerge.status);
+    assertTrue(staleMerge.body(), readBooleanField(staleMerge.body(), "executable")); //$NON-NLS-1$
+    String staleDocument = extractChangeDocument(staleMerge.body());
+
+    CDOSession advanceSession = openSession();
+
+    try
+    {
+      CDOTransaction targetAdvance = advanceSession.openTransaction(targetBranch);
+      Customer changed = (Customer)CDOUtil.getEObject(targetAdvance.getObject(customerID));
+      changed.setStreet("late-target-street"); //$NON-NLS-1$
+      targetAdvance.commit();
+      targetAdvance.close();
+
+      CDOTransaction nativeAdvance = advanceSession.openTransaction(nativeTargetBranch);
+      Customer nativeChanged = (Customer)CDOUtil.getEObject(nativeAdvance.getObject(customerID));
+      nativeChanged.setStreet("late-target-street"); //$NON-NLS-1$
+      nativeAdvance.commit();
+      nativeAdvance.close();
+    }
+    finally
+    {
+      closeSession(advanceSession);
+    }
+
+    TestResponse staleApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()), staleDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(staleApply.body(), 409, staleApply.status);
+
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+        "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp + "&targetBranch=" //$NON-NLS-1$
+            + encode(targetBranch.getPathName()),
+        null, null);
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String changeDocument = extractChangeDocument(merge.body());
+    assertTrue(changeDocument, changeDocument.contains("\"identitySource\"")); //$NON-NLS-1$
+    assertTrue(changeDocument, changeDocument.contains(idString(sourceProductID)));
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(merge.body() + " Applied: " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction nativeTarget = verifySession.openTransaction(nativeTargetBranch);
+      nativeTarget.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      nativeTarget.commit();
+      nativeTarget.close();
+
+      CDOTransaction actual = verifySession.openTransaction(targetBranch);
+      Customer actualCustomer = (Customer)CDOUtil.getEObject(actual.getObject(customerID));
+      CDOResource actualResource = (CDOResource)CDOUtil.getEObject(actual.getObject(resourceID));
+      List<CDOID> actualContents = new ArrayList<>();
+
+      for (EObject object : actualResource.getContents())
+      {
+        actualContents.add(CDOUtil.getCDOObject(object).cdoID());
+      }
+
+      String actualName = actualCustomer.getName();
+      String actualCity = actualCustomer.getCity();
+      String actualStreet = actualCustomer.getStreet();
+      assertEquals("source-name", actualName); //$NON-NLS-1$
+      assertEquals("target-city", actualCity); //$NON-NLS-1$
+      assertEquals("late-target-street", actualStreet); //$NON-NLS-1$
+      assertTrue(actualContents.contains(targetProductID));
+      assertTrue(actualContents.contains(sourceProductID));
+      assertEquals(sourceProductID, CDOUtil.getCDOObject(CDOUtil.getEObject(actual.getObject(sourceProductID))).cdoID());
+      actual.close();
+
+      CDOTransaction equivalent = verifySession.openTransaction(nativeTargetBranch);
+      Customer equivalentCustomer = (Customer)CDOUtil.getEObject(equivalent.getObject(customerID));
+      CDOResource equivalentResource = (CDOResource)CDOUtil.getEObject(equivalent.getObject(resourceID));
+      List<CDOID> equivalentContents = new ArrayList<>();
+
+      for (EObject object : equivalentResource.getContents())
+      {
+        equivalentContents.add(CDOUtil.getCDOObject(object).cdoID());
+      }
+
+      assertEquals(actualContents, equivalentContents);
+      assertEquals(actualName, equivalentCustomer.getName());
+      assertEquals(actualCity, equivalentCustomer.getCity());
+      assertEquals(actualStreet, equivalentCustomer.getStreet());
+      equivalent.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestAutomaticMergeApplicationPersistsNativeHistoryAndRemerges() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch nativeTargetBranch;
+    CDOBranch ordinaryTargetBranch;
+    long sourceTimeStamp;
+    long sourceSecondTimeStamp;
+    long sourceThirdTimeStamp;
+    long targetTimeStamp;
+    long ordinaryTargetTimeStamp;
+    long baseTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-automatic-merge")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("base-name"); //$NON-NLS-1$
+      customer.setCity("base-city"); //$NON-NLS-1$
+      customer.setStreet("base-street"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      baseTimeStamp = setup.commit().getTimeStamp();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-automatic-merge-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-automatic-merge-target"), baseTimeStamp); //$NON-NLS-1$
+      ordinaryTargetBranch = setup.getBranch().createBranch(getBranchName("rest-ordinary-merge-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("source-name"); //$NON-NLS-1$
+      sourceTimeStamp = source.commit().getTimeStamp();
+      sourceCustomer.setStreet("source-street"); //$NON-NLS-1$
+      sourceSecondTimeStamp = source.commit().getTimeStamp();
+      sourceCustomer.setCity("source-city"); //$NON-NLS-1$
+      sourceThirdTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      targetCustomer.setCity("target-city"); //$NON-NLS-1$
+      targetTimeStamp = target.commit().getTimeStamp();
+      nativeTargetBranch = targetBranch.createBranch(getBranchName("rest-native-first-merge-target"), targetTimeStamp); //$NON-NLS-1$
+      target.close();
+
+      CDOTransaction ordinaryTarget = session.openTransaction(ordinaryTargetBranch);
+      Customer ordinaryCustomer = (Customer)CDOUtil.getEObject(ordinaryTarget.getObject(customerID));
+      ordinaryCustomer.setCity("ordinary-target-city"); //$NON-NLS-1$
+      ordinaryTargetTimeStamp = ordinaryTarget.commit().getTimeStamp();
+      ordinaryTarget.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String source = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp; //$NON-NLS-1$
+    String firstApplyQuery = source + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=auto&apply=true"; //$NON-NLS-1$
+
+    String firstInspectionQuery = source + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=auto"; //$NON-NLS-1$
+    TestResponse firstInspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", firstInspectionQuery, null, null); //$NON-NLS-1$
+    assertEquals(firstInspection.body(), 200, firstInspection.status);
+    assertTrue(firstInspection.body(), readBooleanField(firstInspection.body(), "executable")); //$NON-NLS-1$
+    String firstMergeDocument = extractChangeDocument(firstInspection.body());
+
+    CDORestConfiguration responseLimitedApplyConfiguration = new CDORestConfiguration();
+    responseLimitedApplyConfiguration.setMaxCalculationResponseBytes(firstMergeDocument.getBytes(StandardCharsets.UTF_8).length + 1);
+    CDORestService responseLimitedApplyService = new CDORestService(Map.of("test", getRepository()), responseLimitedApplyConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(responseLimitedApplyService);
+      TestResponse responseLimitedApply = invokeWithQuery(responseLimitedApplyService, "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+          firstApplyQuery, "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$
+      assertEquals(responseLimitedApply.body(), 200, responseLimitedApply.status);
+      assertFalse(readBooleanField(responseLimitedApply.body(), "executable")); //$NON-NLS-1$
+      assertTrue(responseLimitedApply.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(responseLimitedApply.body(), "limitations").contains("calculation-response-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(responseLimitedApplyService);
+    }
+
+    IRepository.WriteAccessHandler failedMergeApplication = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        if (commitContext.getCommitMergeSource() != null)
+        {
+          throw new IllegalStateException("private merge persistence detail"); //$NON-NLS-1$
+        }
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+
+    getRepository().addHandler(failedMergeApplication);
+
+    try
+    {
+      TestResponse failedApplication = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", firstApplyQuery, //$NON-NLS-1$
+          "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(failedApplication.body(), 500, failedApplication.status);
+      assertEquals("commit-failed", readStringField(failedApplication.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+      assertFalse(failedApplication.body(), failedApplication.body().contains("private merge persistence detail")); //$NON-NLS-1$
+    }
+    finally
+    {
+      getRepository().removeHandler(failedMergeApplication);
+    }
+
+    CDOSession failedApplyVerificationSession = openSession();
+
+    try
+    {
+      CDOBranch verificationTargetBranch = failedApplyVerificationSession.getBranchManager().getBranch(targetBranch.getID());
+      assertEquals(targetTimeStamp, failedApplyVerificationSession.getCommitInfoManager().getLastCommitOfBranch(verificationTargetBranch, true));
+      assertNull(failedApplyVerificationSession.getCommitInfoManager().getCommitInfo(targetTimeStamp, true).getMergeSource());
+    }
+    finally
+    {
+      closeSession(failedApplyVerificationSession);
+    }
+
+    CDOSession preflightVerificationSession = openSession();
+
+    try
+    {
+      CDOBranch verificationTargetBranch = preflightVerificationSession.getBranchManager().getBranch(targetBranch.getID());
+      assertEquals(targetTimeStamp, preflightVerificationSession.getCommitInfoManager().getLastCommitOfBranch(verificationTargetBranch, true));
+      assertNull(preflightVerificationSession.getCommitInfoManager().getCommitInfo(targetTimeStamp, true).getMergeSource());
+      CDOTransaction preflightVerification = preflightVerificationSession.openTransaction(targetBranch);
+      Customer preflightCustomer = (Customer)CDOUtil.getEObject(preflightVerification.getObject(customerID));
+      assertEquals("base-name", preflightCustomer.getName()); //$NON-NLS-1$
+      assertEquals("target-city", preflightCustomer.getCity()); //$NON-NLS-1$
+      assertEquals("base-street", preflightCustomer.getStreet()); //$NON-NLS-1$
+      preflightVerification.close();
+    }
+    finally
+    {
+      closeSession(preflightVerificationSession);
+    }
+
+    TestResponse firstApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", firstApplyQuery, //$NON-NLS-1$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(firstApply.body(), 200, firstApply.status);
+    long firstMergeTimeStamp = readLongField(firstApply.body(), "timestamp"); //$NON-NLS-1$
+
+    TestResponse firstHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(firstHistory.body(), 200, firstHistory.status);
+    assertTrue(firstHistory.body(), firstHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(firstHistory.body(), firstHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+
+    String autoInspectionQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&targetBranch=" + encode(targetBranch.getPathName()) //$NON-NLS-1$
+        + "&baseMode=auto"; //$NON-NLS-1$
+    TestResponse autoInspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", autoInspectionQuery, null, null); //$NON-NLS-1$
+    assertEquals(autoInspection.body(), 200, autoInspection.status);
+    assertTrue(autoInspection.body(), autoInspection.body().contains("\"baseMode\":\"auto\"")); //$NON-NLS-1$
+    assertEquals(sourceTimeStamp, readPointTimeStamp(autoInspection.body(), "sourceBase")); //$NON-NLS-1$
+    assertEquals(firstMergeTimeStamp, readPointTimeStamp(autoInspection.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(firstMergeTimeStamp, readPointTimeStamp(autoInspection.body(), "resultBase")); //$NON-NLS-1$
+
+    String secondApplyQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" //$NON-NLS-1$
+        + sourceSecondTimeStamp + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + firstMergeTimeStamp //$NON-NLS-1$ //$NON-NLS-2$
+        + "&baseMode=auto&apply=true"; //$NON-NLS-1$
+    TestResponse secondApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", secondApplyQuery, //$NON-NLS-1$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(secondApply.body(), 200, secondApply.status);
+    long secondMergeTimeStamp = readLongField(secondApply.body(), "timestamp"); //$NON-NLS-1$
+
+    CDOSession nativeMergeSession = openSession();
+    long nativeMergeTimeStamp;
+
+    try
+    {
+      CDOTransaction nativeMerge = nativeMergeSession.openTransaction(nativeTargetBranch);
+      nativeMerge.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      nativeMergeTimeStamp = nativeMerge.commit().getTimeStamp();
+      nativeMerge.close();
+    }
+    finally
+    {
+      closeSession(nativeMergeSession);
+    }
+
+    String restAfterNativeQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceSecondTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(nativeTargetBranch.getPathName()) + "&targetTimestamp=" + nativeMergeTimeStamp + "&baseMode=auto&apply=true"; //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse restAfterNative = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", restAfterNativeQuery, //$NON-NLS-1$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(restAfterNative.body(), 200, restAfterNative.status);
+    long restAfterNativeTimeStamp = readLongField(restAfterNative.body(), "timestamp"); //$NON-NLS-1$
+
+    TestResponse ordinaryMerge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+        "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
+            + "&targetBranch=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
+            + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranch=" //$NON-NLS-1$
+            + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + baseTimeStamp, //$NON-NLS-1$
+        null, null);
+    assertEquals(ordinaryMerge.body(), 200, ordinaryMerge.status);
+    assertFalse(ordinaryMerge.body(), readBooleanField(ordinaryMerge.body(), "executable")); //$NON-NLS-1$
+    assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("source-city")); //$NON-NLS-1$
+    assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("ordinary-target-city")); //$NON-NLS-1$
+    assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("\"baseMode\":\"asymmetric\"")); //$NON-NLS-1$
+    assertEquals(baseTimeStamp, readPointTimeStamp(ordinaryMerge.body(), "sourceBase")); //$NON-NLS-1$
+    assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("\"targetBase\"")); //$NON-NLS-1$
+    String asymmetricQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranch=" //$NON-NLS-1$
+        + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + baseTimeStamp; //$NON-NLS-1$
+    String asymmetricResolution = "{\"resolutions\":[" + resolution(customerID, getModel1Package().getNsURI(), "city", "TARGET_OVER_SOURCE") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+    TestResponse asymmetricResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", asymmetricQuery, //$NON-NLS-1$
+        asymmetricResolution, "application/json"); //$NON-NLS-1$
+    assertEquals(asymmetricResolved.body(), 200, asymmetricResolved.status);
+    assertTrue(asymmetricResolved.body(), readBooleanField(asymmetricResolved.body(), "executable")); //$NON-NLS-1$
+    TestResponse ordinaryApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(ordinaryTargetBranch.getPathName()), extractChangeDocument(asymmetricResolved.body()), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(ordinaryApply.body(), 200, ordinaryApply.status);
+    long ordinaryTimeStamp = readLongField(ordinaryApply.body(), "timestamp"); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(firstMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertEquals(sourceBranch.getPathName(),
+          verifySession.getCommitInfoManager().getCommitInfo(firstMergeTimeStamp, true).getMergeSource().getBranch().getPathName());
+      assertEquals(sourceSecondTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(secondMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(nativeMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertEquals(sourceSecondTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(restAfterNativeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertNull(verifySession.getCommitInfoManager().getCommitInfo(ordinaryTimeStamp, true).getMergeSource());
+
+      CDOTransaction verify = verifySession.openTransaction(targetBranch);
+      Customer actual = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      assertEquals("source-name", actual.getName()); //$NON-NLS-1$
+      assertEquals("target-city", actual.getCity()); //$NON-NLS-1$
+      assertEquals("source-street", actual.getStreet()); //$NON-NLS-1$
+      verify.close();
+
+      CDOTransaction nativeClient = verifySession.openTransaction(targetBranch);
+      CDOChangeSetData alreadyMerged = nativeClient.merge(sourceBranch.getPoint(sourceSecondTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue(alreadyMerged.isEmpty());
+      assertFalse(nativeClient.isDirty());
+      nativeClient.close();
+
+      CDOTransaction verifyNativeThenRest = verifySession.openTransaction(nativeTargetBranch);
+      Customer afterNativeThenRest = (Customer)CDOUtil.getEObject(verifyNativeThenRest.getObject(customerID));
+      assertEquals("source-name", afterNativeThenRest.getName()); //$NON-NLS-1$
+      assertEquals("target-city", afterNativeThenRest.getCity()); //$NON-NLS-1$
+      assertEquals("source-street", afterNativeThenRest.getStreet()); //$NON-NLS-1$
+      CDOChangeSetData nativeAlreadyMerged = verifyNativeThenRest.merge(sourceBranch.getPoint(sourceSecondTimeStamp),
+          new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue(nativeAlreadyMerged.isEmpty());
+      verifyNativeThenRest.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestAutomaticMergeUsesReciprocalNativeMergeHistoryResultBase() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch nativeTargetBranch;
+    long commonBaseTimeStamp;
+    long targetMergeSourceTimeStamp;
+    long sourceMergeTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-reciprocal-merge-history")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("common-name"); //$NON-NLS-1$
+      customer.setCity("common-city"); //$NON-NLS-1$
+      customer.setStreet("common-street"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      commonBaseTimeStamp = setup.commit().getTimeStamp();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-reciprocal-source"), commonBaseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-reciprocal-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("source-name"); //$NON-NLS-1$
+      source.commit();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      targetCustomer.setCity("target-first-city"); //$NON-NLS-1$
+      targetMergeSourceTimeStamp = target.commit().getTimeStamp();
+      target.close();
+
+      CDOTransaction reciprocalSource = session.openTransaction(sourceBranch);
+      reciprocalSource.merge(targetBranch.getPoint(targetMergeSourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      sourceMergeTimeStamp = reciprocalSource.commit().getTimeStamp();
+      reciprocalSource.close();
+
+      CDOTransaction laterTarget = session.openTransaction(targetBranch);
+      Customer laterTargetCustomer = (Customer)CDOUtil.getEObject(laterTarget.getObject(customerID));
+      laterTargetCustomer.setStreet("target-later-street"); //$NON-NLS-1$
+      targetTimeStamp = laterTarget.commit().getTimeStamp();
+      nativeTargetBranch = laterTarget.getBranch().createBranch(getBranchName("native-reciprocal-target"), targetTimeStamp); //$NON-NLS-1$
+      laterTarget.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceMergeTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp + "&baseMode=auto"; //$NON-NLS-1$
+    TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(inspection.body(), 200, inspection.status);
+    assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+    assertEquals(commonBaseTimeStamp, readPointTimeStamp(inspection.body(), "sourceBase")); //$NON-NLS-1$
+    assertEquals(targetMergeSourceTimeStamp, readPointTimeStamp(inspection.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(commonBaseTimeStamp, readPointTimeStamp(inspection.body(), "resultBase")); //$NON-NLS-1$
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(applied.body(), 200, applied.status);
+    long restMergeTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(targetBranch);
+      Customer actual = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      assertEquals("source-name", actual.getName()); //$NON-NLS-1$
+      assertEquals("target-first-city", actual.getCity()); //$NON-NLS-1$
+      assertEquals("target-later-street", actual.getStreet()); //$NON-NLS-1$
+      assertEquals(sourceBranch.getPathName(),
+          verifySession.getCommitInfoManager().getCommitInfo(restMergeTimeStamp, true).getMergeSource().getBranch().getPathName());
+      assertEquals(sourceMergeTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(restMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertTrue(verify.merge(sourceBranch.getPoint(sourceMergeTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued()).isEmpty());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+
+    CDOSession nativeSession = openSession();
+
+    try
+    {
+      CDOTransaction nativeMerge = nativeSession.openTransaction(nativeTargetBranch);
+      CDOChangeSetData nativeMergeData = nativeMerge.merge(sourceBranch.getPoint(sourceMergeTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertFalse(nativeMergeData.isEmpty());
+      long nativeMergeTimeStamp = nativeMerge.commit().getTimeStamp();
+      nativeMerge.close();
+
+      CDOTransaction verifyNative = nativeSession.openTransaction(nativeTargetBranch);
+      Customer actual = (Customer)CDOUtil.getEObject(verifyNative.getObject(customerID));
+      assertEquals("source-name", actual.getName()); //$NON-NLS-1$
+      assertEquals("target-first-city", actual.getCity()); //$NON-NLS-1$
+      assertEquals("target-later-street", actual.getStreet()); //$NON-NLS-1$
+      assertEquals(sourceMergeTimeStamp, nativeSession.getCommitInfoManager().getCommitInfo(nativeMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      verifyNative.close();
+    }
+    finally
+    {
+      closeSession(nativeSession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testCompleteMergeUsesNativeOptimisticConcurrencyAfterTargetHeadValidation() throws Exception
+  {
+    assumeFalse("The race characterization requires overlapping repository commit execution", getRepository().isSerializingCommits()); //$NON-NLS-1$
+
+    CDOSession session = openSession();
+    CDOID representedCustomerID;
+    CDOID changedCustomerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch nativeTargetBranch;
+    long baseTimeStamp;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-merge-concurrent-native")); //$NON-NLS-1$
+      Customer representedCustomer = getModel1Factory().createCustomer();
+      representedCustomer.setName("represented-base"); //$NON-NLS-1$
+      Customer changedCustomer = getModel1Factory().createCustomer();
+      changedCustomer.setName("unchanged-base"); //$NON-NLS-1$
+      resource.getContents().add(representedCustomer);
+      resource.getContents().add(changedCustomer);
+      setup.commit();
+      representedCustomerID = CDOUtil.getCDOObject(representedCustomer).cdoID();
+      changedCustomerID = CDOUtil.getCDOObject(changedCustomer).cdoID();
+      baseTimeStamp = CDOUtil.getCDOObject(representedCustomer).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-merge-concurrent-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-merge-concurrent-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceRepresentedCustomer = (Customer)CDOUtil.getEObject(source.getObject(representedCustomerID));
+      Customer sourceChangedCustomer = (Customer)CDOUtil.getEObject(source.getObject(changedCustomerID));
+      sourceRepresentedCustomer.setName("represented-source"); //$NON-NLS-1$
+      sourceChangedCustomer.setName("changed-source"); //$NON-NLS-1$
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetRepresentedCustomer = (Customer)CDOUtil.getEObject(target.getObject(representedCustomerID));
+      targetRepresentedCustomer.setName("represented-source"); //$NON-NLS-1$
+      targetTimeStamp = target.commit().getTimeStamp();
+      nativeTargetBranch = targetBranch.createBranch(getBranchName("native-merge-concurrent-target"), targetTimeStamp); //$NON-NLS-1$
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    CountDownLatch restCommitAtWriteAccess = new CountDownLatch(1);
+    CountDownLatch releaseRestCommit = new CountDownLatch(1);
+    AtomicReference<Set<CDOID>> restCommitDirtyIDs = new AtomicReference<>();
+    AtomicReference<InternalCommitContext> restCommitContext = new AtomicReference<>();
+    AtomicBoolean commitGateTimedOut = new AtomicBoolean();
+    IRepository.WriteAccessHandler commitGate = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        if (transaction.getBranch().getID() == targetBranch.getID() && commitContext.getCommitMergeSource() != null)
+        {
+          restCommitContext.set((InternalCommitContext)commitContext);
+          Set<CDOID> dirtyIDs = new HashSet<>();
+          for (InternalCDORevisionDelta delta : commitContext.getDirtyObjectDeltas())
+          {
+            dirtyIDs.add(delta.getID());
+          }
+
+          restCommitDirtyIDs.set(dirtyIDs);
+          restCommitAtWriteAccess.countDown();
+          try
+          {
+            if (!releaseRestCommit.await(10, TimeUnit.SECONDS))
+            {
+              commitGateTimedOut.set(true);
+              throw new IllegalStateException("Timed out waiting to release the REST merge commit."); //$NON-NLS-1$
+            }
+          }
+          catch (InterruptedException ex)
+          {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while holding the REST merge commit.", ex); //$NON-NLS-1$
+          }
+        }
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+
+    getRepository().addHandler(commitGate);
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+
+    try
+    {
+      String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+          + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+          + "&baseBranch=MAIN&baseTimestamp=" + baseTimeStamp + "&apply=true"; //$NON-NLS-1$
+      String inspectionQuery = query.replace("&apply=true", ""); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", inspectionQuery, null, null); //$NON-NLS-1$
+      assertEquals(inspection.body(), 200, inspection.status);
+      assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+      String changeDocument = extractChangeDocument(inspection.body());
+      assertFalse("The represented source object must be absent from the REST application document", //$NON-NLS-1$
+          changeDocument.contains(idString(representedCustomerID)));
+      assertTrue("The independently changed source object must occur in the REST application document", //$NON-NLS-1$
+          changeDocument.contains(idString(changedCustomerID)));
+
+      Future<TestResponse> restMerge = executor.submit(() -> invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query, //$NON-NLS-1$
+          "{\"resolutions\":[]}", "application/json")); //$NON-NLS-1$ //$NON-NLS-2$
+
+      assertTrue("The REST merge must reach the native write phase after its target-head check", //$NON-NLS-1$
+          restCommitAtWriteAccess.await(10, TimeUnit.SECONDS));
+      assertFalse("The represented object is not part of the REST commit write set", //$NON-NLS-1$
+          restCommitDirtyIDs.get().contains(representedCustomerID));
+      assertTrue("The independent source change is part of the REST commit write set", //$NON-NLS-1$
+          restCommitDirtyIDs.get().contains(changedCustomerID));
+
+      CountDownLatch concurrentNativeCommitStarted = new CountDownLatch(1);
+      Future<Long> concurrentNativeCommit = executor.submit(() -> {
+        CDOSession concurrentSession = openSession();
+
+        try
+        {
+          CDOTransaction concurrent = concurrentSession.openTransaction(targetBranch);
+          Customer representedCustomer = (Customer)CDOUtil.getEObject(concurrent.getObject(representedCustomerID));
+          representedCustomer.setName("concurrent-native-value"); //$NON-NLS-1$
+          concurrentNativeCommitStarted.countDown();
+          long timeStamp = concurrent.commit().getTimeStamp();
+          concurrent.close();
+          return timeStamp;
+        }
+        finally
+        {
+          closeSession(concurrentSession);
+        }
+      });
+
+      assertTrue("The concurrent native commit must reach commit execution", concurrentNativeCommitStarted.await(10, TimeUnit.SECONDS)); //$NON-NLS-1$
+      releaseRestCommit.countDown();
+      TestResponse response = restMerge.get(10, TimeUnit.SECONDS);
+      assertFalse("The native write-access test gate must not time out", commitGateTimedOut.get()); //$NON-NLS-1$
+      long concurrentTimeStamp = concurrentNativeCommit.get(10, TimeUnit.SECONDS);
+      assertTrue(targetTimeStamp < concurrentTimeStamp);
+      assertEquals(response.body(), 200, response.status);
+      long restMergeTimeStamp = readLongField(response.body(), "timestamp"); //$NON-NLS-1$
+      InternalCommitContext failedCommitContext = restCommitContext.get();
+      assertNotNull("The REST merge must reach its native commit context", failedCommitContext); //$NON-NLS-1$
+      assertNull(failedCommitContext.getFailure());
+      assertNull(failedCommitContext.getRollbackMessage());
+
+      CDOSession verifySession = openSession();
+
+      try
+      {
+        assertNull(verifySession.getCommitInfoManager().getCommitInfo(concurrentTimeStamp, true).getMergeSource());
+
+        CDOTransaction verify = verifySession.openTransaction(targetBranch);
+        Customer representedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(representedCustomerID));
+        Customer changedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(changedCustomerID));
+        assertEquals("concurrent-native-value", representedCustomer.getName()); //$NON-NLS-1$
+        assertEquals("changed-source", changedCustomer.getName()); //$NON-NLS-1$
+        assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(restMergeTimeStamp, true).getMergeSource().getTimeStamp());
+        CDOChangeSetData subsequentMerge = verify.merge(sourceBranch.getPoint(sourceTimeStamp),
+            new DefaultCDOMerger.PerFeature.ManyValued(DefaultCDOMerger.ResolutionPreference.TARGET_OVER_SOURCE));
+        assertTrue("Native merge history treats the recorded source endpoint as integrated", subsequentMerge.isEmpty()); //$NON-NLS-1$
+        verify.close();
+      }
+      finally
+      {
+        closeSession(verifySession);
+      }
+
+      CDOSession nativeSession = openSession();
+
+      try
+      {
+        CDOTransaction nativeMerge = nativeSession.openTransaction(nativeTargetBranch);
+        CDOChangeSetData nativeMergeData = nativeMerge.merge(sourceBranch.getPoint(sourceTimeStamp),
+            new DefaultCDOMerger.PerFeature.ManyValued(DefaultCDOMerger.ResolutionPreference.TARGET_OVER_SOURCE));
+        assertFalse(nativeMergeData.isEmpty());
+
+        CDOTransaction nativeConcurrent = nativeSession.openTransaction(nativeTargetBranch);
+        Customer nativeRepresentedCustomer = (Customer)CDOUtil.getEObject(nativeConcurrent.getObject(representedCustomerID));
+        nativeRepresentedCustomer.setName("native-concurrent-value"); //$NON-NLS-1$
+        long nativeConcurrentTimeStamp = nativeConcurrent.commit().getTimeStamp();
+        nativeConcurrent.close();
+
+        long nativeMergeTimeStamp = nativeMerge.commit().getTimeStamp();
+        nativeMerge.close();
+        assertNull(nativeSession.getCommitInfoManager().getCommitInfo(nativeConcurrentTimeStamp, true).getMergeSource());
+        assertEquals(sourceTimeStamp, nativeSession.getCommitInfoManager().getCommitInfo(nativeMergeTimeStamp, true).getMergeSource().getTimeStamp());
+
+        CDOTransaction verifyNative = nativeSession.openTransaction(nativeTargetBranch);
+        assertEquals("native-concurrent-value", ((Customer)CDOUtil.getEObject(verifyNative.getObject(representedCustomerID))).getName()); //$NON-NLS-1$
+        assertEquals("changed-source", ((Customer)CDOUtil.getEObject(verifyNative.getObject(changedCustomerID))).getName()); //$NON-NLS-1$
+        assertTrue(verifyNative.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued()).isEmpty());
+        verifyNative.close();
+      }
+      finally
+      {
+        closeSession(nativeSession);
+      }
+    }
+    finally
+    {
+      releaseRestCommit.countDown();
+      getRepository().removeHandler(commitGate);
+      executor.shutdownNow();
+      assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testExplicitAsymmetricMergeHistoryUsesSelectedSourceEndpoint() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID firstCustomerID;
+    CDOID secondCustomerID;
+    CDOBranch sourceBranch;
+    CDOBranch restTargetBranch;
+    CDOBranch nativeTargetBranch;
+    long commonBaseTimeStamp;
+    long selectedSourceBaseTimeStamp;
+    long sourceTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-explicit-base-history")); //$NON-NLS-1$
+      Customer firstCustomer = getModel1Factory().createCustomer();
+      firstCustomer.setName("first-base"); //$NON-NLS-1$
+      Customer secondCustomer = getModel1Factory().createCustomer();
+      secondCustomer.setName("second-base"); //$NON-NLS-1$
+      resource.getContents().add(firstCustomer);
+      resource.getContents().add(secondCustomer);
+      commonBaseTimeStamp = setup.commit().getTimeStamp();
+      firstCustomerID = CDOUtil.getCDOObject(firstCustomer).cdoID();
+      secondCustomerID = CDOUtil.getCDOObject(secondCustomer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-explicit-base-source"), commonBaseTimeStamp); //$NON-NLS-1$
+      restTargetBranch = setup.getBranch().createBranch(getBranchName("rest-explicit-base-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      nativeTargetBranch = setup.getBranch().createBranch(getBranchName("native-explicit-base-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer firstSourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(firstCustomerID));
+      firstSourceCustomer.setName("first-source-skipped-by-base"); //$NON-NLS-1$
+      selectedSourceBaseTimeStamp = source.commit().getTimeStamp();
+      Customer secondSourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(secondCustomerID));
+      secondSourceCustomer.setName("second-source-merged-after-base"); //$NON-NLS-1$
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String asymmetricQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + selectedSourceBaseTimeStamp; //$NON-NLS-1$
+    TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", asymmetricQuery, null, null); //$NON-NLS-1$
+    assertEquals(inspection.body(), 200, inspection.status);
+    assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+    assertEquals(commonBaseTimeStamp, readPointTimeStamp(inspection.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(selectedSourceBaseTimeStamp, readPointTimeStamp(inspection.body(), "sourceBase")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("second-source-merged-after-base")); //$NON-NLS-1$
+    assertFalse(inspection.body(), inspection.body().contains("first-source-skipped-by-base")); //$NON-NLS-1$
+
+    String movingBaseQuery = asymmetricQuery.replace("sourceBaseTimestamp=" + selectedSourceBaseTimeStamp, "sourceBaseTimestamp=HEAD"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse movingBase = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", movingBaseQuery, null, null); //$NON-NLS-1$
+    assertEquals(movingBase.body(), 400, movingBase.status);
+
+    String movingTargetBaseQuery = asymmetricQuery.replace("targetBaseTimestamp=" + commonBaseTimeStamp, "targetBaseTimestamp=HEAD"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse movingTargetBase = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", movingTargetBaseQuery, null, null); //$NON-NLS-1$
+    assertEquals(movingTargetBase.body(), 400, movingTargetBase.status);
+
+    String movingCommonBaseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&baseBranch=MAIN&baseTimestamp=HEAD"; //$NON-NLS-1$
+    TestResponse movingCommonBase = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", movingCommonBaseQuery, null, null); //$NON-NLS-1$
+    assertEquals(movingCommonBase.body(), 400, movingCommonBase.status);
+
+    String restApplyQuery = asymmetricQuery + "&apply=true"; //$NON-NLS-1$
+    TestResponse restApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", restApplyQuery, //$NON-NLS-1$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(restApply.body(), 200, restApply.status);
+    long restMergeTimeStamp = readLongField(restApply.body(), "timestamp"); //$NON-NLS-1$
+    TestResponse restHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(restTargetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(restHistory.body(), 200, restHistory.status);
+    assertTrue(restHistory.body(), restHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(restHistory.body(), restHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+
+    CDOSession nativeSession = openSession();
+    long nativeMergeTimeStamp;
+
+    try
+    {
+      CDOTransaction nativeTarget = nativeSession.openTransaction(nativeTargetBranch);
+      nativeTarget.merge(sourceBranch.getPoint(sourceTimeStamp), sourceBranch.getPoint(selectedSourceBaseTimeStamp),
+          nativeSession.getBranchManager().getMainBranch().getPoint(commonBaseTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      nativeMergeTimeStamp = nativeTarget.commit().getTimeStamp();
+      nativeTarget.close();
+
+      CDOTransaction nativeAutoMerge = nativeSession.openTransaction(nativeTargetBranch);
+      CDOChangeSetData nativeAutoResult = nativeAutoMerge.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue(nativeAutoResult.isEmpty());
+      nativeAutoMerge.close();
+
+      CDOTransaction restAutoMerge = nativeSession.openTransaction(restTargetBranch);
+      CDOChangeSetData restAutoResult = restAutoMerge.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue(restAutoResult.isEmpty());
+      Customer firstAfterRestMerge = (Customer)CDOUtil.getEObject(restAutoMerge.getObject(firstCustomerID));
+      Customer secondAfterRestMerge = (Customer)CDOUtil.getEObject(restAutoMerge.getObject(secondCustomerID));
+      assertEquals("first-base", firstAfterRestMerge.getName()); //$NON-NLS-1$
+      assertEquals("second-source-merged-after-base", secondAfterRestMerge.getName()); //$NON-NLS-1$
+      assertEquals(firstCustomerID, CDOUtil.getCDOObject(firstAfterRestMerge).cdoID());
+      assertEquals(secondCustomerID, CDOUtil.getCDOObject(secondAfterRestMerge).cdoID());
+      restAutoMerge.close();
+
+      assertEquals(sourceTimeStamp, nativeSession.getCommitInfoManager().getCommitInfo(restMergeTimeStamp, true).getMergeSource().getTimeStamp());
+      assertEquals(sourceTimeStamp, nativeSession.getCommitInfoManager().getCommitInfo(nativeMergeTimeStamp, true).getMergeSource().getTimeStamp());
+    }
+    finally
+    {
+      closeSession(nativeSession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestAsymmetricMergePreservesIndependentManyValuedListChanges() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID companyID;
+    CDOID firstCustomerID;
+    CDOID secondCustomerID;
+    CDOID thirdCustomerID;
+    CDOID fourthCustomerID;
+    CDOID fifthCustomerID;
+    CDOID insertedCustomerID;
+    CDOID targetInsertedCustomerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    long sourceBaseTimeStamp;
+    long sourceTimeStamp;
+    long targetBaseTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-asymmetric-list-merge")); //$NON-NLS-1$
+      Company company = getModel1Factory().createCompany();
+      company.setName("common-base-name"); //$NON-NLS-1$
+      Customer firstCustomer = getModel1Factory().createCustomer();
+      firstCustomer.setName("first"); //$NON-NLS-1$
+      Customer secondCustomer = getModel1Factory().createCustomer();
+      secondCustomer.setName("second"); //$NON-NLS-1$
+      Customer thirdCustomer = getModel1Factory().createCustomer();
+      thirdCustomer.setName("third"); //$NON-NLS-1$
+      Customer fourthCustomer = getModel1Factory().createCustomer();
+      fourthCustomer.setName("fourth"); //$NON-NLS-1$
+      Customer fifthCustomer = getModel1Factory().createCustomer();
+      fifthCustomer.setName("fifth"); //$NON-NLS-1$
+      company.getCustomers().addAll(List.of(firstCustomer, secondCustomer, thirdCustomer, fourthCustomer, fifthCustomer));
+      resource.getContents().add(company);
+      long commonBaseTimeStamp = setup.commit().getTimeStamp();
+      companyID = CDOUtil.getCDOObject(company).cdoID();
+      firstCustomerID = CDOUtil.getCDOObject(firstCustomer).cdoID();
+      secondCustomerID = CDOUtil.getCDOObject(secondCustomer).cdoID();
+      thirdCustomerID = CDOUtil.getCDOObject(thirdCustomer).cdoID();
+      fourthCustomerID = CDOUtil.getCDOObject(fourthCustomer).cdoID();
+      fifthCustomerID = CDOUtil.getCDOObject(fifthCustomer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-asymmetric-list-source"), commonBaseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-asymmetric-list-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Company sourceCompany = (Company)CDOUtil.getEObject(source.getObject(companyID));
+      sourceCompany.setName("source-selected-base-name"); //$NON-NLS-1$
+      sourceBaseTimeStamp = source.commit().getTimeStamp();
+      sourceCompany.getCustomers().remove(1);
+      Customer insertedCustomer = getModel1Factory().createCustomer();
+      insertedCustomer.setName("inserted-source-customer"); //$NON-NLS-1$
+      sourceCompany.getCustomers().add(2, insertedCustomer);
+      sourceCompany.getCustomers().move(0, 4);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      insertedCustomerID = CDOUtil.getCDOObject(insertedCustomer).cdoID();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Company targetCompany = (Company)CDOUtil.getEObject(target.getObject(companyID));
+      targetCompany.setName("target-selected-base-name"); //$NON-NLS-1$
+      targetBaseTimeStamp = target.commit().getTimeStamp();
+      Customer targetInsertedCustomer = getModel1Factory().createCustomer();
+      targetInsertedCustomer.setName("inserted-target-customer"); //$NON-NLS-1$
+      targetCompany.getCustomers().add(targetInsertedCustomer);
+      targetTimeStamp = target.commit().getTimeStamp();
+      targetInsertedCustomerID = CDOUtil.getCDOObject(targetInsertedCustomer).cdoID();
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
+    TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(inspection.body(), 200, inspection.status);
+    assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+    assertEquals(sourceBaseTimeStamp, readPointTimeStamp(inspection.body(), "sourceBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(inspection.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(inspection.body(), "resultBase")); //$NON-NLS-1$
+
+    CDORestConfiguration unlimitedOperationConfiguration = new CDORestConfiguration();
+    unlimitedOperationConfiguration.setMaxOperations(CDORestConfiguration.UNLIMITED);
+    CDORestService unlimitedOperationService = new CDORestService(Map.of("test", getRepository()), unlimitedOperationConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(unlimitedOperationService);
+      TestResponse unlimitedOperations = invokeWithQuery(unlimitedOperationService, "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+      assertEquals(unlimitedOperations.body(), 200, unlimitedOperations.status);
+      assertTrue(unlimitedOperations.body(), readBooleanField(unlimitedOperations.body(), "executable")); //$NON-NLS-1$
+      List<String> operationNames = readOperationNames(extractChangeDocument(unlimitedOperations.body()));
+      assertTrue(operationNames.toString(), operationNames.contains("move")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(unlimitedOperationService);
+    }
+
+    String mergeDocument = extractChangeDocument(inspection.body());
+    CDORestConfiguration fullResponseLimitConfiguration = new CDORestConfiguration();
+    fullResponseLimitConfiguration.setMaxCalculationResponseBytes(mergeDocument.getBytes(StandardCharsets.UTF_8).length + 1);
+    CDORestService fullResponseLimitedService = new CDORestService(Map.of("test", getRepository()), fullResponseLimitConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(fullResponseLimitedService);
+      TestResponse responseTooLarge = invokeWithQuery(fullResponseLimitedService, "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+      assertEquals(responseTooLarge.body(), 200, responseTooLarge.status);
+      assertFalse(readBooleanField(responseTooLarge.body(), "executable")); //$NON-NLS-1$
+      assertTrue(responseTooLarge.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(responseTooLarge.body(), "limitations").contains("calculation-response-size-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(fullResponseLimitedService);
+    }
+
+    CDORestConfiguration collectionLimitedConfiguration = new CDORestConfiguration();
+    collectionLimitedConfiguration.setMaxCollectionLimit(4);
+    CDORestService collectionLimitedService = new CDORestService(Map.of("test", getRepository()), collectionLimitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(collectionLimitedService);
+      TestResponse collectionLimited = invokeWithQuery(collectionLimitedService, "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+      assertEquals(collectionLimited.body(), 200, collectionLimited.status);
+      assertFalse(readBooleanField(collectionLimited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(collectionLimited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(collectionLimited.body(), "limitations").contains("collection-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(collectionLimitedService);
+    }
+
+    CDOSession limitSession = openSession();
+    CDOBranch smallSourceEndpoint;
+    CDOBranch smallTargetEndpoint;
+    long smallSourceTimeStamp;
+    long smallTargetTimeStamp;
+
+    try
+    {
+      smallSourceEndpoint = limitSession.getBranchManager().getBranch(sourceBranch.getID())
+          .createBranch(getBranchName("rest-asymmetric-selected-base-source-endpoint"), sourceBaseTimeStamp); //$NON-NLS-1$
+      smallTargetEndpoint = limitSession.getBranchManager().getBranch(targetBranch.getID())
+          .createBranch(getBranchName("rest-asymmetric-selected-base-target-endpoint"), targetBaseTimeStamp); //$NON-NLS-1$
+
+      CDOTransaction smallSource = limitSession.openTransaction(smallSourceEndpoint);
+      Company smallSourceCompany = (Company)CDOUtil.getEObject(smallSource.getObject(companyID));
+      assertEquals(5, smallSourceCompany.getCustomers().size());
+      smallSourceCompany.getCustomers().remove(0);
+      smallSourceCompany.getCustomers().remove(0);
+      assertEquals(3, smallSourceCompany.getCustomers().size());
+      smallSourceTimeStamp = smallSource.commit().getTimeStamp();
+      smallSource.close();
+
+      CDOTransaction smallTarget = limitSession.openTransaction(smallTargetEndpoint);
+      Company smallTargetCompany = (Company)CDOUtil.getEObject(smallTarget.getObject(companyID));
+      assertEquals(5, smallTargetCompany.getCustomers().size());
+      smallTargetCompany.getCustomers().remove(0);
+      smallTargetCompany.getCustomers().remove(0);
+      assertEquals(3, smallTargetCompany.getCustomers().size());
+      smallTargetTimeStamp = smallTarget.commit().getTimeStamp();
+      smallTarget.close();
+    }
+    finally
+    {
+      closeSession(limitSession);
+    }
+
+    String selectedBaseLimitQuery = "sourceBranch=" + encode(smallSourceEndpoint.getPathName()) + "&sourceTimestamp=" + smallSourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(smallTargetEndpoint.getPathName()) + "&targetTimestamp=" + smallTargetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
+    CDORestService selectedBaseLimitedService = new CDORestService(Map.of("test", getRepository()), collectionLimitedConfiguration); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(selectedBaseLimitedService);
+      TestResponse selectedBaseCollectionLimited = invokeWithQuery(selectedBaseLimitedService, "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+          selectedBaseLimitQuery, null, null);
+      assertEquals(selectedBaseCollectionLimited.body(), 200, selectedBaseCollectionLimited.status);
+      assertFalse(readBooleanField(selectedBaseCollectionLimited.body(), "executable")); //$NON-NLS-1$
+      assertTrue(selectedBaseCollectionLimited.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(selectedBaseCollectionLimited.body(), "limitations").contains("collection-limit")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(selectedBaseLimitedService);
+    }
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
+        "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(applied.body(), 200, applied.status);
+    long mergeTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(targetBranch);
+      Company actualCompany = (Company)CDOUtil.getEObject(verify.getObject(companyID));
+      assertEquals("target-selected-base-name", actualCompany.getName()); //$NON-NLS-1$
+      assertEquals(6, actualCompany.getCustomers().size());
+      assertEquals("fifth", actualCompany.getCustomers().get(0).getName()); //$NON-NLS-1$
+      assertEquals(fifthCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(0)).cdoID());
+      assertEquals("first", actualCompany.getCustomers().get(1).getName()); //$NON-NLS-1$
+      assertEquals(firstCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(1)).cdoID());
+      assertEquals("third", actualCompany.getCustomers().get(2).getName()); //$NON-NLS-1$
+      assertEquals(thirdCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(2)).cdoID());
+      assertEquals("inserted-source-customer", actualCompany.getCustomers().get(3).getName()); //$NON-NLS-1$
+      assertEquals(insertedCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(3)).cdoID());
+      assertEquals("fourth", actualCompany.getCustomers().get(4).getName()); //$NON-NLS-1$
+      assertEquals(fourthCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(4)).cdoID());
+      assertEquals("inserted-target-customer", actualCompany.getCustomers().get(5).getName()); //$NON-NLS-1$
+      assertEquals(targetInsertedCustomerID, CDOUtil.getCDOObject(actualCompany.getCustomers().get(5)).cdoID());
+      assertFalse(actualCompany.getCustomers().stream().anyMatch(customer -> CDOUtil.getCDOObject(customer).cdoID().equals(secondCustomerID)));
+      assertEquals(sourceBranch.getPathName(),
+          verifySession.getCommitInfoManager().getCommitInfo(mergeTimeStamp, true).getMergeSource().getBranch().getPathName());
+      assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(mergeTimeStamp, true).getMergeSource().getTimeStamp());
+      CDOChangeSetData subsequentMerge = verify.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue(subsequentMerge.isEmpty());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestAsymmetricManyValuedOrderingCycleMatchesNativeLimitation() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID companyID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch nativeTargetBranch;
+    long commonBaseTimeStamp;
+    long sourceTimeStamp;
+    long targetBaseTimeStamp;
+    long targetTimeStamp;
+    long nativeTargetBaseTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-asymmetric-list-conflict")); //$NON-NLS-1$
+      Company company = getModel1Factory().createCompany();
+      Customer firstCustomer = getModel1Factory().createCustomer();
+      firstCustomer.setName("first"); //$NON-NLS-1$
+      Customer secondCustomer = getModel1Factory().createCustomer();
+      secondCustomer.setName("second"); //$NON-NLS-1$
+      Customer thirdCustomer = getModel1Factory().createCustomer();
+      thirdCustomer.setName("third"); //$NON-NLS-1$
+      Customer fourthCustomer = getModel1Factory().createCustomer();
+      fourthCustomer.setName("fourth"); //$NON-NLS-1$
+      company.getCustomers().addAll(List.of(firstCustomer, secondCustomer, thirdCustomer, fourthCustomer));
+      resource.getContents().add(company);
+      commonBaseTimeStamp = setup.commit().getTimeStamp();
+      companyID = CDOUtil.getCDOObject(company).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-asymmetric-list-conflict-source"), commonBaseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-asymmetric-list-conflict-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      nativeTargetBranch = setup.getBranch().createBranch(getBranchName("native-asymmetric-list-conflict-target"), commonBaseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Company sourceCompany = (Company)CDOUtil.getEObject(source.getObject(companyID));
+      sourceCompany.getCustomers().move(0, 2);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Company targetCompany = (Company)CDOUtil.getEObject(target.getObject(companyID));
+      targetCompany.getCustomers().move(0, 1);
+      targetBaseTimeStamp = target.commit().getTimeStamp();
+      targetCompany.getCustomers().move(3, 2);
+      targetTimeStamp = target.commit().getTimeStamp();
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    CDOSession nativeProbeSession = openSession();
+
+    try
+    {
+      CDOTransaction nativeTarget = nativeProbeSession.openTransaction(nativeTargetBranch);
+      Company nativeTargetCompany = (Company)CDOUtil.getEObject(nativeTarget.getObject(companyID));
+      nativeTargetCompany.getCustomers().move(0, 1);
+      nativeTargetBaseTimeStamp = nativeTarget.commit().getTimeStamp();
+      nativeTargetCompany.getCustomers().move(3, 2);
+      nativeTarget.commit();
+      CDOBranch nativeBranch = nativeTarget.getBranch();
+      nativeTarget.close();
+
+      CDOTransaction nativeProbe = nativeProbeSession.openTransaction(nativeTargetBranch);
+
+      try
+      {
+        nativeProbe.merge(sourceBranch.getPoint(sourceTimeStamp), sourceBranch.getPoint(commonBaseTimeStamp), nativeBranch.getPoint(nativeTargetBaseTimeStamp),
+            new DefaultCDOMerger.PerFeature.ManyValued());
+        fail("The native default list merger must expose the ordering cycle for these incompatible moves."); //$NON-NLS-1$
+      }
+      catch (IllegalStateException expected)
+      {
+        assertTrue(expected.getMessage(), expected.getMessage().contains("Ordering constraint")); //$NON-NLS-1$
+      }
+
+      nativeProbe.close();
+
+      CDOTransaction nativeResolvedProbe = nativeProbeSession.openTransaction(nativeTargetBranch);
+
+      try
+      {
+        nativeResolvedProbe.merge(sourceBranch.getPoint(sourceTimeStamp), sourceBranch.getPoint(commonBaseTimeStamp),
+            nativeBranch.getPoint(nativeTargetBaseTimeStamp),
+            new DefaultCDOMerger.PerFeature.ManyValued(DefaultCDOMerger.ResolutionPreference.SOURCE_OVER_TARGET));
+        fail("The native list merger cannot resolve this cycle even with SOURCE_OVER_TARGET."); //$NON-NLS-1$
+      }
+      catch (IllegalStateException expected)
+      {
+        assertTrue(expected.getMessage(), expected.getMessage().contains("Ordering constraint")); //$NON-NLS-1$
+      }
+
+      nativeResolvedProbe.close();
+    }
+    finally
+    {
+      closeSession(nativeProbeSession);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + commonBaseTimeStamp; //$NON-NLS-1$
+    String choices = "{\"resolutions\":[" + resolution(companyID, getModel1Package().getNsURI(), "customers", "SOURCE_OVER_TARGET") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse resolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query, choices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(resolved.body(), 500, resolved.status);
+    assertTrue(resolved.body(), resolved.body().contains("\"code\":\"internal-error\"")); //$NON-NLS-1$
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeReattachesDescendantWhileDetachingFormerContainer() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID formerCompanyID;
+    CDOID currentCompanyID;
+    CDOID customerID;
+    CDOID secondCustomerID;
+    CDOID supplierID;
+    CDOID targetCustomerID;
+    int targetCurrentCompanyVersion;
+    CDOID categoryID;
+    CDOID productID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-merge-reattach-descendant")); //$NON-NLS-1$
+      Company formerCompany = getModel1Factory().createCompany();
+      formerCompany.setName("former-company"); //$NON-NLS-1$
+      Company currentCompany = getModel1Factory().createCompany();
+      currentCompany.setName("current-company"); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("moving-customer"); //$NON-NLS-1$
+      Customer secondCustomer = getModel1Factory().createCustomer();
+      secondCustomer.setName("second-moving-customer"); //$NON-NLS-1$
+      Supplier supplier = getModel1Factory().createSupplier();
+      supplier.setName("moving-supplier"); //$NON-NLS-1$
+      Category category = getModel1Factory().createCategory();
+      Product1 product = getModel1Factory().createProduct1();
+      product.setName("nested-product"); //$NON-NLS-1$
+      category.getProducts().add(product);
+      formerCompany.getCustomers().add(customer);
+      formerCompany.getCustomers().add(secondCustomer);
+      formerCompany.getSuppliers().add(supplier);
+      formerCompany.getCategories().add(category);
+      resource.getContents().add(formerCompany);
+      resource.getContents().add(currentCompany);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      formerCompanyID = CDOUtil.getCDOObject(formerCompany).cdoID();
+      currentCompanyID = CDOUtil.getCDOObject(currentCompany).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      secondCustomerID = CDOUtil.getCDOObject(secondCustomer).cdoID();
+      supplierID = CDOUtil.getCDOObject(supplier).cdoID();
+      categoryID = CDOUtil.getCDOObject(category).cdoID();
+      productID = CDOUtil.getCDOObject(product).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(customer).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-reattach-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-reattach-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Company sourceFormerCompany = (Company)CDOUtil.getEObject(source.getObject(formerCompanyID));
+      Company sourceCurrentCompany = (Company)CDOUtil.getEObject(source.getObject(currentCompanyID));
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      Customer sourceSecondCustomer = (Customer)CDOUtil.getEObject(source.getObject(secondCustomerID));
+      Supplier sourceSupplier = (Supplier)CDOUtil.getEObject(source.getObject(supplierID));
+      Category sourceCategory = (Category)CDOUtil.getEObject(source.getObject(categoryID));
+      sourceCurrentCompany.setName("merged-current-company"); //$NON-NLS-1$
+      sourceCurrentCompany.getCustomers().add(sourceCustomer);
+      sourceCurrentCompany.getCustomers().add(sourceSecondCustomer);
+      sourceCurrentCompany.getSuppliers().add(sourceSupplier);
+      sourceCurrentCompany.getCategories().add(sourceCategory);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().remove(sourceFormerCompany);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Company targetCurrentCompany = (Company)CDOUtil.getEObject(target.getObject(currentCompanyID));
+      targetCurrentCompany.setCity("target-city"); //$NON-NLS-1$
+      Customer targetCustomer = getModel1Factory().createCustomer();
+      targetCustomer.setName("target-customer"); //$NON-NLS-1$
+      targetCurrentCompany.getCustomers().add(targetCustomer);
+      targetTimeStamp = target.commit().getTimeStamp();
+      targetCurrentCompanyVersion = CDOUtil.getCDOObject(targetCurrentCompany).cdoRevision().getVersion();
+      targetCustomerID = CDOUtil.getCDOObject(targetCustomer).cdoID();
+      target.close();
+
+      applyBranch = targetBranch.createBranch(getBranchName("rest-reattach-apply"), targetTimeStamp); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(merge.body());
+    assertTrue(document, hasExpectedVersion(document, currentCompanyID, targetBranch.getPathName(), targetCurrentCompanyVersion));
+    assertTrue(document, document.contains(idString(customerID)));
+    assertTrue(document, document.contains(idString(secondCustomerID)));
+    assertTrue(document, document.contains(idString(supplierID)));
+    assertTrue(document, document.contains(idString(categoryID)));
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), document, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(document + " " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction actual = verifySession.openTransaction(applyBranch);
+      CDOResource actualResource = (CDOResource)CDOUtil.getEObject(actual.getObject(resourceID));
+      Company actualCompany = (Company)CDOUtil.getEObject(actual.getObject(currentCompanyID));
+      Customer actualCustomer = (Customer)CDOUtil.getEObject(actual.getObject(customerID));
+      Customer actualSecondCustomer = (Customer)CDOUtil.getEObject(actual.getObject(secondCustomerID));
+      Supplier actualSupplier = (Supplier)CDOUtil.getEObject(actual.getObject(supplierID));
+      Category actualCategory = (Category)CDOUtil.getEObject(actual.getObject(categoryID));
+      Product1 actualProduct = (Product1)CDOUtil.getEObject(actual.getObject(productID));
+      List<CDOID> actualContents = new ArrayList<>();
+
+      for (EObject object : actualResource.getContents())
+      {
+        actualContents.add(CDOUtil.getCDOObject(object).cdoID());
+      }
+
+      assertEquals(Collections.singletonList(currentCompanyID), actualContents);
+      assertEquals("moving-customer", actualCustomer.getName()); //$NON-NLS-1$
+      assertEquals("second-moving-customer", actualSecondCustomer.getName()); //$NON-NLS-1$
+      assertEquals("moving-supplier", actualSupplier.getName()); //$NON-NLS-1$
+      assertEquals("nested-product", actualProduct.getName()); //$NON-NLS-1$
+      assertEquals("merged-current-company", actualCompany.getName()); //$NON-NLS-1$
+      assertEquals("target-city", actualCompany.getCity()); //$NON-NLS-1$
+      List<CDOID> actualCustomerIDs = new ArrayList<>();
+
+      for (Customer actualCompanyCustomer : actualCompany.getCustomers())
+      {
+        actualCustomerIDs.add(CDOUtil.getCDOObject(actualCompanyCustomer).cdoID());
+      }
+
+      assertEquals(List.of(customerID, secondCustomerID, targetCustomerID), actualCustomerIDs);
+      assertEquals(1, actualCompany.getSuppliers().size());
+      assertEquals(supplierID, CDOUtil.getCDOObject(actualCompany.getSuppliers().get(0)).cdoID());
+      assertEquals(1, actualCompany.getCategories().size());
+      assertEquals(categoryID, CDOUtil.getCDOObject(actualCompany.getCategories().get(0)).cdoID());
+      assertEquals(productID, CDOUtil.getCDOObject(actualCategory.getProducts().get(0)).cdoID());
+      actual.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeMovesNestedDetailOutOfDetachedCompany() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID formerCompanyID;
+    CDOID currentCompanyID;
+    CDOID currentOrderID;
+    CDOID detailID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-merge-nested-order-detail")); //$NON-NLS-1$
+      Company formerCompany = getModel1Factory().createCompany();
+      formerCompany.setName("former-company"); //$NON-NLS-1$
+      Company currentCompany = getModel1Factory().createCompany();
+      currentCompany.setName("current-company"); //$NON-NLS-1$
+      PurchaseOrder formerOrder = getModel1Factory().createPurchaseOrder();
+      PurchaseOrder currentOrder = getModel1Factory().createPurchaseOrder();
+      OrderDetail detail = getModel1Factory().createOrderDetail();
+      detail.setPrice(12.5f);
+      formerOrder.getOrderDetails().add(detail);
+      formerCompany.getPurchaseOrders().add(formerOrder);
+      currentCompany.getPurchaseOrders().add(currentOrder);
+      resource.getContents().add(formerCompany);
+      resource.getContents().add(currentCompany);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      formerCompanyID = CDOUtil.getCDOObject(formerCompany).cdoID();
+      currentCompanyID = CDOUtil.getCDOObject(currentCompany).cdoID();
+      currentOrderID = CDOUtil.getCDOObject(currentOrder).cdoID();
+      detailID = CDOUtil.getCDOObject(detail).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(detail).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-nested-detail-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-nested-detail-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Company sourceFormerCompany = (Company)CDOUtil.getEObject(source.getObject(formerCompanyID));
+      PurchaseOrder sourceCurrentOrder = (PurchaseOrder)CDOUtil.getEObject(source.getObject(currentOrderID));
+      OrderDetail sourceDetail = (OrderDetail)CDOUtil.getEObject(source.getObject(detailID));
+      sourceCurrentOrder.getOrderDetails().add(sourceDetail);
+      sourceDetail.setPrice(19.5f);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().remove(sourceFormerCompany);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      targetTimeStamp = baseTimeStamp;
+      applyBranch = targetBranch.createBranch(getBranchName("rest-nested-detail-apply"), targetTimeStamp); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(merge.body());
+    assertTrue(document, document.contains(idString(detailID)));
+    String detailAdd = "\"op\":\"add\",\"object\":\"" + idString(currentOrderID) + "\",\"feature\":\"orderDetails\""; //$NON-NLS-1$ //$NON-NLS-2$
+    int detailAddIndex = document.indexOf(detailAdd);
+    assertTrue(document, detailAddIndex >= 0);
+    assertEquals(document, -1, document.indexOf(detailAdd, detailAddIndex + detailAdd.length()));
+    TestResponse repeatedMerge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(repeatedMerge.body(), 200, repeatedMerge.status);
+    assertEquals(document, extractChangeDocument(repeatedMerge.body()));
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), document, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(document + " " + applied.body(), 200, applied.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction untouchedTarget = verifySession.openTransaction(targetBranch);
+      CDOResource targetResource = (CDOResource)CDOUtil.getEObject(untouchedTarget.getObject(resourceID));
+      Company targetFormerCompany = (Company)CDOUtil.getEObject(untouchedTarget.getObject(formerCompanyID));
+      OrderDetail targetDetail = (OrderDetail)CDOUtil.getEObject(untouchedTarget.getObject(detailID));
+      assertEquals(2, targetResource.getContents().size());
+      assertEquals(formerCompanyID, CDOUtil.getCDOObject(targetResource.getContents().get(0)).cdoID());
+      assertEquals(detailID, CDOUtil.getCDOObject(targetFormerCompany.getPurchaseOrders().get(0).getOrderDetails().get(0)).cdoID());
+      assertEquals(12.5f, targetDetail.getPrice());
+      untouchedTarget.close();
+
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      CDOResource actualResource = (CDOResource)CDOUtil.getEObject(verify.getObject(resourceID));
+      Company actualCompany = (Company)CDOUtil.getEObject(verify.getObject(currentCompanyID));
+      PurchaseOrder actualCurrentOrder = (PurchaseOrder)CDOUtil.getEObject(verify.getObject(currentOrderID));
+      OrderDetail actualDetail = (OrderDetail)CDOUtil.getEObject(verify.getObject(detailID));
+      assertEquals(1, actualResource.getContents().size());
+      assertEquals(currentCompanyID, CDOUtil.getCDOObject(actualResource.getContents().get(0)).cdoID());
+      assertEquals(1, actualCompany.getPurchaseOrders().size());
+      assertEquals(currentOrderID, CDOUtil.getCDOObject(actualCompany.getPurchaseOrders().get(0)).cdoID());
+      assertEquals(1, actualCurrentOrder.getOrderDetails().size());
+      assertEquals(detailID, CDOUtil.getCDOObject(actualCurrentOrder.getOrderDetails().get(0)).cdoID());
+      assertSame(actualCurrentOrder, actualDetail.getOrder());
+      assertEquals(19.5f, actualDetail.getPrice());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeMovesDirectResourceMemberOutOfDetachedResource() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID formerResourceID;
+    CDOID destinationResourceID;
+    CDOID movingCompanyID;
+    CDOID untouchedCompanyID;
+    CDOID orderID;
+    CDOID detailID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+    String formerResourcePath = getResourcePath("/rest-merge-resource-member-former"); //$NON-NLS-1$
+    String destinationResourcePath = getResourcePath("/rest-merge-resource-member-destination"); //$NON-NLS-1$
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource formerResource = setup.createResource(formerResourcePath);
+      CDOResource destinationResource = setup.createResource(destinationResourcePath);
+      Company movingCompany = getModel1Factory().createCompany();
+      Company untouchedCompany = getModel1Factory().createCompany();
+      PurchaseOrder order = getModel1Factory().createPurchaseOrder();
+      OrderDetail detail = getModel1Factory().createOrderDetail();
+      detail.setPrice(8.5f);
+      order.getOrderDetails().add(detail);
+      movingCompany.getPurchaseOrders().add(order);
+      formerResource.getContents().add(movingCompany);
+      formerResource.getContents().add(untouchedCompany);
+      setup.commit();
+      formerResourceID = CDOUtil.getCDOObject(formerResource).cdoID();
+      destinationResourceID = CDOUtil.getCDOObject(destinationResource).cdoID();
+      movingCompanyID = CDOUtil.getCDOObject(movingCompany).cdoID();
+      untouchedCompanyID = CDOUtil.getCDOObject(untouchedCompany).cdoID();
+      orderID = CDOUtil.getCDOObject(order).cdoID();
+      detailID = CDOUtil.getCDOObject(detail).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(movingCompany).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-resource-member-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-resource-member-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      CDOResource sourceFormerResource = (CDOResource)CDOUtil.getEObject(source.getObject(formerResourceID));
+      CDOResource sourceDestinationResource = (CDOResource)CDOUtil.getEObject(source.getObject(destinationResourceID));
+      Company sourceMovingCompany = (Company)CDOUtil.getEObject(source.getObject(movingCompanyID));
+      sourceDestinationResource.getContents().add(sourceMovingCompany);
+      EcoreUtil.remove(sourceFormerResource);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      targetTimeStamp = baseTimeStamp;
+      applyBranch = targetBranch.createBranch(getBranchName("rest-resource-member-apply"), targetTimeStamp); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(merge.body());
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), document, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(document + " " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      CDOResource destinationResource = (CDOResource)CDOUtil.getEObject(verify.getObject(destinationResourceID));
+      Company movingCompany = (Company)CDOUtil.getEObject(verify.getObject(movingCompanyID));
+      PurchaseOrder order = (PurchaseOrder)CDOUtil.getEObject(verify.getObject(orderID));
+      OrderDetail detail = (OrderDetail)CDOUtil.getEObject(verify.getObject(detailID));
+      assertSame(destinationResource, movingCompany.eResource());
+      assertEquals(1, destinationResource.getContents().size());
+      assertEquals(movingCompanyID, CDOUtil.getCDOObject(destinationResource.getContents().get(0)).cdoID());
+      assertSame(order, movingCompany.getPurchaseOrders().get(0));
+      assertSame(detail, order.getOrderDetails().get(0));
+      assertEquals(8.5f, detail.getPrice());
+
+      try
+      {
+        verify.getObject(untouchedCompanyID);
+        fail("The company left in the detached resource must also be detached."); //$NON-NLS-1$
+      }
+      catch (ObjectNotFoundException expected)
+      {
+        // Expected: the untouched root remains inside the deleted resource.
+      }
+
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeReattachesThroughSingleValuedContainment() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID formerContainerID;
+    CDOID currentContainerID;
+    CDOID childID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-merge-single-containment")); //$NON-NLS-1$
+      ContainmentObject formerContainer = getModel6Factory().createContainmentObject();
+      formerContainer.setAttributeRequired("former-container"); //$NON-NLS-1$
+      ContainmentObject currentContainer = getModel6Factory().createContainmentObject();
+      currentContainer.setAttributeRequired("current-container"); //$NON-NLS-1$
+      ContainmentObject child = getModel6Factory().createContainmentObject();
+      child.setAttributeRequired("reattached-child"); //$NON-NLS-1$
+      formerContainer.setContainmentOptional(child);
+      resource.getContents().add(formerContainer);
+      resource.getContents().add(currentContainer);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      formerContainerID = CDOUtil.getCDOObject(formerContainer).cdoID();
+      currentContainerID = CDOUtil.getCDOObject(currentContainer).cdoID();
+      childID = CDOUtil.getCDOObject(child).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(child).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-single-containment-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-single-containment-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      ContainmentObject sourceFormerContainer = (ContainmentObject)CDOUtil.getEObject(source.getObject(formerContainerID));
+      ContainmentObject sourceCurrentContainer = (ContainmentObject)CDOUtil.getEObject(source.getObject(currentContainerID));
+      ContainmentObject sourceChild = (ContainmentObject)CDOUtil.getEObject(source.getObject(childID));
+      sourceCurrentContainer.setContainmentOptional(sourceChild);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().remove(sourceFormerContainer);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      targetTimeStamp = baseTimeStamp;
+      applyBranch = targetBranch.createBranch(getBranchName("rest-single-containment-apply"), targetTimeStamp); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(merge.body());
+    assertTrue(document, document.contains(idString(childID)));
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), document, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(applied.body(), 200, applied.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      CDOResource actualResource = (CDOResource)CDOUtil.getEObject(verify.getObject(resourceID));
+      ContainmentObject actualCurrentContainer = (ContainmentObject)CDOUtil.getEObject(verify.getObject(currentContainerID));
+      ContainmentObject actualChild = (ContainmentObject)CDOUtil.getEObject(verify.getObject(childID));
+      assertEquals(1, actualResource.getContents().size());
+      assertEquals(currentContainerID, CDOUtil.getCDOObject(actualResource.getContents().get(0)).cdoID());
+      assertSame(actualChild, actualCurrentContainer.getContainmentOptional());
+      assertEquals("reattached-child", actualChild.getAttributeRequired()); //$NON-NLS-1$
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeReattachesThroughOppositeContainment() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID formerOrderID;
+    CDOID currentOrderID;
+    CDOID detailID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-merge-opposite-containment")); //$NON-NLS-1$
+      PurchaseOrder formerOrder = getModel1Factory().createPurchaseOrder();
+      PurchaseOrder currentOrder = getModel1Factory().createPurchaseOrder();
+      OrderDetail detail = getModel1Factory().createOrderDetail();
+      detail.setPrice(17.5f);
+      formerOrder.getOrderDetails().add(detail);
+      resource.getContents().add(formerOrder);
+      resource.getContents().add(currentOrder);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      formerOrderID = CDOUtil.getCDOObject(formerOrder).cdoID();
+      currentOrderID = CDOUtil.getCDOObject(currentOrder).cdoID();
+      detailID = CDOUtil.getCDOObject(detail).cdoID();
+      long baseTimeStamp = CDOUtil.getCDOObject(detail).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-opposite-containment-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-opposite-containment-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      PurchaseOrder sourceFormerOrder = (PurchaseOrder)CDOUtil.getEObject(source.getObject(formerOrderID));
+      PurchaseOrder sourceCurrentOrder = (PurchaseOrder)CDOUtil.getEObject(source.getObject(currentOrderID));
+      OrderDetail sourceDetail = (OrderDetail)CDOUtil.getEObject(source.getObject(detailID));
+      sourceCurrentOrder.getOrderDetails().add(sourceDetail);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().remove(sourceFormerOrder);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      targetTimeStamp = baseTimeStamp;
+      applyBranch = targetBranch.createBranch(getBranchName("rest-opposite-containment-apply"), targetTimeStamp); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(merge.body(), 200, merge.status);
+    assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
+    String document = extractChangeDocument(merge.body());
+    assertTrue(document, document.contains(idString(detailID)));
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), document, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(applied.body(), 200, applied.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      CDOResource actualResource = (CDOResource)CDOUtil.getEObject(verify.getObject(resourceID));
+      PurchaseOrder actualOrder = (PurchaseOrder)CDOUtil.getEObject(verify.getObject(currentOrderID));
+      OrderDetail actualDetail = (OrderDetail)CDOUtil.getEObject(verify.getObject(detailID));
+      assertEquals(1, actualResource.getContents().size());
+      assertEquals(currentOrderID, CDOUtil.getCDOObject(actualResource.getContents().get(0)).cdoID());
+      assertSame(actualOrder, actualDetail.getOrder());
+      assertEquals(17.5f, actualDetail.getPrice());
+      assertEquals(detailID, CDOUtil.getCDOObject(actualOrder.getOrderDetails().get(0)).cdoID());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testNativeMergeConflictInspectionResolutionAndApplication() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID customerID;
+    CDOID sourceOrderID;
+    CDOID targetOrderID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch sourceChoiceBranch;
+    CDOBranch sourceChoiceNativeBranch;
+    CDOBranch completeApplyBranch;
+    CDOBranch targetChoiceBranch;
+    CDOBranch targetChoiceNativeBranch;
+    CDOBranch staleTargetChoiceBranch;
+    long baseTimeStamp;
+    long sourceTimeStamp;
+    long targetTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-native-merge-conflicts")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("base-name"); //$NON-NLS-1$
+      customer.setCity("base-city"); //$NON-NLS-1$
+      customer.setStreet("base-street"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      baseTimeStamp = CDOUtil.getCDOObject(customer).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-native-merge-conflict-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-native-merge-conflict-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("source-name"); //$NON-NLS-1$
+      sourceCustomer.setCity("source-city"); //$NON-NLS-1$
+      sourceCustomer.setStreet("source-street"); //$NON-NLS-1$
+      SalesOrder sourceOrder = getModel1Factory().createSalesOrder();
+      sourceCustomer.getSalesOrders().add(sourceOrder);
+      CDOResource sourceResource = (CDOResource)CDOUtil.getEObject(source.getObject(resourceID));
+      sourceResource.getContents().add(sourceOrder);
+      sourceTimeStamp = source.commit().getTimeStamp();
+      sourceOrderID = CDOUtil.getCDOObject(sourceOrder).cdoID();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      targetCustomer.setName("target-name"); //$NON-NLS-1$
+      targetCustomer.setCity("target-city"); //$NON-NLS-1$
+      SalesOrder targetOrder = getModel1Factory().createSalesOrder();
+      targetCustomer.getSalesOrders().add(targetOrder);
+      CDOResource targetResource = (CDOResource)CDOUtil.getEObject(target.getObject(resourceID));
+      targetResource.getContents().add(targetOrder);
+      targetTimeStamp = target.commit().getTimeStamp();
+      targetOrderID = CDOUtil.getCDOObject(targetOrder).cdoID();
+      sourceChoiceBranch = targetBranch.createBranch(getBranchName("rest-merge-source-choice"), targetTimeStamp); //$NON-NLS-1$
+      sourceChoiceNativeBranch = targetBranch.createBranch(getBranchName("native-merge-source-choice"), targetTimeStamp); //$NON-NLS-1$
+      completeApplyBranch = targetBranch.createBranch(getBranchName("rest-merge-complete-apply"), targetTimeStamp); //$NON-NLS-1$
+      targetChoiceBranch = targetBranch.createBranch(getBranchName("rest-merge-target-choice"), targetTimeStamp); //$NON-NLS-1$
+      targetChoiceNativeBranch = targetBranch.createBranch(getBranchName("native-merge-target-choice"), targetTimeStamp); //$NON-NLS-1$
+      staleTargetChoiceBranch = targetBranch.createBranch(getBranchName("rest-merge-stale-target-choice"), targetTimeStamp); //$NON-NLS-1$
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String baseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetTimestamp=" + targetTimeStamp + "&baseBranch=MAIN&baseTimestamp=" + baseTimeStamp; //$NON-NLS-1$
+    String inspectionQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", inspectionQuery, null, null); //$NON-NLS-1$
+    assertEquals(inspection.body(), 200, inspection.status);
+    assertFalse(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("changed-in-source-and-target")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("base-name")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("source-name")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("target-name")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("\"package\":\"" + getModel1Package().getNsURI() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    CDORestConfiguration conflictResponseLimit = new CDORestConfiguration();
+    conflictResponseLimit.setMaxCalculationResponseBytes(128);
+    CDORestService conflictLimitedService = new CDORestService(Map.of("test", getRepository()), conflictResponseLimit); //$NON-NLS-1$
+
+    try
+    {
+      LifecycleUtil.activate(conflictLimitedService);
+      TestResponse limitedConflicts = invokeWithQuery(conflictLimitedService, "GET", "/api/cdo/v1/repositories/test/merges", inspectionQuery, null, null); //$NON-NLS-1$
+      assertEquals(limitedConflicts.body(), 200, limitedConflicts.status);
+      assertFalse(readBooleanField(limitedConflicts.body(), "executable")); //$NON-NLS-1$
+      assertTrue(limitedConflicts.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+      assertTrue(readStringArrayField(limitedConflicts.body(), "limitations").contains("conflict-response-size-limit")); //$NON-NLS-1$
+      assertFalse(limitedConflicts.body().contains("\"conflicts\"")); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(conflictLimitedService);
+    }
+
+    String nameChoice = resolution(customerID, getModel1Package().getNsURI(), "name", "SOURCE_OVER_TARGET"); //$NON-NLS-1$
+    String cityChoice = resolution(customerID, getModel1Package().getNsURI(), "city", "TARGET_OVER_SOURCE"); //$NON-NLS-1$
+    String partialQuery = baseQuery + "&targetBranch=" + encode(sourceChoiceBranch.getPathName()); //$NON-NLS-1$
+    String partialBody = "{\"resolutions\":[" + nameChoice + "]}"; //$NON-NLS-1$
+    TestResponse partial = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, partialBody, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(partial.body(), 200, partial.status);
+    assertFalse(partial.body(), readBooleanField(partial.body(), "executable")); //$NON-NLS-1$
+    assertTrue(partial.body(), partial.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
+    assertTrue(partial.body(), partial.body().contains("\"city\"")); //$NON-NLS-1$
+    assertFalse(partial.body(), partial.body().contains("\"name\":\"name\"")); //$NON-NLS-1$
+
+    String invalidBody = "{\"resolutions\":[" + resolution(customerID, getModel1Package().getNsURI(), "name", "KEEP_BOTH") + "]}"; //$NON-NLS-1$
+    TestResponse invalid = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, invalidBody, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(invalid.body(), 400, invalid.status);
+
+    String staleBaseQuery = baseQuery.replace("baseTimestamp=" + baseTimeStamp, "baseTimestamp=" + (baseTimeStamp + 1)); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse staleBase = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+        staleBaseQuery + "&targetBranch=" + encode(sourceChoiceBranch.getPathName()), "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(staleBase.body(), 400, staleBase.status);
+
+    String sourceChoices = "{\"resolutions\":[" + nameChoice + "," + cityChoice + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse sourceResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, sourceChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(sourceResolved.body(), 200, sourceResolved.status);
+    assertTrue(sourceResolved.body(), readBooleanField(sourceResolved.body(), "executable")); //$NON-NLS-1$
+    String sourceDocument = extractChangeDocument(sourceResolved.body());
+
+    String completeApplyHistoryQuery = "branch=" + encode(completeApplyBranch.getPathName()) + "&limit=1"; //$NON-NLS-1$
+    TestResponse initialCompleteApplyHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", completeApplyHistoryQuery, null, //$NON-NLS-1$
+        null);
+    assertEquals(initialCompleteApplyHistory.body(), 200, initialCompleteApplyHistory.status);
+    assertTrue(initialCompleteApplyHistory.body(), initialCompleteApplyHistory.body().contains("\"commits\":[]")); //$NON-NLS-1$
+    String completeApplyQuery = baseQuery + "&targetBranch=" + encode(completeApplyBranch.getPathName()) + "&apply=true"; //$NON-NLS-1$
+    TestResponse unresolvedApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, partialBody,
+        "application/json"); //$NON-NLS-1$
+    assertEquals(unresolvedApply.body(), 200, unresolvedApply.status);
+    assertFalse(unresolvedApply.body(), readBooleanField(unresolvedApply.body(), "executable")); //$NON-NLS-1$
+    assertFalse(unresolvedApply.body(), unresolvedApply.body().contains("\"mergeSource\"")); //$NON-NLS-1$
+    TestResponse unresolvedHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", completeApplyHistoryQuery, null, null); //$NON-NLS-1$
+    assertEquals(unresolvedHistory.body(), 200, unresolvedHistory.status);
+    assertEquals(initialCompleteApplyHistory.body(), unresolvedHistory.body());
+    assertFalse(unresolvedHistory.body(), unresolvedHistory.body().contains("\"mergeSource\"")); //$NON-NLS-1$
+
+    IRepository.WriteAccessHandler deniedMergeHandler = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        if (commitContext.getCommitMergeSource() != null)
+        {
+          throw new SecurityException("Complete merge application is denied for this test."); //$NON-NLS-1$
+        }
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+
+    getRepository().addHandler(deniedMergeHandler);
+
+    try
+    {
+      TestResponse deniedApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, sourceChoices, //$NON-NLS-1$
+          "application/json"); //$NON-NLS-1$
+      assertEquals(deniedApply.body(), 403, deniedApply.status);
+      TestResponse deniedHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", completeApplyHistoryQuery, null, null); //$NON-NLS-1$
+      assertEquals(deniedHistory.body(), 200, deniedHistory.status);
+      assertEquals(initialCompleteApplyHistory.body(), deniedHistory.body());
+    }
+    finally
+    {
+      getRepository().removeHandler(deniedMergeHandler);
+    }
+
+    CDOSession preApplySession = openSession();
+
+    try
+    {
+      CDOTransaction stillUnmerged = preApplySession.openTransaction(completeApplyBranch);
+      Customer stillUnmergedCustomer = (Customer)CDOUtil.getEObject(stillUnmerged.getObject(customerID));
+      assertEquals("target-name", stillUnmergedCustomer.getName()); //$NON-NLS-1$
+      assertEquals("target-city", stillUnmergedCustomer.getCity()); //$NON-NLS-1$
+      assertEquals("base-street", stillUnmergedCustomer.getStreet()); //$NON-NLS-1$
+      assertFalse(stillUnmerged
+          .merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued(DefaultCDOMerger.ResolutionPreference.TARGET_OVER_SOURCE))
+          .isEmpty());
+      stillUnmerged.close();
+    }
+    finally
+    {
+      closeSession(preApplySession);
+    }
+
+    TestResponse completeApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, sourceChoices,
+        "application/json"); //$NON-NLS-1$
+    assertEquals(completeApply.body(), 200, completeApply.status);
+    long completeMergeTimeStamp = readLongField(completeApply.body(), "timestamp"); //$NON-NLS-1$
+    TestResponse completeMergeHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(completeApplyBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(completeMergeHistory.body(), 200, completeMergeHistory.status);
+    assertTrue(completeMergeHistory.body(), completeMergeHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(completeMergeHistory.body(), completeMergeHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+
+    CDOSession completeVerifySession = openSession();
+
+    try
+    {
+      assertEquals(sourceTimeStamp, completeVerifySession.getCommitInfoManager().getCommitInfo(completeMergeTimeStamp, true).getMergeSource().getTimeStamp());
+    }
+    finally
+    {
+      closeSession(completeVerifySession);
+    }
+
+    String targetQuery = baseQuery + "&targetBranch=" + encode(targetChoiceBranch.getPathName()); //$NON-NLS-1$
+    String targetChoices = "{\"resolutions\":[" //$NON-NLS-1$
+        + resolution(customerID, getModel1Package().getNsURI(), "name", "TARGET_OVER_SOURCE") + "," //$NON-NLS-1$ //$NON-NLS-2$
+        + resolution(customerID, getModel1Package().getNsURI(), "city", "SOURCE_OVER_TARGET") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse targetResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", targetQuery, targetChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(targetResolved.body(), 200, targetResolved.status);
+    assertTrue(targetResolved.body(), readBooleanField(targetResolved.body(), "executable")); //$NON-NLS-1$
+
+    String staleTargetQuery = baseQuery + "&targetBranch=" + encode(staleTargetChoiceBranch.getPathName()); //$NON-NLS-1$
+    TestResponse staleTargetResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", staleTargetQuery, targetChoices, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
+    assertEquals(staleTargetResolved.body(), 200, staleTargetResolved.status);
+    assertTrue(staleTargetResolved.body(), readBooleanField(staleTargetResolved.body(), "executable")); //$NON-NLS-1$
+
+    CDOSession staleTargetSession = openSession();
+
+    try
+    {
+      CDOTransaction staleTarget = staleTargetSession.openTransaction(staleTargetChoiceBranch);
+      Customer staleTargetCustomer = (Customer)CDOUtil.getEObject(staleTarget.getObject(customerID));
+      staleTargetCustomer.setStreet("concurrent-target-update"); //$NON-NLS-1$
+      staleTarget.commit();
+      staleTarget.close();
+    }
+    finally
+    {
+      closeSession(staleTargetSession);
+    }
+
+    TestResponse staleTargetCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(staleTargetChoiceBranch.getPathName()), extractChangeDocument(staleTargetResolved.body()), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(staleTargetCommit.body(), 409, staleTargetCommit.status);
+
+    TestResponse staleMergeApplication = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+        staleTargetQuery + "&apply=true", targetChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(staleMergeApplication.body(), 409, staleMergeApplication.status);
+
+    TestResponse sourceApplied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(sourceChoiceBranch.getPathName()), sourceDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(sourceApplied.body(), 200, sourceApplied.status);
+    TestResponse targetApplied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(targetChoiceBranch.getPathName()), extractChangeDocument(targetResolved.body()), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(targetApplied.body(), 200, targetApplied.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction sourceNative = verifySession.openTransaction(sourceChoiceNativeBranch);
+      sourceNative.merge(sourceBranch.getPoint(sourceTimeStamp), createMixedResolutionMerger(true));
+      sourceNative.commit();
+      sourceNative.close();
+
+      CDOTransaction targetNative = verifySession.openTransaction(targetChoiceNativeBranch);
+      targetNative.merge(sourceBranch.getPoint(sourceTimeStamp), createMixedResolutionMerger(false));
+      targetNative.commit();
+      targetNative.close();
+
+      assertMergeConflictResult(verifySession, sourceChoiceBranch, sourceChoiceNativeBranch, customerID, resourceID, sourceOrderID, targetOrderID,
+          "source-name", "target-city"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertMergeConflictResult(verifySession, targetChoiceBranch, targetChoiceNativeBranch, customerID, resourceID, targetOrderID, sourceOrderID,
+          "target-name", "source-city"); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestMergeDetachConflictResolutionPreservesPersistentIdentity() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID resourceID;
+    CDOID companyID;
+    CDOID customerID;
+    CDOID leftAnchorCustomerID;
+    CDOID anchorCustomerID;
+    CDOID rightAnchorCustomerID;
+    CDOID secondCustomerID;
+    CDOID targetCustomerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    CDOBranch applyBranch;
+    CDOBranch emptyApplyBranch;
+    CDOBranch incompatibleApplyBranch;
+    long baseTimeStamp;
+    long sourceBaseTimeStamp;
+    long sourceTimeStamp;
+    long targetBaseTimeStamp;
+    long targetTimeStamp;
+    long incompatibleTimeStamp;
+    long emptyTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-native-merge-detach-conflict")); //$NON-NLS-1$
+      Company company = getModel1Factory().createCompany();
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("base-customer"); //$NON-NLS-1$
+      Customer leftAnchorCustomer = getModel1Factory().createCustomer();
+      leftAnchorCustomer.setName("left-anchor-customer"); //$NON-NLS-1$
+      Customer secondCustomer = getModel1Factory().createCustomer();
+      secondCustomer.setName("base-second-customer"); //$NON-NLS-1$
+      Customer anchorCustomer = getModel1Factory().createCustomer();
+      anchorCustomer.setName("surviving-anchor-customer"); //$NON-NLS-1$
+      Customer rightAnchorCustomer = getModel1Factory().createCustomer();
+      rightAnchorCustomer.setName("right-anchor-customer"); //$NON-NLS-1$
+      company.getCustomers().add(leftAnchorCustomer);
+      company.getCustomers().add(customer);
+      company.getCustomers().add(anchorCustomer);
+      company.getCustomers().add(secondCustomer);
+      company.getCustomers().add(rightAnchorCustomer);
+      resource.getContents().add(company);
+      setup.commit();
+      resourceID = CDOUtil.getCDOObject(resource).cdoID();
+      companyID = CDOUtil.getCDOObject(company).cdoID();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      leftAnchorCustomerID = CDOUtil.getCDOObject(leftAnchorCustomer).cdoID();
+      anchorCustomerID = CDOUtil.getCDOObject(anchorCustomer).cdoID();
+      rightAnchorCustomerID = CDOUtil.getCDOObject(rightAnchorCustomer).cdoID();
+      secondCustomerID = CDOUtil.getCDOObject(secondCustomer).cdoID();
+      baseTimeStamp = CDOUtil.getCDOObject(customer).cdoRevision().getTimeStamp();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-detach-conflict-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-detach-conflict-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      Customer sourceSecondCustomer = (Customer)CDOUtil.getEObject(source.getObject(secondCustomerID));
+      Customer sourceLeftAnchorCustomer = (Customer)CDOUtil.getEObject(source.getObject(leftAnchorCustomerID));
+      sourceLeftAnchorCustomer.setStreet("source-base-left-anchor"); //$NON-NLS-1$
+      sourceBaseTimeStamp = source.commit().getTimeStamp();
+      sourceCustomer.setName("source-customer"); //$NON-NLS-1$
+      sourceSecondCustomer.setName("source-second-customer"); //$NON-NLS-1$
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Company targetCompany = (Company)CDOUtil.getEObject(target.getObject(companyID));
+      Customer targetRightAnchorCustomer = (Customer)CDOUtil.getEObject(target.getObject(rightAnchorCustomerID));
+      targetRightAnchorCustomer.setStreet("target-base-right-anchor"); //$NON-NLS-1$
+      targetBaseTimeStamp = target.commit().getTimeStamp();
+      targetCompany.getCustomers().remove(1);
+      targetCompany.getCustomers().remove(2);
+      Customer targetCustomer = getModel1Factory().createCustomer();
+      targetCustomer.setName("independent-target-customer"); //$NON-NLS-1$
+      targetCompany.getCustomers().add(targetCustomer);
+      targetTimeStamp = target.commit().getTimeStamp();
+      targetCustomerID = CDOUtil.getCDOObject(targetCustomer).cdoID();
+      applyBranch = targetBranch.createBranch(getBranchName("rest-detach-conflict-apply"), targetTimeStamp); //$NON-NLS-1$
+
+      CDOBranch incompatibleTargetBranch = targetBranch.createBranch(getBranchName("rest-detach-conflict-incompatible"), targetTimeStamp); //$NON-NLS-1$
+      CDOTransaction incompatibleTarget = session.openTransaction(incompatibleTargetBranch);
+      Company incompatibleCompany = (Company)CDOUtil.getEObject(incompatibleTarget.getObject(companyID));
+      incompatibleCompany.getCustomers().move(0, 2);
+      incompatibleCompany.getCustomers().move(1, 2);
+      incompatibleTimeStamp = incompatibleTarget.commit().getTimeStamp();
+      incompatibleApplyBranch = incompatibleTargetBranch.createBranch(getBranchName("rest-detach-conflict-incompatible-apply"), incompatibleTimeStamp); //$NON-NLS-1$
+      incompatibleTarget.close();
+
+      CDOBranch emptyTargetBranch = targetBranch.createBranch(getBranchName("rest-detach-conflict-empty"), targetTimeStamp); //$NON-NLS-1$
+      CDOTransaction emptyTarget = session.openTransaction(emptyTargetBranch);
+      Company emptyCompany = (Company)CDOUtil.getEObject(emptyTarget.getObject(companyID));
+      emptyCompany.getCustomers().clear();
+      emptyTimeStamp = emptyTarget.commit().getTimeStamp();
+      emptyApplyBranch = emptyTargetBranch.createBranch(getBranchName("rest-detach-conflict-empty-apply"), emptyTimeStamp); //$NON-NLS-1$
+      emptyTarget.close();
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
+    assertEquals(inspection.body(), 200, inspection.status);
+    assertFalse(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("changed-in-source-and-detached-in-target")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains(idString(customerID)));
+    assertTrue(inspection.body(), inspection.body().contains(idString(secondCustomerID)));
+    assertTrue(inspection.body(), inspection.body().contains("base-customer")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("source-customer")); //$NON-NLS-1$
+    assertTrue(inspection.body(), inspection.body().contains("source-second-customer")); //$NON-NLS-1$
+
+    String resolution = "{\"resolutions\":[{\"object\":\"" + idString(secondCustomerID) + "\",\"choice\":\"SOURCE_OVER_TARGET\"},{\"object\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+        + idString(customerID) + "\",\"choice\":\"SOURCE_OVER_TARGET\"}]}"; //$NON-NLS-1$
+    String baseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
+        + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse resolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", baseQuery, resolution, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(resolved.body(), 200, resolved.status);
+    assertTrue(resolved.body(), readBooleanField(resolved.body(), "executable")); //$NON-NLS-1$
+    assertEquals(sourceBaseTimeStamp, readPointTimeStamp(resolved.body(), "sourceBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(resolved.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(resolved.body(), "resultBase")); //$NON-NLS-1$
+    String document = extractChangeDocument(resolved.body());
+    assertTrue(document, document.contains("\"identitySource\"")); //$NON-NLS-1$
+    assertTrue(document, document.contains(idString(customerID)));
+    assertTrue(document, document.contains(idString(secondCustomerID)));
+
+    String incompatibleQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(incompatibleApplyBranch.getPathName()) + "&targetTimestamp=" //$NON-NLS-1$
+        + incompatibleTimeStamp + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" //$NON-NLS-1$
+        + sourceBaseTimeStamp + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse incompatible = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", incompatibleQuery, resolution, "application/json"); //$NON-NLS-3$
+    assertEquals(incompatible.body(), 200, incompatible.status);
+    assertFalse(incompatible.body(), readBooleanField(incompatible.body(), "executable")); //$NON-NLS-1$
+    assertTrue(incompatible.body(), incompatible.body().contains("inconsistent-containment-goal")); //$NON-NLS-1$
+
+    String emptyQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranch=" + encode(emptyApplyBranch.getPathName()) + "&targetTimestamp=" + emptyTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
+        + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse emptyResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", emptyQuery, resolution, "application/json"); //$NON-NLS-3$
+    assertEquals(emptyResolved.body(), 200, emptyResolved.status);
+    assertTrue(emptyResolved.body(), readBooleanField(emptyResolved.body(), "executable")); //$NON-NLS-1$
+    assertEquals(sourceBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "sourceBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "targetBase")); //$NON-NLS-1$
+    assertEquals(targetBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "resultBase")); //$NON-NLS-1$
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", baseQuery + "&apply=true", resolution, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json"); //$NON-NLS-1$
+    assertEquals(applied.body(), 200, applied.status);
+    long appliedTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
+    TestResponse emptyApplied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", emptyQuery + "&apply=true", resolution, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json"); //$NON-NLS-1$
+    assertEquals(emptyApplied.body(), 200, emptyApplied.status);
+    long emptyAppliedTimeStamp = readLongField(emptyApplied.body(), "timestamp"); //$NON-NLS-1$
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      assertEquals(sourceBranch.getPathName(),
+          verifySession.getCommitInfoManager().getCommitInfo(appliedTimeStamp, true).getMergeSource().getBranch().getPathName());
+      assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(appliedTimeStamp, true).getMergeSource().getTimeStamp());
+      assertEquals(sourceBranch.getPathName(),
+          verifySession.getCommitInfoManager().getCommitInfo(emptyAppliedTimeStamp, true).getMergeSource().getBranch().getPathName());
+      assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(emptyAppliedTimeStamp, true).getMergeSource().getTimeStamp());
+
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      Customer verifiedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      Customer verifiedLeftAnchorCustomer = (Customer)CDOUtil.getEObject(verify.getObject(leftAnchorCustomerID));
+      Customer verifiedAnchorCustomer = (Customer)CDOUtil.getEObject(verify.getObject(anchorCustomerID));
+      Customer verifiedRightAnchorCustomer = (Customer)CDOUtil.getEObject(verify.getObject(rightAnchorCustomerID));
+      Customer verifiedSecondCustomer = (Customer)CDOUtil.getEObject(verify.getObject(secondCustomerID));
+      Customer verifiedTargetCustomer = (Customer)CDOUtil.getEObject(verify.getObject(targetCustomerID));
+      Company verifiedCompany = (Company)CDOUtil.getEObject(verify.getObject(companyID));
+      CDOResource verifiedResource = (CDOResource)CDOUtil.getEObject(verify.getObject(resourceID));
+      assertEquals("source-customer", verifiedCustomer.getName()); //$NON-NLS-1$
+      assertNull(verifiedLeftAnchorCustomer.getStreet());
+      assertEquals("target-base-right-anchor", verifiedRightAnchorCustomer.getStreet()); //$NON-NLS-1$
+      assertEquals(customerID, CDOUtil.getCDOObject(verifiedCustomer).cdoID());
+      assertEquals("source-second-customer", verifiedSecondCustomer.getName()); //$NON-NLS-1$
+      assertEquals(secondCustomerID, CDOUtil.getCDOObject(verifiedSecondCustomer).cdoID());
+      assertEquals(6, verifiedCompany.getCustomers().size());
+      assertSame(verifiedLeftAnchorCustomer, verifiedCompany.getCustomers().get(0));
+      assertSame(verifiedCustomer, verifiedCompany.getCustomers().get(1));
+      assertSame(verifiedAnchorCustomer, verifiedCompany.getCustomers().get(2));
+      assertSame(verifiedSecondCustomer, verifiedCompany.getCustomers().get(3));
+      assertSame(verifiedRightAnchorCustomer, verifiedCompany.getCustomers().get(4));
+      assertSame(verifiedTargetCustomer, verifiedCompany.getCustomers().get(5));
+      assertTrue(verifiedCompany.getCustomers().contains(verifiedCustomer));
+      assertTrue(verifiedResource.getContents().contains(verifiedCompany));
+      verify.close();
+
+      CDOTransaction emptyVerify = verifySession.openTransaction(emptyApplyBranch);
+      Company emptyVerifiedCompany = (Company)CDOUtil.getEObject(emptyVerify.getObject(companyID));
+      assertEquals(2, emptyVerifiedCompany.getCustomers().size());
+      assertEquals(customerID, CDOUtil.getCDOObject(emptyVerifiedCompany.getCustomers().get(0)).cdoID());
+      assertEquals(secondCustomerID, CDOUtil.getCDOObject(emptyVerifiedCompany.getCustomers().get(1)).cdoID());
+      emptyVerify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  private static String resolution(CDOID id, String packageURI, String feature, String choice)
+  {
+    return "{\"object\":\"" + idString(id) + "\",\"feature\":{\"package\":\"" + packageURI + "\",\"class\":\"Address\",\"name\":\"" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+        + feature + "\"},\"choice\":\"" + choice + "\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
+  private DefaultCDOMerger.PerFeature.ManyValued createMixedResolutionMerger(boolean sourceWinsName)
+  {
+    return new DefaultCDOMerger.PerFeature.ManyValued()
+    {
+      @Override
+      protected CDOFeatureDelta resolveChangedInSourceAndTargetConflict(CDOID id, EStructuralFeature feature, CDOFeatureDelta targetFeatureDelta,
+          CDOFeatureDelta sourceFeatureDelta)
+      {
+        if ("name".equals(feature.getName())) //$NON-NLS-1$
+        {
+          return sourceWinsName ? sourceFeatureDelta : targetFeatureDelta;
+        }
+
+        if ("city".equals(feature.getName())) //$NON-NLS-1$
+        {
+          return sourceWinsName ? targetFeatureDelta : sourceFeatureDelta;
+        }
+
+        return super.resolveChangedInSourceAndTargetConflict(id, feature, targetFeatureDelta, sourceFeatureDelta);
+      }
+    };
+  }
+
+  private void assertMergeConflictResult(CDOSession session, CDOBranch actualBranch, CDOBranch nativeBranch, CDOID customerID, CDOID resourceID,
+      CDOID sourceOrderID, CDOID targetOrderID, String expectedName, String expectedCity) throws Exception
+  {
+    CDOTransaction actual = session.openTransaction(actualBranch);
+    Customer actualCustomer = (Customer)CDOUtil.getEObject(actual.getObject(customerID));
+    List<CDOID> actualOrderIDs = new ArrayList<>();
+
+    for (SalesOrder order : actualCustomer.getSalesOrders())
+    {
+      actualOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
+    }
+
+    assertEquals(expectedName, actualCustomer.getName());
+    assertEquals(expectedCity, actualCustomer.getCity());
+    assertEquals("source-street", actualCustomer.getStreet()); //$NON-NLS-1$
+    assertEquals(2, actualOrderIDs.size());
+    assertTrue(actualOrderIDs.contains(sourceOrderID));
+    assertTrue(actualOrderIDs.contains(targetOrderID));
+    actual.close();
+
+    CDOTransaction equivalent = session.openTransaction(nativeBranch);
+    Customer nativeCustomer = (Customer)CDOUtil.getEObject(equivalent.getObject(customerID));
+    List<CDOID> nativeOrderIDs = new ArrayList<>();
+
+    for (SalesOrder order : nativeCustomer.getSalesOrders())
+    {
+      nativeOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
+    }
+
+    assertEquals(nativeOrderIDs, actualOrderIDs);
+    assertEquals(nativeCustomer.getName(), expectedName);
+    assertEquals(nativeCustomer.getCity(), expectedCity);
+    assertEquals(nativeCustomer.getStreet(), "source-street"); //$NON-NLS-1$
+    CDOResource actualResource = (CDOResource)CDOUtil.getEObject(equivalent.getObject(resourceID));
+    assertTrue(actualResource.getContents().stream().anyMatch(object -> targetOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
+    assertTrue(actualResource.getContents().stream().anyMatch(object -> sourceOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
+    equivalent.close();
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testObjectComparisonAndCommitSupportsLargeObjects() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID imageID;
+    CDOID fileID;
+    CDOBranch reviewBranch;
+    CDOBranch applyBranch;
+    CDORevision originImage;
+    CDORevision originFile;
+    CDORevision destinationImage;
+    CDORevision destinationFile;
+    byte[] destinationBlob = "comparison-blob-\u00e9-\ud83d\ude03".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
+    String destinationClob = "comparison-clob-\u03bb-\ud83d\ude03"; //$NON-NLS-1$
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-lob-comparison")); //$NON-NLS-1$
+      Image image = getModel3Factory().createImage();
+      image.setData(session.newBlob("origin-blob".getBytes(StandardCharsets.UTF_8))); //$NON-NLS-1$
+      resource.getContents().add(image);
+      File file = getModel3Factory().createFile();
+      file.setName("comparison.txt"); //$NON-NLS-1$
+      file.setData(session.newClob("origin-clob")); //$NON-NLS-1$
+      resource.getContents().add(file);
+      setup.commit();
+      imageID = CDOUtil.getCDOObject(image).cdoID();
+      fileID = CDOUtil.getCDOObject(file).cdoID();
+      originImage = session.getRevisionManager().request().getRevision(imageID, setup.getBranch().getHead());
+      originFile = session.getRevisionManager().request().getRevision(fileID, setup.getBranch().getHead());
+      reviewBranch = setup.getBranch().createBranch(getBranchName("rest-lob-review"), originImage.getTimeStamp()); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction review = session.openTransaction(reviewBranch);
+      Image changedImage = (Image)CDOUtil.getEObject(review.getObject(imageID));
+      File changedFile = (File)CDOUtil.getEObject(review.getObject(fileID));
+      changedImage.setData(session.newBlob(destinationBlob));
+      changedFile.setData(session.newClob(destinationClob));
+      review.commit();
+      destinationImage = session.getRevisionManager().request().getRevision(imageID, reviewBranch.getHead());
+      destinationFile = session.getRevisionManager().request().getRevision(fileID, reviewBranch.getHead());
+      review.close();
+      applyBranch = session.getBranchManager().getMainBranch().createBranch(getBranchName("rest-lob-apply"), originImage.getTimeStamp()); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String imagePath = "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/compare"; //$NON-NLS-1$
+    String comparisonQuery = "originBranch=MAIN&originVersion=" + originImage.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
+        + "&destinationVersion=" + destinationImage.getVersion(); //$NON-NLS-1$
+    TestResponse imageComparison = invokeWithQuery(service(), "GET", imagePath, comparisonQuery, null, null);
+    assertEquals(imageComparison.body(), 200, imageComparison.status);
+    assertTrue(readBooleanField(imageComparison.body(), "executable")); //$NON-NLS-1$
+    String imageChangeDocument = extractChangeDocument(imageComparison.body());
+    assertTrue(imageChangeDocument.contains("\"kind\":\"blob\"")); //$NON-NLS-1$
+    assertTrue(imageChangeDocument.contains("\"source\"")); //$NON-NLS-1$
+    TestResponse imageCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), imageChangeDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(imageCommit.body(), 200, imageCommit.status);
+
+    String filePath = "/api/cdo/v1/repositories/test/objects/" + idString(fileID) + "/compare"; //$NON-NLS-1$
+    String fileQuery = "originBranch=MAIN&originVersion=" + originFile.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
+        + "&destinationVersion=" + destinationFile.getVersion(); //$NON-NLS-1$
+    TestResponse fileComparison = invokeWithQuery(service(), "GET", filePath, fileQuery, null, null);
+    assertEquals(fileComparison.body(), 200, fileComparison.status);
+    assertTrue(readBooleanField(fileComparison.body(), "executable")); //$NON-NLS-1$
+    String fileChangeDocument = extractChangeDocument(fileComparison.body());
+    assertTrue(fileChangeDocument.contains("\"kind\":\"clob\"")); //$NON-NLS-1$
+    TestResponse fileCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), fileChangeDocument, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(fileCommit.body(), 200, fileCommit.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      Image verifiedImage = (Image)CDOUtil.getEObject(verify.getObject(imageID));
+      File verifiedFile = (File)CDOUtil.getEObject(verify.getObject(fileID));
+      assertTrue(Arrays.equals(destinationBlob, verifiedImage.getData().getBytes()));
+      assertEquals(destinationClob, verifiedFile.getData().getString());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testObjectComparisonMovesReferencesAndPreservesCachedRevisions() throws Exception
+  {
+    assertTrue(getRepository().isSupportingAudits());
+    assertTrue(getRepository().isSupportingBranches());
+
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOID firstOrderID;
+    CDOID secondOrderID;
+    CDOBranch reviewBranch;
+    CDOBranch applyBranch;
+    CDORevision originRevision;
+    CDORevision destinationRevision;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-object-list-comparison")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      SalesOrder firstOrder = getModel1Factory().createSalesOrder();
+      SalesOrder secondOrder = getModel1Factory().createSalesOrder();
+      firstOrder.setId(1);
+      secondOrder.setId(2);
+      firstOrder.setCustomer(customer);
+      secondOrder.setCustomer(customer);
+      resource.getContents().add(customer);
+      resource.getContents().add(firstOrder);
+      resource.getContents().add(secondOrder);
+      setup.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      firstOrderID = CDOUtil.getCDOObject(firstOrder).cdoID();
+      secondOrderID = CDOUtil.getCDOObject(secondOrder).cdoID();
+      originRevision = session.getRevisionManager().request().getRevision(customerID, setup.getBranch().getHead());
+      reviewBranch = setup.getBranch().createBranch(getBranchName("rest-object-list-review"), originRevision.getTimeStamp()); //$NON-NLS-1$
+      applyBranch = setup.getBranch().createBranch(getBranchName("rest-object-list-apply"), originRevision.getTimeStamp()); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction review = session.openTransaction(reviewBranch);
+      Customer changedCustomer = (Customer)CDOUtil.getEObject(review.getObject(customerID));
+      changedCustomer.getSalesOrders().move(0, 1);
+      review.commit();
+      destinationRevision = session.getRevisionManager().request().getRevision(customerID, reviewBranch.getHead());
+      review.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
+    TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", //$NON-NLS-1$
+        "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName()) //$NON-NLS-1$ //$NON-NLS-2$
+            + "&destinationVersion=" + destinationRevision.getVersion(), //$NON-NLS-1$
+        null, null);
+    assertEquals(comparison.body(), 200, comparison.status);
+    assertTrue(readBooleanField(comparison.body(), "executable")); //$NON-NLS-1$
+    String changeDocument = extractChangeDocument(comparison.body());
+    assertTrue(readOperationNames(changeDocument).contains("move")); //$NON-NLS-1$
+
+    TestResponse unchangedOrigin = invokeWithQuery(service(), "GET", objectPath, "branch=MAIN&features=salesOrders", null, null); //$NON-NLS-1$
+    assertEquals(unchangedOrigin.body(), 200, unchangedOrigin.status);
+    assertTrue(unchangedOrigin.body().indexOf(idString(firstOrderID)) < unchangedOrigin.body().indexOf(idString(secondOrderID)));
+
+    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$
+    assertEquals(changeDocument + " Applied: " + applied.body(), 200, applied.status); //$NON-NLS-1$
+
+    TestResponse stale = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
+        "branch=" + encode(applyBranch.getPathName()), changeDocument, "application/json"); //$NON-NLS-1$
+    assertEquals(stale.body(), 409, stale.status);
+
+    CDOSession verifySession = openSession();
+
+    try
+    {
+      CDOTransaction verify = verifySession.openTransaction(applyBranch);
+      Customer verifiedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
+      assertEquals(secondOrderID, CDOUtil.getCDOObject(verifiedCustomer.getSalesOrders().get(0)).cdoID());
+      assertEquals(firstOrderID, CDOUtil.getCDOObject(verifiedCustomer.getSalesOrders().get(1)).cdoID());
+      SalesOrder verifiedSecondOrder = (SalesOrder)CDOUtil.getEObject(verify.getObject(secondOrderID));
+      assertSame(verifiedCustomer, verifiedSecondOrder.getCustomer());
+      verify.close();
+    }
+    finally
+    {
+      closeSession(verifySession);
+    }
+  }
+
+  private static String extractChangeDocument(String comparison) throws IOException
+  {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    JsonFactory jsonFactory = new JsonFactory();
+
+    try (JsonParser parser = jsonFactory.createParser(new ByteArrayInputStream(comparison.getBytes(StandardCharsets.UTF_8)));
+        JsonGenerator generator = jsonFactory.createGenerator(output))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "changeDocument".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+          generator.copyCurrentStructure(parser);
+          generator.flush();
+          return output.toString(StandardCharsets.UTF_8);
+        }
+      }
+    }
+
+    throw new IOException("Comparison result omitted changeDocument"); //$NON-NLS-1$
+  }
+
+  private static List<Map<String, Object>> readRevisionEntries(String json) throws IOException
+  {
+    List<Map<String, Object>> revisions = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "revisions".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() == JsonToken.START_OBJECT)
+          {
+            Map<String, Object> revision = new HashMap<>();
+
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              String field = parser.currentName();
+              JsonToken token = parser.nextToken();
+
+              if ("version".equals(field)) //$NON-NLS-1$
+              {
+                revision.put(field, Integer.valueOf(parser.getIntValue()));
+              }
+              else if ("branch".equals(field)) //$NON-NLS-1$
+              {
+                revision.put(field, parser.getValueAsString());
+              }
+              else if ("timestamp".equals(field)) //$NON-NLS-1$
+              {
+                revision.put(field, Long.valueOf(parser.getLongValue()));
+              }
+              else if ("inherited".equals(field) || "detached".equals(field)) //$NON-NLS-1$ //$NON-NLS-2$
+              {
+                revision.put(field, Boolean.valueOf(parser.getValueAsBoolean()));
+              }
+              else if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY)
+              {
+                parser.skipChildren();
+              }
+            }
+
+            revisions.add(revision);
+          }
+
+          return revisions;
+        }
+      }
+    }
+
+    throw new IOException("History response omitted revisions"); //$NON-NLS-1$
+  }
+
+  private static boolean readBooleanField(String json, String name) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
+        {
+          parser.nextToken();
+          return parser.getValueAsBoolean();
+        }
+      }
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static long readLongField(String json, String name) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
+        {
+          parser.nextToken();
+          return parser.getValueAsLong();
+        }
+      }
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static boolean hasExpectedVersion(String changeDocument, CDOID id, String branch, int version)
+  {
+    String pattern = "\\\"" + Pattern.quote(idString(id)) + "\\\"\\s*:\\s*\\{\\s*\\\"branch\\\"\\s*:\\s*\\\"" //$NON-NLS-1$
+        + Pattern.quote(branch) + "\\\"\\s*,\\s*\\\"version\\\"\\s*:\\s*" + version + "(?=\\s*[,}])"; //$NON-NLS-1$
+    return Pattern.compile(pattern).matcher(changeDocument).find();
+  }
+
+  private static long readPointTimeStamp(String json, String name) throws IOException
+  {
+    Matcher matcher = Pattern.compile("\\\"" + Pattern.quote(name) + "\\\"\\s*:\\s*\\{[^}]*\\\"timestamp\\\"\\s*:\\s*(\\d+)").matcher(json); //$NON-NLS-1$
+    if (matcher.find())
+    {
+      return Long.parseLong(matcher.group(1));
+    }
+
+    throw new IOException("Response omitted " + name + " timestamp"); //$NON-NLS-1$
+  }
+
+  private static String readStringField(String json, String name) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
+        {
+          parser.nextToken();
+          return parser.getValueAsString();
+        }
+      }
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static List<String> readStringArrayField(String json, String name) throws IOException
+  {
+    List<String> values = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() != JsonToken.END_ARRAY)
+          {
+            values.add(parser.getValueAsString());
+          }
+
+          return values;
+        }
+      }
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static List<String> readOperationNames(String changeDocument) throws IOException
+  {
+    List<String> operations = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(changeDocument.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "operations".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() == JsonToken.START_OBJECT)
+          {
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "op".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+                operations.add(parser.getValueAsString());
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return operations;
+        }
+      }
+    }
+
+    throw new IOException("Change document omitted operations"); //$NON-NLS-1$
+  }
+
+  private static List<Long> getCommitTimestamps(String response)
+  {
+    ArrayList<Long> timestamps = new ArrayList<>();
+
+    Matcher matcher = Pattern.compile("\\\"timestamp\\\"\\s*:\\s*(\\d+)").matcher(response); //$NON-NLS-1$
+    while (matcher.find())
+    {
+      timestamps.add(Long.valueOf(matcher.group(1)));
+    }
+
+    return timestamps;
+  }
+
   public void testUserPasswordDataIsProtectedInDirectAndGraphReads() throws Exception
   {
     String resourcePath = getResourcePath("/protected-user-password"); //$NON-NLS-1$
     CDOSession setupSession = openSession();
     CDOID passwordID;
     CDORevision passwordRevision;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -186,6 +5383,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     sessionManager.setPermissionManager(permissionManager);
     CDORestService service = new CDORestService(provider);
+
     try
     {
       LifecycleUtil.activate(service);
@@ -225,6 +5423,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
   {
     CDOSession setupSession = openSession();
     CDOID customerID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -276,6 +5475,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
           if ("positive".equals(session.getUserID())) //$NON-NLS-1$
           {
             positivePermissionStarted.countDown();
+
             try
             {
               if (!allowPositivePermission.await(10, TimeUnit.SECONDS))
@@ -291,6 +5491,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
           }
 
           permissionRequests.countDown();
+
           try
           {
             if (!allowPermissions.await(10, TimeUnit.SECONDS))
@@ -326,6 +5527,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       public void retainUserID(String userID)
       {
         retainedIdentities.incrementAndGet();
+
         if ("expiring".equals(userID)) //$NON-NLS-1$
         {
           if (expiringRetains.incrementAndGet() == 2)
@@ -343,6 +5545,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
           if (holdFirstExpiringRelease.compareAndSet(true, false))
           {
             expiringReleaseStarted.countDown();
+
             try
             {
               if (!allowExpiringRelease.await(10, TimeUnit.SECONDS))
@@ -361,6 +5564,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
         }
 
         releasedIdentities.incrementAndGet();
+
         if ("positive".equals(userID)) //$NON-NLS-1$
         {
           positiveIdentityReleased.countDown();
@@ -448,10 +5652,12 @@ public class CDORestRevisionTest extends AbstractCDOTest
     };
 
     sessionManager.setPermissionManager(null);
+
     try
     {
       CDORestService anonymousService = new CDORestService(anonymousProvider);
       LifecycleUtil.activate(anonymousService);
+
       try
       {
         TestResponse anonymousResponse = invoke(anonymousService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null); //$NON-NLS-1$
@@ -468,6 +5674,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
       CDORestService lateProtectionService = new CDORestService(anonymousProvider);
       LifecycleUtil.activate(lateProtectionService);
+
       try
       {
         sessionManager.setPermissionManager(permissionManager);
@@ -478,6 +5685,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       {
         Exception failure = LifecycleUtil.deactivate(lateProtectionService);
         sessionManager.setPermissionManager(null);
+
         if (failure != null)
         {
           throw failure;
@@ -486,6 +5694,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
       CDORestService authenticatedService = new CDORestService(provider);
       LifecycleUtil.activate(authenticatedService);
+
       try
       {
         TestResponse authenticatedResponse = invokeWithHeaders(authenticatedService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), //$NON-NLS-1$
@@ -504,6 +5713,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       sessionManager.setPermissionManager(permissionManager);
       CDORestService protectedService = new CDORestService(anonymousProvider);
       LifecycleUtil.activate(protectedService);
+
       try
       {
         TestResponse denied = invoke(protectedService, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(customerID), null, null); //$NON-NLS-1$
@@ -1161,7 +6371,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
     String resourceIDString = idString(resourceID);
     TestResponse stale = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
         "{\"expectedVersions\":{\"" + resourcePath + "\":0},\"operations\":[{\"op\":\"set\",\"object\":\"" + resourcePath //$NON-NLS-1$
-            + "\",\"feature\":\"name\",\"value\":\"stale\"}]}", "application/json"); //$NON-NLS-2$
+            + "\",\"feature\":\"name\",\"value\":\"stale\"}]}",
+        "application/json"); //$NON-NLS-1$
     assertEquals(stale.body(), 409, stale.status);
     assertTrue(stale.body().contains("stale-revision")); //$NON-NLS-1$
 
@@ -2086,6 +7297,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       product.setName("Historical value"); //$NON-NLS-1$
       resource.getContents().add(product);
       setup.commit();
+      product.setName("Historical value v2"); //$NON-NLS-1$
+      setup.commit();
       productID = CDOUtil.getCDOObject(product).cdoID();
     }
     finally
@@ -2105,10 +7318,124 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(200, detach.status);
     assertEquals(404, invoke(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), null, null).status); //$NON-NLS-1$
 
+    CDOSession unrelatedSession = openSession();
+
+    try
+    {
+      CDOTransaction unrelated = unrelatedSession.openTransaction();
+      unrelated.createResource(getResourcePath("/historical-unrelated-commit")); //$NON-NLS-1$
+      unrelated.commit();
+      unrelated.close();
+    }
+    finally
+    {
+      closeSession(unrelatedSession);
+    }
+
+    CDOSession detachedHistorySession = openSession();
+
+    try
+    {
+      CDORevision detachedRevision = detachedHistorySession.getRevisionManager().request().getRevisionByVersion(productID,
+          detachedHistorySession.getBranchManager().getMainBranch().getVersion(1));
+      assertNotNull("The native revision manager retains the pre-detach revision", detachedRevision); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(detachedHistorySession);
+    }
+
+    TestResponse objectHistory = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/revisions", //$NON-NLS-1$
+        "branch=MAIN&limit=10", null, null); //$NON-NLS-1$
+    assertEquals(objectHistory.body(), 200, objectHistory.status);
+    List<Map<String, Object>> detachedEntries = readRevisionEntries(objectHistory.body());
+    assertEquals(2, detachedEntries.size());
+    assertTrue(((Boolean)detachedEntries.get(0).get("detached")).booleanValue()); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(2), detachedEntries.get(0).get("version")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(1), detachedEntries.get(1).get("version")); //$NON-NLS-1$
+
     TestResponse historical = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), //$NON-NLS-1$
         "timestamp=" + timestamp, null, null);
     assertEquals(historical.body(), 200, historical.status);
-    assertTrue(historical.body().contains("Historical value")); //$NON-NLS-1$
+    assertTrue(historical.body().contains("Historical value v2")); //$NON-NLS-1$
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testDetachedHistoryUsesAncestorCommitAtDescendantBranchPoint() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID productID;
+    CDOBranch mainBranch;
+    CDOBranch descendantBranch;
+    CDOBranch unrelatedBranch;
+    long detachTimeStamp;
+    int unrelatedRevisionVersion;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/detached-descendant-history")); //$NON-NLS-1$
+      Product1 product = getModel1Factory().createProduct1();
+      product.setName("ancestor-before-detach"); //$NON-NLS-1$
+      resource.getContents().add(product);
+      long baseTimeStamp = setup.commit().getTimeStamp();
+      productID = CDOUtil.getCDOObject(product).cdoID();
+      mainBranch = setup.getBranch();
+
+      unrelatedBranch = mainBranch.createBranch(getBranchName("unrelated-history"), baseTimeStamp); //$NON-NLS-1$
+      CDOTransaction unrelated = session.openTransaction(unrelatedBranch);
+      Product1 unrelatedProduct = (Product1)CDOUtil.getEObject(unrelated.getObject(productID));
+      unrelatedProduct.setName("unrelated-revision"); //$NON-NLS-1$
+      unrelated.commit();
+      unrelatedRevisionVersion = CDOUtil.getCDOObject(unrelatedProduct).cdoRevision().getVersion();
+      unrelated.close();
+
+      product.setName("last-ancestor-revision"); //$NON-NLS-1$
+      setup.commit();
+      resource.getContents().remove(product);
+      detachTimeStamp = setup.commit().getTimeStamp();
+      descendantBranch = mainBranch.createBranch(getBranchName("detached-descendant"), detachTimeStamp); //$NON-NLS-1$
+
+      setup.createResource(getResourcePath("/ancestor-after-descendant-branch")); //$NON-NLS-1$
+      long laterAncestorTimeStamp = setup.commit().getTimeStamp();
+      assertTrue(laterAncestorTimeStamp > detachTimeStamp);
+
+      CDOCommitInfo boundedLookup = session.getCommitInfoManager().getCommitInfo(mainBranch, detachTimeStamp, false);
+      assertNotNull(boundedLookup);
+      assertEquals("Backward commit lookup must select an ancestor commit at or before its timestamp.", //$NON-NLS-1$
+          detachTimeStamp, boundedLookup.getTimeStamp());
+      assertTrue(session.getCommitInfoManager().getLastCommitOfBranch(mainBranch, true) > detachTimeStamp);
+      CDOBranch selectedBranch = session.getBranchManager().getBranch(descendantBranch.getID());
+      CDORevision selectedRevision = session.getRevisionManager().request().lookupCacheThenLoader().getRevision(productID,
+          selectedBranch.getPoint(detachTimeStamp));
+      assertNull("The selected descendant point must reach findRevisionBeforeDetach's absent-revision path.", selectedRevision); //$NON-NLS-1$
+
+      String endpoint = "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/revisions"; //$NON-NLS-1$
+      String selectedPoint = "branch=" + encode(descendantBranch.getPathName()) + "&limit=10"; //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse history = invokeWithQuery(service(), "GET", endpoint, selectedPoint, null, null); //$NON-NLS-1$
+      assertEquals(history.body(), 200, history.status);
+      List<Map<String, Object>> entries = readRevisionEntries(history.body());
+      assertFalse(entries.toString(), entries.isEmpty());
+      assertEquals(Integer.valueOf(2), entries.get(0).get("version")); //$NON-NLS-1$
+      assertEquals(mainBranch.getPathName(), entries.get(0).get("branch")); //$NON-NLS-1$
+
+      TestResponse malformedCursor = invokeWithQuery(service(), "GET", endpoint, selectedPoint + "&cursor=malformed", null, null); //$NON-NLS-1$
+      assertEquals(malformedCursor.body(), 400, malformedCursor.status);
+      assertTrue(malformedCursor.body(), malformedCursor.body().contains("invalid-history-cursor")); //$NON-NLS-1$
+
+      TestResponse unknownCursor = invokeWithQuery(service(), "GET", endpoint, selectedPoint + "&cursor=" + mainBranch.getID() + ":999999", null, null); //$NON-NLS-2$
+      assertEquals(unknownCursor.body(), 400, unknownCursor.status);
+      assertTrue(unknownCursor.body(), unknownCursor.body().contains("invalid-history-cursor")); //$NON-NLS-1$
+
+      TestResponse unrelatedCursor = invokeWithQuery(service(), "GET", endpoint,
+          selectedPoint + "&cursor=" + unrelatedBranch.getID() + ":" + unrelatedRevisionVersion, null, null); //$NON-NLS-1$
+      assertEquals(unrelatedCursor.body(), 400, unrelatedCursor.status);
+      assertTrue(unrelatedCursor.body(), unrelatedCursor.body().contains("invalid-history-cursor")); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
   }
 
   @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
@@ -2125,6 +7452,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     long timeStamp;
     long revisedTimeStamp;
     int mainBranchID;
+
     try
     {
       CDOTransaction setup = setupSession.openTransaction();
@@ -2204,6 +7532,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
       throw new CDORestAuthenticationException("Valid credentials are required."); //$NON-NLS-1$
     };
+
     CDORestRepositoryProvider provider = new CDORestRepositoryProvider()
     {
       @Override
@@ -2249,8 +7578,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       {
       }
     };
+
     repository.addHandler(branchWriteHandler);
     CDORestService branchService = new CDORestService(provider);
+
     try
     {
       LifecycleUtil.activate(branchService);
@@ -2295,6 +7626,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue(pathDenied.body().contains("write-access-denied")); //$NON-NLS-1$
 
       CDOSession deniedVerificationSession = openSession();
+
       try
       {
         CDOTransaction verification = deniedVerificationSession.openTransaction();
@@ -2305,6 +7637,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       {
         closeSession(deniedVerificationSession);
       }
+
       Map<String, List<String>> writerHeaders = Map.of("Authorization", List.of("Bearer branch-writer")); //$NON-NLS-1$ //$NON-NLS-2$
       String productIDString = idString(productID);
       String branchOperation = setOperation(productIDString, "name", "branch precondition update"); //$NON-NLS-1$ //$NON-NLS-2$
@@ -2331,6 +7664,12 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(branchWriteRead.body(), 200, branchWriteRead.status);
       assertTrue(branchWriteRead.body().contains("branch precondition update")); //$NON-NLS-1$
       assertTrue(branchWriteRead.body().contains("\"branch\":\"" + subBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
+
+      String protectedMergeQuery = "sourceBranch=MAIN&sourceTimestamp=" + revisedTimeStamp + "&targetBranch=" //$NON-NLS-1$
+          + encode(subBranch.getPathName()) + "&targetTimestamp=HEAD"; //$NON-NLS-1$
+      TestResponse protectedMerge = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+          protectedMergeQuery, null, null, headers);
+      assertEquals(protectedMerge.body(), 403, protectedMerge.status);
 
       String originalMainPrecondition = "{\"expectedVersions\":{" + jsonString(productIDString) //$NON-NLS-1$
           + ":{\"branch\":\"MAIN\",\"version\":1}},\"operations\":[" + branchOperation + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
@@ -2370,6 +7709,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
           "true", //$NON-NLS-1$
           "\"1\"", //$NON-NLS-1$
           "[]"); //$NON-NLS-1$
+
       for (String malformed : malformedPreconditions)
       {
         String malformedBatch = "{\"expectedVersions\":{" + jsonString(idString(resourceID)) + ":" + malformed //$NON-NLS-1$ //$NON-NLS-2$
@@ -2387,7 +7727,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
       TestResponse write = invokeWithHeaders(branchService, "POST", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
           batch(List.of(setOperation(resourcePath, "name", "authorized writer"))), "application/json", writerHeaders); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(write.body(), 200, write.status);
+
       CDOSession verificationSession = openSession();
+
       try
       {
         CDOTransaction verification = verificationSession.openTransaction();
@@ -2404,6 +7746,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       Exception failure = LifecycleUtil.deactivate(branchService);
       repository.removeHandler(branchWriteHandler);
       sessionManager.setPermissionManager(previousPermissionManager);
+
       if (failure != null)
       {
         throw failure;
@@ -2519,6 +7862,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     duplicateOperations.add(setOperation("tmp:duplicate", "name", pathSegments[pathSegments.length - 1])); //$NON-NLS-1$ //$NON-NLS-2$
     TestResponse duplicate = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", batch(duplicateOperations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(409, duplicate.status);
+    assertEquals("duplicate-resource", readStringField(duplicate.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
 
     for (String invalidName : new String[] { ".", "..", "invalid/name" }) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
     {
@@ -2527,6 +7871,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       invalidOperations.add(setOperation("tmp:invalid", "name", invalidName)); //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse invalid = invoke(service, "POST", "/api/cdo/v1/repositories/test/commits", batch(invalidOperations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(422, invalid.status);
+      assertEquals("invalid-resource-name", readStringField(invalid.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
     }
 
     TestResponse existing = invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null); //$NON-NLS-1$
@@ -2908,6 +8253,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue("Expected one successful namespace create and one conflict, got " + firstStatus + " and " + secondStatus + ": " //$NON-NLS-1$
           + firstResponse.body() + " / " + secondResponse.body(), //$NON-NLS-1$
           firstStatus == 200 && secondStatus == 409 || firstStatus == 409 && secondStatus == 200);
+      TestResponse rejected = firstStatus == 409 ? firstResponse : secondResponse;
+      String rejectionCode = readStringField(rejected.body(), "code"); //$NON-NLS-1$
+      assertTrue("Expected a structured namespace rejection, got " + rejectionCode, //$NON-NLS-1$
+          "duplicate-resource".equals(rejectionCode) || "conflict".equals(rejectionCode)); //$NON-NLS-1$ //$NON-NLS-2$
 
       TestResponse created = invoke(service, "GET", "/api/cdo/v1/repositories/test/resources" + resourcePath, null, null); //$NON-NLS-1$
       assertEquals(200, created.status);
@@ -2963,17 +8312,26 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue(ready.await(10, TimeUnit.SECONDS));
       start.countDown();
 
-      int firstStatus = first.get(10, TimeUnit.SECONDS).status;
-      int secondStatus = second.get(10, TimeUnit.SECONDS).status;
+      TestResponse firstResponse = first.get(10, TimeUnit.SECONDS);
+      TestResponse secondResponse = second.get(10, TimeUnit.SECONDS);
+      int firstStatus = firstResponse.status;
+      int secondStatus = secondResponse.status;
       assertTrue("Expected one successful update and one conflict, got " + firstStatus + " and " + secondStatus, //$NON-NLS-1$
           firstStatus == 200 && secondStatus == 409 || firstStatus == 409 && secondStatus == 200);
+      TestResponse rejected = firstStatus == 409 ? firstResponse : secondResponse;
+      String rejectionCode = readStringField(rejected.body(), "code"); //$NON-NLS-1$
+      assertTrue("Expected a stale precondition or native concurrency conflict, got " + rejectionCode, //$NON-NLS-1$
+          "conflict".equals(rejectionCode) || "stale-revision".equals(rejectionCode)); //$NON-NLS-1$ //$NON-NLS-2$
 
       CDOSession verificationSession = openSession();
+
       try
       {
         CDOTransaction verification = verificationSession.openTransaction();
         Product1 product = (Product1)CDOUtil.getEObject(verification.getObject(productID));
-        assertTrue("REST A".equals(product.getName()) || "REST B".equals(product.getName())); //$NON-NLS-1$ //$NON-NLS-2$
+        String successfulName = firstStatus == 200 ? "REST A" : "REST B"; //$NON-NLS-1$ //$NON-NLS-2$
+        assertEquals(successfulName, product.getName());
+        assertEquals(2, CDOUtil.getCDOObject(product).cdoRevision().getVersion());
         verification.close();
       }
       finally
@@ -2996,12 +8354,120 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
+  public void testCommitFailureClassificationIsSafeAndAtomic() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOID customerID;
+    CDOBranch branch;
+
+    try
+    {
+      CDOTransaction transaction = setupSession.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/commit-failure-classification")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("persisted-value"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      transaction.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      branch = transaction.getBranch();
+    }
+    finally
+    {
+      closeSession(setupSession);
+    }
+
+    String update = batch(List.of(setOperation(idString(customerID), "name", "must-not-persist"))); //$NON-NLS-1$ //$NON-NLS-2$
+    InternalRepository repository = getRepository();
+
+    IRepository.WriteAccessHandler validationFailure = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        throw new IRepository.WriteAccessHandler.TransactionValidationException("private validation detail"); //$NON-NLS-1$
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+
+    repository.addHandler(validationFailure);
+
+    try
+    {
+      TestResponse rejected = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", update, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(rejected.body(), 400, rejected.status);
+      assertEquals("invalid-commit", readStringField(rejected.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+      assertFalse(rejected.body(), rejected.body().contains("private validation detail")); //$NON-NLS-1$
+    }
+    finally
+    {
+      repository.removeHandler(validationFailure);
+    }
+
+    assertFailedCommitLeftStateUnchanged(customerID, branch, "persisted-value"); //$NON-NLS-1$
+
+    IRepository.WriteAccessHandler unexpectedFailure = new IRepository.WriteAccessHandler()
+    {
+      @Override
+      public void handleTransactionBeforeCommitting(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+          throws RuntimeException
+      {
+        throw new IllegalStateException("private persistence detail"); //$NON-NLS-1$
+      }
+
+      @Override
+      public void handleTransactionAfterCommitted(ITransaction transaction, IStoreAccessor.CommitContext commitContext, OMMonitor monitor)
+      {
+      }
+    };
+
+    repository.addHandler(unexpectedFailure);
+
+    try
+    {
+      TestResponse failed = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", update, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(failed.body(), 500, failed.status);
+      assertEquals("commit-failed", readStringField(failed.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+      assertFalse(failed.body(), failed.body().contains("private persistence detail")); //$NON-NLS-1$
+    }
+    finally
+    {
+      repository.removeHandler(unexpectedFailure);
+    }
+
+    assertFailedCommitLeftStateUnchanged(customerID, branch, "persisted-value"); //$NON-NLS-1$
+  }
+
+  private void assertFailedCommitLeftStateUnchanged(CDOID customerID, CDOBranch branch, String expectedName) throws Exception
+  {
+    CDOSession verificationSession = openSession();
+
+    try
+    {
+      CDOBranch verificationBranch = verificationSession.getBranchManager().getBranch(branch.getID());
+      CDOTransaction verification = verificationSession.openTransaction(verificationBranch);
+      Customer customer = (Customer)CDOUtil.getEObject(verification.getObject(customerID));
+      assertEquals(expectedName, customer.getName());
+      assertEquals(1, CDOUtil.getCDOObject(customer).cdoRevision().getVersion());
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+  }
+
   public void testLongDateEnumAndNonFiniteValuesRoundTrip() throws Exception
   {
     Date initialDate = new Date(1764238530123L);
     long initialLong = 9007199254740993L;
     CDOSession setupSession = openSession();
     CDOID objectID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -3045,6 +8511,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(commit.body(), 200, commit.status);
 
     CDOSession verificationSession = openSession();
+
     try
     {
       CDOTransaction verification = verificationSession.openTransaction();
@@ -3080,6 +8547,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     CDOID orderID;
     CDOID detailID;
     CDOID productID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -3118,6 +8586,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     CDOID oldOrderID;
     CDOID newOrderID;
     CDOID detailID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -3151,6 +8620,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(200, invoke(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(detailID), null, null).status); //$NON-NLS-1$
 
     CDOSession verificationSession = openSession();
+
     try
     {
       CDOTransaction verification = verificationSession.openTransaction();
@@ -3171,6 +8641,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     CDOSession setupSession = openSession();
     CDOID resourceID;
     CDOID productID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -3198,6 +8669,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertFalse(commit.body().contains("tmp:discarded")); //$NON-NLS-1$
 
     CDOSession verificationSession = openSession();
+
     try
     {
       CDOTransaction verification = verificationSession.openTransaction();
@@ -3232,6 +8704,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     CDOID firstID;
     CDOID secondID;
     CDOID folderID;
+
     try
     {
       CDOTransaction transaction = setupSession.openTransaction();
@@ -3261,6 +8734,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     operations.add(setOperation("tmp:duplicate", "name", "duplicate")); //$NON-NLS-1$ //$NON-NLS-2$
     TestResponse rejected = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", batch(operations), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(409, rejected.status);
+    assertEquals("duplicate-resource", readStringField(rejected.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
 
     TestResponse graph = invoke(service(), "GET", "/api/cdo/v1/repositories/test/resources" + getResourcePath("/data"), null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(graph.body(), 200, graph.status);
@@ -3403,6 +8877,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
     return encoded.toString();
   }
 
+  private static String encode(String value)
+  {
+    return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20"); //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
   private static String createOperation(String id, String packageURI, String typeName, String container, String feature)
   {
     return "{\"op\":\"create\",\"id\":" + jsonString(id) + ",\"type\":{\"package\":" + jsonString(packageURI) //$NON-NLS-1$
@@ -3449,6 +8928,14 @@ public class CDORestRevisionTest extends AbstractCDOTest
   {
     byte[] bytes = body == null ? null : body.getBytes(StandardCharsets.UTF_8);
     CDORestRequest request = new CDORestRequest(method, path, null, contentType, bytes == null ? null : new ByteArrayInputStream(bytes));
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static TestResponse invokeBytes(CDORestService service, String method, String path, byte[] body, String contentType) throws IOException
+  {
+    CDORestRequest request = new CDORestRequest(method, path, null, contentType, new ByteArrayInputStream(body));
     TestResponse response = new TestResponse();
     service.service(request, response);
     return response;
@@ -3559,6 +9046,79 @@ public class CDORestRevisionTest extends AbstractCDOTest
     private String body()
     {
       return output.toString(StandardCharsets.UTF_8);
+    }
+
+    private byte[] bytes()
+    {
+      return output.toByteArray();
+    }
+  }
+
+  /**
+   * Pauses the first body read until the test has allowed the LOB stage to expire.
+   *
+   * @author Eike Stepper
+   */
+  private static final class BlockingInputStream extends InputStream
+  {
+    private final byte[] bytes;
+
+    private final CountDownLatch bothReading;
+
+    private final CountDownLatch release;
+
+    private boolean blocked;
+
+    private int position;
+
+    BlockingInputStream(byte[] bytes, CountDownLatch bothReading, CountDownLatch release)
+    {
+      this.bytes = bytes;
+      this.bothReading = bothReading;
+      this.release = release;
+    }
+
+    @Override
+    public int read() throws IOException
+    {
+      awaitRelease();
+      return position == bytes.length ? -1 : bytes[position++] & 0xFF;
+    }
+
+    @Override
+    public int read(byte[] target, int offset, int length) throws IOException
+    {
+      awaitRelease();
+      if (position == bytes.length)
+      {
+        return -1;
+      }
+
+      int count = Math.min(length, bytes.length - position);
+      System.arraycopy(bytes, position, target, offset, count);
+      position += count;
+      return count;
+    }
+
+    private void awaitRelease() throws IOException
+    {
+      if (!blocked)
+      {
+        blocked = true;
+        bothReading.countDown();
+        try
+        {
+          if (!release.await(10, TimeUnit.SECONDS))
+          {
+            throw new IOException("The concurrent LOB test was not released"); //$NON-NLS-1$
+          }
+        }
+        catch (InterruptedException ex)
+        {
+          Thread.currentThread().interrupt();
+          throw new IOException("The concurrent LOB test was interrupted", ex); //$NON-NLS-1$
+        }
+      }
     }
   }
 }

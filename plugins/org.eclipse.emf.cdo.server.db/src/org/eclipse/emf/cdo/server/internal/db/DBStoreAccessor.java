@@ -35,6 +35,7 @@ import org.eclipse.emf.cdo.common.revision.CDORevisionHandler;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config.LookupMode;
 import org.eclipse.emf.cdo.common.revision.delta.CDORevisionDelta;
+import org.eclipse.emf.cdo.common.util.CDODuplicateResourceException;
 import org.eclipse.emf.cdo.common.util.CDOQueryInfo;
 import org.eclipse.emf.cdo.eresource.EresourcePackage;
 import org.eclipse.emf.cdo.server.IQueryHandler;
@@ -69,6 +70,7 @@ import org.eclipse.emf.cdo.spi.common.revision.DetachedCDORevision;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionDelta;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionManager;
+import org.eclipse.emf.cdo.spi.server.ConcurrentResourceNamespaceChangeException;
 import org.eclipse.emf.cdo.spi.server.InternalCommitContext;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalUnitManager;
@@ -554,7 +556,7 @@ public class DBStoreAccessor extends StoreAccessor implements IDBStoreAccessor, 
         DBStore.ResourceNamespaceLock lock = getStore().acquireResourceNamespaceLock(namespaceKey.branchID, namespaceKey.containerID, namespaceKey.name);
         if (lock == null)
         {
-          throw new IllegalStateException("Concurrent resource namespace change for " + namespaceKey); //$NON-NLS-1$
+          throw new ConcurrentResourceNamespaceChangeException("Concurrent resource namespace change for " + namespaceKey); //$NON-NLS-1$
         }
 
         resourceNamespaceLocks.add(lock);
@@ -581,7 +583,7 @@ public class DBStoreAccessor extends StoreAccessor implements IDBStoreAccessor, 
       Set<String> names = namesByFolder.computeIfAbsent(folderID, key -> new HashSet<>());
       if (!names.add(name))
       {
-        throw new IllegalStateException("Duplicate resource node in folder " + folderID + ": " + name); //$NON-NLS-1$
+        throw new CDODuplicateResourceException("Duplicate resource node in folder " + folderID + ": " + name); //$NON-NLS-1$
       }
 
       CDOID existingID = readResourceID(folderID, name, branchHead);
@@ -592,7 +594,7 @@ public class DBStoreAccessor extends StoreAccessor implements IDBStoreAccessor, 
             && (!folderID.equals(changed.data().getContainerID()) || !name.equals(changed.data().get(EresourcePackage.Literals.CDO_RESOURCE_NODE__NAME, 0)));
         if (!releasesName && !detachedIDs.contains(existingID))
         {
-          throw new IllegalStateException("Duplicate resource node in folder " + folderID + ": " + name); //$NON-NLS-1$
+          throw new CDODuplicateResourceException("Duplicate resource node in folder " + folderID + ": " + name); //$NON-NLS-1$
         }
       }
     }

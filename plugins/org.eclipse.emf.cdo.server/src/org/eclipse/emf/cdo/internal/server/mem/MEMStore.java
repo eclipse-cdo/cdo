@@ -32,6 +32,7 @@ import org.eclipse.emf.cdo.common.protocol.CDODataOutput;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionHandler;
 import org.eclipse.emf.cdo.common.util.CDOCommonUtil;
+import org.eclipse.emf.cdo.common.util.CDODuplicateResourceException;
 import org.eclipse.emf.cdo.common.util.CDOTimeProvider;
 import org.eclipse.emf.cdo.internal.common.revision.CDORevisionKeyImpl;
 import org.eclipse.emf.cdo.server.ISession;
@@ -93,7 +94,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -109,7 +112,7 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
 
   private final Map<String, String> properties = new HashMap<>();
 
-  private final Map<Integer, BranchInfo> branchInfos = new HashMap<>();
+  private final NavigableMap<Integer, BranchInfo> branchInfos = new TreeMap<>();
 
   private final Map<Object, Object> revisions = new HashMap<>();
 
@@ -124,10 +127,6 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
   private long creationTime;
 
   private boolean auditing;
-
-  private int lastBranchID;
-
-  private int lastLocalBranchID;
 
   private int listLimit;
 
@@ -217,11 +216,11 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
   {
     if (branchID == NEW_BRANCH)
     {
-      branchID = ++lastBranchID;
+      branchID = getNextBranchID();
     }
     else if (branchID == NEW_LOCAL_BRANCH)
     {
-      branchID = --lastLocalBranchID;
+      branchID = getNextLocalBranchID();
     }
 
     branchInfos.put(branchID, branchInfo);
@@ -237,18 +236,24 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
   @Override
   public synchronized int loadBranches(int startID, int endID, CDOBranchHandler handler)
   {
+    if (endID != 0 && startID > endID)
+    {
+      return 0;
+    }
+
     int count = 0;
     InternalCDOBranchManager branchManager = getRepository().getBranchManager();
-    for (Map.Entry<Integer, BranchInfo> entry : branchInfos.entrySet())
+    NavigableMap<Integer, BranchInfo> branchRange = endID == 0 ? branchInfos.tailMap(startID, true) : branchInfos.subMap(startID, true, endID, true);
+
+    for (Map.Entry<Integer, BranchInfo> entry : branchRange.entrySet())
     {
       int id = entry.getKey();
-      if (startID <= id && (id <= endID || endID == 0))
-      {
-        BranchInfo branchInfo = entry.getValue();
-        InternalCDOBranch branch = branchManager.getBranch(id, branchInfo);
-        handler.handleBranch(branch);
-        ++count;
-      }
+      BranchInfo branchInfo = entry.getValue();
+
+      InternalCDOBranch branch = branchManager.getBranch(id, branchInfo);
+      handler.handleBranch(branch);
+
+      ++count;
     }
 
     return count;
@@ -1398,8 +1403,8 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
       objectTypes.clear();
       properties.clear();
       resourceNameFeature = null;
-      lastBranchID = 0;
-      lastLocalBranchID = 0;
+      setLastBranchID(0);
+      setLastLocalBranchID(0);
     }
 
     super.doDeactivate();
@@ -1834,7 +1839,7 @@ public class MEMStore extends LongIDStore implements IMEMStore, BranchLoader5, D
 
       if (!releasesName)
       {
-        throw new IllegalStateException("Duplicate resource: name=" + revisionName + ", folderID=" + revisionFolder); //$NON-NLS-1$ //$NON-NLS-2$
+        throw new CDODuplicateResourceException("Duplicate resource: name=" + revisionName + ", folderID=" + revisionFolder); //$NON-NLS-1$ //$NON-NLS-2$
       }
     }
   }

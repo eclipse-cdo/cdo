@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <component id="org.eclipse.emf.cdo.lm" version="2">
+    <resource path="META-INF/MANIFEST.MF" type="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil">
+        <filter id="305422471">
+            <message_arguments>
+                <message_argument value="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil"/>
+                <message_argument value="org.eclipse.emf.cdo.lm_1.4.1"/>
+            </message_arguments>
+        </filter>
+    </resource>
     <resource path="src/org/eclipse/emf/cdo/lm/impl/BaselineImpl.java" type="org.eclipse.emf.cdo.lm.impl.BaselineImpl">
         <filter id="576725006">
             <message_arguments>

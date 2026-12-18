@@ -59,8 +59,6 @@ public class RESTArchitecture
    * authenticated identities. Each request restores its previous thread-local identity while releasing its
    * {@code StoreThreadLocal} scope. The Operator's Guide explains repository exposure, per-alias authentication, and
    * additional network controls.
-   *
-   * @number 1
    */
   public class Doc_BundleBoundariesAndRepositoryContexts
   {
@@ -98,8 +96,6 @@ public class RESTArchitecture
    * offset, returned count, and optional next offset. Clients must assemble values by absolute index, preserving list
    * order and repeated values, before presenting a graph as complete. Audited clients keep the response snapshot fixed
    * by repeating its branch and timestamp when fetching later pages.
-   *
-   * @number 2
    */
   public class Doc_RevisionGraphReads
   {
@@ -147,8 +143,15 @@ public class RESTArchitecture
    * reject the batch before commit, and a repository rollback leaves no partial batch visible. REST does not bypass
    * relationship maintenance, containment validation, conflict checks, or ordinary repository commit processing.
    * User-facing operation details and commit preconditions are defined by the REST API Reference.
-   *
-   * @number 3
+   * <p>
+   * A stale {@code expectedVersions} precondition returns 409 {@code stale-revision}. Commit failures retain their
+   * structured categories in the HTTP response: permission failures are 403
+   * {@code write-access-denied}; duplicate resource paths or names are 409 {@code duplicate-resource}; native optimistic
+   * locking, commit conflicts, and resource namespace lock contention are 409 {@code conflict}; repository validation
+   * failures are 400 {@code invalid-commit}; other commit rejections are 409 {@code commit-rejected}; and an unknown
+   * rollback reason with an associated failure is 500 {@code commit-failed}. Failure responses omit internal exception
+   * details. A native asymmetric many-valued ordering cycle remains an
+   * HTTP 500 {@code internal-error}; no stable native discriminator is available to classify it as a conflict.
    */
   public class Doc_CommitProcessing
   {
@@ -182,8 +185,6 @@ public class RESTArchitecture
    * HTTP errors use RFC 9457 Problem Details with safe client-visible details and no implementation stack trace. After
    * a streamed response is committed, a later failure closes the response rather than appending a second JSON document.
    * Error fields and status codes are listed in the REST API Reference.
-   *
-   * @number 4
    */
   public class Doc_TransportAndManagedLifecycle
   {

@@ -709,7 +709,7 @@ public class DBStoreTables extends Lifecycle
 
       try
       {
-        sqlLoadBranches.bindAll(stmt, startID, endID > 0 ? endID : Integer.MAX_VALUE);
+        sqlLoadBranches.bindAll(stmt, startID, endID == 0 ? Integer.MAX_VALUE : endID);
         resultSet = stmt.executeQuery();
 
         while (resultSet.next())

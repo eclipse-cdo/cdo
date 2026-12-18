@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Eclipse CDO Graph REST API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "summary": "Revision-based graph access for CDO repositories.",
     "description": "The API is model independent and uses logical package/type identities and opaque CDO Object IDs. Repository operations may require authentication according to each repository exposure, and revision reads and writes use the repository's CDO permission manager when configured. Discovery operations remain public. Static OpenAPI cannot express whether a specific runtime repository alias is protected; consult the x-cdo-authentication extension. Operators are responsible for credential generation and secure deployment."
   },
@@ -23,7 +23,13 @@
       "name": "Graph"
     },
     {
+      "name": "Queries"
+    },
+    {
       "name": "Commits"
+    },
+    {
+      "name": "Schema"
     }
   ],
   "paths": {
@@ -44,7 +50,6 @@
           "400": { "$ref": "#/components/responses/Problem" },
           "405": { "$ref": "#/components/responses/Problem" }
         }
-      }
     },
     "/.well-known/cdo-rest": {
       "get": {
@@ -63,7 +68,6 @@
           "400": { "$ref": "#/components/responses/Problem" },
           "405": { "$ref": "#/components/responses/Problem" }
         }
-      }
     },
     "/api/cdo/v1": {
       "get": {
@@ -152,6 +156,68 @@
         }
       }
     },
+    "/api/cdo/v1/repositories/{repository}": {
+      "get": {
+        "tags": ["Repositories"],
+        "operationId": "getRepositoryInfo",
+        "summary": "Get information about one addressed repository.",
+        "description": "This endpoint works with lookup-only providers that do not support repository enumeration. Repository properties are read-only and exclude credentials, secrets, and filesystem locations.",
+        "parameters": [{ "$ref": "#/components/parameters/Repository" }],
+        "responses": {
+          "200": {
+            "description": "Native repository properties and REST authentication configuration.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/RepositoryInfo" }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "405": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/schema/packages": {
+      "get": {
+        "tags": ["Schema"],
+        "operationId": "getPackageRegistry",
+        "summary": "List package units or describe a registered EPackage.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "nsURI", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Exact namespace URI of a registered package to describe." }
+        ],
+        "responses": {
+          "200": {
+            "description": "Package units and package identities, or detailed classifier and feature metadata for one package.",
+            "content": { "application/json": { "schema": { "type": "object", "additionalProperties": true } } }
+          },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/schema/ecore": {
+      "get": {
+        "tags": ["Schema"],
+        "operationId": "getEcoreDefinition",
+        "summary": "Retrieve a complete package unit as standard Ecore XML.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "nsURI", "in": "query", "required": true, "schema": { "type": "string" }, "description": "Exact namespace URI of any package in the desired package unit. The response contains that unit's top-level EPackage and its nested packages." }
+        ],
+        "responses": {
+          "200": { "description": "Standard EMF Ecore XML for the complete package unit, serialized with CDO's cross-resource validation and URI handling.", "content": { "application/ecore+xml": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/api/cdo/v1/repositories/{repository}/resources": {
       "get": {
         "tags": ["Graph"],
@@ -189,6 +255,74 @@
           "404": { "$ref": "#/components/responses/Problem" },
           "413": { "$ref": "#/components/responses/Problem" },
           "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/queries/{language}": {
+      "post": {
+        "tags": ["Queries"],
+        "operationId": "executeNativeQuery",
+        "summary": "Execute one bounded built-in native CDO query language.",
+        "description": "Supports resources, instances, and xrefs. Results are filtered by effective branch-point permissions before serialization. Internal XRef targets derive their classifier from the readable persistent revision at the selected branch point; external targets require a logical classifier identity and are not dereferenced. Set graph=true to include a shared graph expansion for readable result roots. Candidate and authorized result limits may make results incomplete; no offset cursor is provided.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "language", "in": "path", "required": true, "schema": { "type": "string", "enum": ["resources", "instances", "xrefs"] } },
+          { "$ref": "#/components/parameters/Branch" },
+          { "$ref": "#/components/parameters/Timestamp" },
+          { "name": "graph", "in": "query", "schema": { "type": "boolean", "default": false } },
+          { "$ref": "#/components/parameters/ContainmentDepth" },
+          { "$ref": "#/components/parameters/ReferenceDepth" },
+          { "$ref": "#/components/parameters/CollectionLimit" },
+          { "$ref": "#/components/parameters/Offset" },
+          { "$ref": "#/components/parameters/Metadata" },
+          { "$ref": "#/components/parameters/Features" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["language"],
+                "properties": {
+                  "language": { "type": "string", "enum": ["resources", "instances", "xrefs"] },
+                  "name": { "type": ["string", "null"] },
+                  "exactMatch": { "type": "boolean" },
+                  "folder": { "type": ["string", "null"], "description": "CDO object ID of a resource folder." },
+                  "namespaceURI": { "type": "string" },
+                  "classifier": { "type": "string" },
+                  "exact": { "type": "boolean" },
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "$ref": { "type": "string", "description": "Internal CDO object ID. When supplied, namespaceURI and classifier are optional and checked against the readable revision." },
+                        "$uri": { "type": "string", "format": "uri", "description": "External URI. It is matched as an identity and is not dereferenced." },
+                        "namespaceURI": { "type": "string" },
+                        "classifier": { "type": "string" }
+                      },
+                      "oneOf": [
+                        { "required": ["$ref"], "not": { "required": ["$uri"] } },
+                        { "required": ["$uri", "namespaceURI", "classifier"], "not": { "required": ["$ref"] } }
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "sourceReferences": { "type": "array", "items": { "type": "object" } }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Native query identities and optional shared graph representation.", "content": { "application/json": { "schema": { "type": "object", "required": ["language", "branch", "timestamp", "results", "truncated", "candidateLimit", "resultLimit"], "properties": { "language": { "type": "string" }, "branch": { "type": "string" }, "timestamp": { "type": "integer" }, "results": { "type": "array", "items": { "type": "object" } }, "truncated": { "type": "boolean" }, "candidateLimit": { "type": "integer" }, "resultLimit": { "type": "integer" }, "graph": { "$ref": "#/components/schemas/QueryGraph" } } } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "504": { "$ref": "#/components/responses/Problem" }
         }
       }
     },
@@ -275,12 +409,320 @@
         }
       }
     },
+    "/api/cdo/v1/repositories/{repository}/lobs/blob": {
+      "post": {
+        "tags": ["Graph"],
+        "operationId": "uploadBlob",
+        "summary": "Stage binary LOB content for a later atomic commit.",
+        "description": "Streams application/octet-stream content through the native CDO LOB store. The response contains the native digest and byte size. Staging is scoped to the repository and authenticated identity, expires after 30 minutes, and does not change model state.",
+        "parameters": [{ "$ref": "#/components/parameters/Repository" }],
+        "requestBody": { "required": true, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+        "responses": {
+          "201": { "description": "Native BLOB reference for use in a normal commit document.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LargeObjectReference" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "415": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/lobs/clob": {
+      "post": {
+        "tags": ["Graph"],
+        "operationId": "uploadClob",
+        "summary": "Stage UTF-8 character LOB content for a later atomic commit.",
+        "description": "Streams strict UTF-8 text/plain content through the native CDO LOB store. The response contains the native digest and character count. Staging is scoped to the repository and authenticated identity, expires after 30 minutes, and does not change model state.",
+        "parameters": [{ "$ref": "#/components/parameters/Repository" }],
+        "requestBody": { "required": true, "content": { "text/plain; charset=utf-8": { "schema": { "type": "string" } } } },
+        "responses": {
+          "201": { "description": "Native CLOB reference for use in a normal commit document.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LargeObjectReference" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "415": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/objects/{objectId}/lobs/{feature}": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "downloadObjectLob",
+        "summary": "Stream LOB content through an authorized object feature.",
+        "description": "The LOB is resolved from the actual persistent attribute value of the selected readable object revision. Knowledge of a digest alone grants no access. BLOB bytes are streamed as application/octet-stream. CLOB characters are streamed as UTF-8 text/plain; X-CDO-LOB-Size reports native bytes for BLOBs or native character count for CLOBs.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ObjectId" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "$ref": "#/components/parameters/Timestamp" },
+          { "name": "version", "in": "query", "required": false, "description": "Exact object revision version; cannot be combined with timestamp.", "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "index", "in": "query", "required": false, "description": "Zero-based index required for a multi-valued LOB attribute.", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "feature", "in": "path", "required": true, "description": "Persistent CDOBlob or CDOClob attribute name.", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Streamed content. X-CDO-LOB-Size always uses native CDO size units; Content-Length is sent for BLOBs and omitted for CLOBs.", "headers": { "X-CDO-LOB-Size": { "schema": { "type": "integer", "format": "int64", "minimum": 0 } } }, "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } }, "text/plain; charset=utf-8": { "schema": { "type": "string" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/branches": {
+      "get": {
+        "tags": ["Branches"],
+        "operationId": "getBranches",
+        "summary": "Read a bounded page of repository branches by numeric ID.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "fromID", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 0 }, "description": "Inclusive first branch ID covered by this page. The limit covers ID slots, not the number of branches returned." },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 1000 } }
+        ],
+        "responses": {
+          "200": { "description": "A bounded branch ID interval, including MAIN when its ID is covered. Deleted or unused IDs can make a page partially populated or empty. Follow nextFromID even after an empty page; its absence indicates completion.", "content": { "application/json": { "schema": { "type": "object", "required": ["branches"], "properties": { "branches": { "type": "array", "items": { "$ref": "#/components/schemas/BranchInfo" } }, "nextFromID": { "type": "integer", "description": "First ID after the processed interval. Omitted when no higher branch ID exists." } } } } } },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "tags": ["Branches"],
+        "operationId": "createBranch",
+        "summary": "Create a branch at an explicit branch point.",
+        "description": "Requires an authenticated identity and native repository operation authorization. The native repository authorizer decides whether the operation is permitted.",
+        "parameters": [ { "$ref": "#/components/parameters/Repository" } ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name", "baseBranch", "baseTimestamp"], "properties": { "name": { "type": "string", "minLength": 1 }, "baseBranch": { "type": "string" }, "baseTimestamp": { "type": "integer", "format": "int64", "minimum": 0 } }, "additionalProperties": false } } } },
+        "responses": { "201": { "description": "The created branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "400": { "$ref": "#/components/responses/Problem" }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" }, "413": { "$ref": "#/components/responses/Problem" }, "501": { "$ref": "#/components/responses/Problem" } }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/branches/by-id/{branchID}": {
+      "get": {
+        "tags": ["Branches"],
+        "operationId": "getBranchByID",
+        "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchID", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } } ],
+        "responses": { "200": { "description": "The requested branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" } }
+      },
+      "patch": { "tags": ["Branches"], "operationId": "renameBranchByID", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchID", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } } }, "responses": { "200": { "description": "The renamed branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } } },
+      "delete": { "tags": ["Branches"], "operationId": "deleteBranchByID", "description": "Deletes the branch subtree through the native repository API and requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchID", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 0 } } ], "responses": { "204": { "description": "The branch subtree was deleted." }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "501": { "$ref": "#/components/responses/Problem" } } }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/branches/by-path/{branchPath}": {
+      "get": {
+        "tags": ["Branches"],
+        "operationId": "getBranchByPath",
+        "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchPath", "in": "path", "required": true, "description": "The complete branch path, URL-encoded as one path segment.", "schema": { "type": "string" } } ],
+        "responses": { "200": { "description": "The requested branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" } }
+      },
+      "patch": { "tags": ["Branches"], "operationId": "renameBranchByPath", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchPath", "in": "path", "required": true, "schema": { "type": "string" } } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name"], "properties": { "name": { "type": "string", "minLength": 1 } }, "additionalProperties": false } } } }, "responses": { "200": { "description": "The renamed branch.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BranchInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } } },
+      "delete": { "tags": ["Branches"], "operationId": "deleteBranchByPath", "description": "Deletes the branch subtree through the native repository API and requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "branchPath", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "204": { "description": "The branch subtree was deleted." }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "501": { "$ref": "#/components/responses/Problem" } } }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/tags": {
+      "get": { "tags": ["Branches"], "operationId": "getBranchTags", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "$ref": "#/components/parameters/Branch" }, { "name": "offset", "in": "query", "schema": { "type": "integer", "minimum": 0 } }, { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 1000 } } ], "responses": { "200": { "description": "A bounded page of tags on the selected branch.", "content": { "application/json": { "schema": { "type": "object", "required": ["tags", "total"], "properties": { "tags": { "type": "array", "items": { "$ref": "#/components/schemas/TagInfo" } }, "total": { "type": "integer" }, "nextOffset": { "type": "integer" } } } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" } } },
+      "post": { "tags": ["Branches"], "operationId": "createBranchTag", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["name", "branch", "timestamp"], "properties": { "name": { "type": "string", "minLength": 1 }, "branch": { "type": "string" }, "timestamp": { "type": "integer", "format": "int64", "minimum": 0 } }, "additionalProperties": false } } } }, "responses": { "201": { "description": "The created tag.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } } }
+    },
+    "/api/cdo/v1/repositories/{repository}/tags/{tagName}": {
+      "get": { "tags": ["Branches"], "operationId": "getBranchTag", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "tagName", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "200": { "description": "The requested tag.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" } } },
+      "patch": { "tags": ["Branches"], "operationId": "updateBranchTag", "description": "Use name to rename, or branch and timestamp together to move. Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "tagName", "in": "path", "required": true, "schema": { "type": "string" } } ], "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "oneOf": [ { "required": ["name"] }, { "required": ["branch", "timestamp"] } ], "properties": { "name": { "type": "string", "minLength": 1 }, "branch": { "type": "string" }, "timestamp": { "type": "integer", "format": "int64", "minimum": 0 } }, "additionalProperties": false } } } }, "responses": { "200": { "description": "The updated tag.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagInfo" } } } }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" } } },
+      "delete": { "tags": ["Branches"], "operationId": "deleteBranchTag", "description": "Requires native repository operation authorization.", "parameters": [ { "$ref": "#/components/parameters/Repository" }, { "name": "tagName", "in": "path", "required": true, "schema": { "type": "string" } } ], "responses": { "204": { "description": "The tag was deleted." }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" } } }
+    },
+    "/api/cdo/v1/repositories/{repository}/objects/{objectId}/revisions": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "getObjectRevisionHistory",
+        "summary": "List bounded revisions of one persistent object.",
+        "description": "Uses native base-revision links to return at most limit revisions and one lookahead revision. Pass nextCursor as cursor to continue. Histories are newest first and include revisions inherited from branch ancestors. The endpoint does not calculate an exact total. Auditing must be enabled. A bounded lookup is used only when the native manager does not expose a detached revision marker.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ObjectId" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "name": "cursor", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Opaque continuation cursor from the previous page." },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 1000 } }
+        ],
+        "responses": {
+          "200": { "description": "A bounded page of object revision identities and timestamps. The exact history total is intentionally omitted.", "content": { "application/json": { "schema": { "type": "object", "required": ["object", "branch", "limit", "hasMore", "revisions"], "properties": { "object": { "type": "string" }, "branch": { "type": "string" }, "limit": { "type": "integer" }, "hasMore": { "type": "boolean" }, "nextCursor": { "type": "string" }, "revisions": { "type": "array", "items": { "type": "object", "required": ["version", "branch", "timestamp", "inherited", "detached"], "properties": { "version": { "type": "integer" }, "branch": { "type": "string" }, "timestamp": { "type": "integer", "format": "int64" }, "revised": { "type": "integer", "format": "int64" }, "inherited": { "type": "boolean" }, "detached": { "type": "boolean" } }, "additionalProperties": false } } }, "additionalProperties": false } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/objects/{objectId}/revisions/{version}": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "getObjectRevision",
+        "summary": "Read one specifically identified object revision as a graph.",
+        "description": "The branch and version identify the object revision. Graph navigation resolves related objects at that revision's own branch and timestamp; this context is distinct from selecting an object at a repository snapshot timestamp.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ObjectId" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "$ref": "#/components/parameters/ContainmentDepth" },
+          { "$ref": "#/components/parameters/ReferenceDepth" },
+          { "$ref": "#/components/parameters/CollectionLimit" },
+          { "$ref": "#/components/parameters/Offset" },
+          { "$ref": "#/components/parameters/Metadata" },
+          { "$ref": "#/components/parameters/Features" }
+        ],
+        "responses": {
+          "200": { "description": "The selected revision and expanded related objects at its branch-point context.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Graph" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/objects/{objectId}/compare": {
+      "get": {
+        "tags": ["Graph"],
+        "operationId": "compareObjectRevisions",
+        "summary": "Compare two explicitly identified revisions of one persistent object.",
+        "description": "The comparison direction is origin to destination. Each revision and reference dependency is authorized in its own branch point. The nested changeDocument follows the CommitBatch schema exactly. A false executable flag indicates an unsupported change, missing dependency, or processing limit.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/ObjectId" },
+          { "name": "originBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "originVersion", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 1 } },
+          { "name": "destinationBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "destinationVersion", "in": "query", "required": true, "schema": { "type": "integer", "minimum": 1 } }
+        ],
+        "responses": {
+          "200": { "description": "Revision metadata and a directly applicable commit document when executable is true. changeDocument is null when the result is incomplete or has no applicable changes. Resource limitations include collection-limit, processing-work-limit, document-size-limit, and calculation-response-size-limit.", "content": { "application/json": { "schema": { "type": "object", "required": ["executable", "origin", "destination", "changeDocument"], "properties": { "executable": { "type": "boolean" }, "origin": { "type": "object" }, "destination": { "type": "object" }, "changeDocument": { "oneOf": [{ "$ref": "#/components/schemas/CommitBatch" }, { "type": "null" }] }, "limitations": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/changesets": {
+      "get": {
+        "tags": ["Commits"],
+        "operationId": "compareRepositoryBranchPoints",
+        "summary": "Compare two repository branch points and export a commit document.",
+        "description": "The direction is origin to destination. Native CDO merge discovery handles linear and divergent histories, then endpoint revisions are compared to identify new, changed, and detached objects. Auditing is required so HEAD resolves to a stable timestamp before comparison. New objects use create operations with identitySource metadata, which authorizes and reuses an existing persistent CDO ID from the selected destination revision. Submit the returned changeDocument unchanged to commits on the origin branch. Documents are returned only when all represented changes and permissions are complete. Cross-branch comparisons also require branching support. REST-side affected-object, aggregate work, individual collection, operation, and generated-document limits apply during preparation and planning. Native CDO discovery materializes its candidate ID set and affected endpoint revisions first; the REST budget does not bound that preceding native merge-data work.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "originBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "originTimestamp", "in": "query", "required": false, "schema": { "oneOf": [{ "type": "integer", "format": "int64", "minimum": 0 }, { "type": "string", "enum": ["HEAD"] }] }, "description": "Defaults to HEAD; the selected head is resolved before comparison." },
+          { "name": "destinationBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "destinationTimestamp", "in": "query", "required": false, "schema": { "oneOf": [{ "type": "integer", "format": "int64", "minimum": 0 }, { "type": "string", "enum": ["HEAD"] }] }, "description": "Defaults to HEAD; the selected head is resolved before comparison." }
+        ],
+        "responses": {
+          "200": { "description": "Stable comparison metadata and a directly applicable commit batch when executable is true. Empty comparisons and incomplete or limited comparisons have a null changeDocument. Resource limitations include affected-object-limit, collection-limit, processing-work-limit, operation-limit, document-size-limit, and calculation-response-size-limit.", "content": { "application/json": { "schema": { "type": "object", "required": ["executable", "origin", "destination", "changeDocument"], "properties": { "executable": { "type": "boolean" }, "origin": { "$ref": "#/components/schemas/BranchPoint" }, "destination": { "$ref": "#/components/schemas/BranchPoint" }, "changeDocument": { "oneOf": [{ "$ref": "#/components/schemas/CommitBatch" }, { "type": "null" }] }, "limitations": { "type": "array", "items": { "type": "string" } } }, "additionalProperties": false } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/merges": {
+      "get": {
+        "tags": ["Commits"],
+        "operationId": "calculateBranchMerge",
+        "summary": "Calculate a native merge and return a target-relative commit document.",
+        "description": "The target and source branch points default to stable HEAD snapshots. baseMode is common by default for backward compatibility: the common ancestor is selected unless baseBranch and baseTimestamp specify another shared base. Explicit base coordinates require concrete numeric timestamps; HEAD is not accepted. baseMode=auto delegates base selection to native repository merge history. baseMode=asymmetric requires targetBaseBranch/targetBaseTimestamp and sourceBaseBranch/sourceBaseTimestamp. Responses report effective targetBase, sourceBase, and resultBase, which can differ. The native DefaultCDOMerger.PerFeature.ManyValued merger preserves semantic list changes. A native asymmetric list ordering cycle can still surface as HTTP 500 internal-error; the REST layer does not infer a conflict classification from exception text. Conflict-free results are normalized against the selected target state and returned as nested CommitBatch documents with target revision preconditions. Conflicts return executable=false, changeDocument=null, and structured native conflict details. REST preparation, authorization, containment planning, and serialization are bounded by maxAffectedObjects, maxProcessingWork, maxCollectionLimit, maxOperations, and response-byte limits. Generated commit documents fit both maxRequestBytes and maxCalculationResponseBytes, treating -1 as unlimited. The complete successful calculation response, including metadata and its document, fits maxCalculationResponseBytes. Pure conflict responses are not limited by maxRequestBytes. Small non-executable diagnostics may exceed the calculation-response cap so limitation details remain deliverable. Resource failures return HTTP 200 with executable=false and no partial changeDocument; conflict-response-size-limit reports a conflict result too large to serialize. The REST work budget does not guarantee a hard CPU-time bound on native comparison or merger algorithms. Native getMergeData2() runs before the REST budget and its loading work is not bounded by these limits. Use POST with exact source and target coordinates, the same explicit base coordinates, and explicit resolutions to recalculate without server-side merge state. Ordinary application of a returned changeDocument through commits does not record merge history. Use POST apply=true to recalculate and apply the complete authoritative merge with its exact source branch point recorded as native mergeSource. The target is checked against the selected head before the commit transaction is opened, but there is no atomic branch-head precondition; a concurrent commit can advance the branch after the check, especially on objects omitted from the generated change document. An explicit source base can intentionally exclude earlier source commits while merge history records the selected source endpoint; later automatic remerge treats history through that endpoint as integrated, as in native explicit-base merges. Partial, unresolved, empty, unauthorized, or stale-at-check merges are not committed. The global source/target resolution preferences are native merger policies; POST choices select individual conflict features or a whole object for detach-versus-change conflicts.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "sourceBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "sourceTimestamp", "in": "query", "required": false, "schema": { "oneOf": [{ "type": "integer", "format": "int64", "minimum": 0 }, { "type": "string", "enum": ["HEAD"] }] }, "description": "Defaults to HEAD; the source snapshot is resolved before merge calculation." },
+          { "name": "targetBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "targetTimestamp", "in": "query", "required": false, "schema": { "oneOf": [{ "type": "integer", "format": "int64", "minimum": 0 }, { "type": "string", "enum": ["HEAD"] }] }, "description": "Defaults to HEAD; the target snapshot is resolved before merge calculation." },
+          { "name": "baseMode", "in": "query", "required": false, "schema": { "type": "string", "enum": ["common", "auto", "asymmetric"], "default": "common" } },
+          { "name": "baseBranch", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Optional shared base for common mode; provide together with baseTimestamp." },
+          { "name": "baseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with baseBranch; HEAD is not accepted." },
+          { "name": "targetBaseBranch", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Required with targetBaseTimestamp in asymmetric mode." },
+          { "name": "targetBaseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with targetBaseBranch; HEAD is not accepted." },
+          { "name": "sourceBaseBranch", "in": "query", "required": false, "schema": { "type": "string" }, "description": "Required with sourceBaseTimestamp in asymmetric mode." },
+          { "name": "sourceBaseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with sourceBaseBranch; HEAD is not accepted." }
+        ],
+        "responses": {
+          "200": { "description": "Stable source/target and effective merge-base metadata. Conflicts include native kinds, feature values, and supported choices. A complete target-relative commit batch is present only when executable is true. Resource failures return valid JSON with executable=false and no partial changeDocument; calculation-response-size-limit returns a non-executable result without a partial document; conflict-response-size-limit omits oversized conflict details.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MergeResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "500": { "description": "internal-error for unexpected merge-calculation failures, including the native asymmetric many-valued ordering-cycle limitation; internal details are omitted.", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "tags": ["Commits"],
+        "operationId": "recalculateBranchMergeWithResolutions",
+        "summary": "Recalculate a native merge with explicit conflict resolutions.",
+        "description": "Recomputes the merge from the exact selected source and target coordinates using the selected baseMode. Common mode accepts optional baseBranch/baseTimestamp; auto delegates selection to native merge history; asymmetric requires both explicit input bases with concrete numeric timestamps. HEAD is not accepted for an explicit base. Repeat the same explicit base coordinates from inspection on every stateless resolution or application request. No merger or repository state is retained between requests. Feature choices identify the object ID and stable logical feature identity from the conflict response. Object-level choices resolve detach-versus-change conflicts. Each choice is validated against the conflicts found by this recalculation; stale or inapplicable choices are rejected. Partial choices return the remaining structured conflicts and no changeDocument. Without apply=true, a complete result returns a target-relative CommitBatch that can be inspected, modified, or submitted as an ordinary commit; ordinary application never records merge history. With apply=true, the server recalculates and applies only the complete authoritative result, recording the exact source branch point as native mergeSource; the request does not accept a client change document. The target is checked against the selected head before the commit transaction opens, but no atomic branch-head precondition prevents a native concurrent commit after that check. Explicit source bases may skip earlier unintegrated commits; native history still records the selected source endpoint, and later automatic remerge treats earlier history as integrated. A complete non-empty application returns a CommitResult. Incomplete calculations, unresolved conflicts, and empty merges return HTTP 200 with a MergeResult whose executable field is false and no commit is made. A target already stale at validation returns HTTP 409; authorization rejection returns HTTP 403. A concurrent target advance after validation is not guaranteed to be rejected.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "sourceBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "sourceTimestamp", "in": "query", "required": true, "schema": { "type": "integer", "format": "int64", "minimum": 0 } },
+          { "name": "targetBranch", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "targetTimestamp", "in": "query", "required": true, "schema": { "type": "integer", "format": "int64", "minimum": 0 } },
+          { "name": "baseMode", "in": "query", "required": false, "schema": { "type": "string", "enum": ["common", "auto", "asymmetric"], "default": "common" } },
+          { "name": "baseBranch", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "baseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with baseBranch; HEAD is not accepted." },
+          { "name": "targetBaseBranch", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "targetBaseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with targetBaseBranch; HEAD is not accepted." },
+          { "name": "sourceBaseBranch", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "sourceBaseTimestamp", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Concrete numeric timestamp required with sourceBaseBranch; HEAD is not accepted." },
+          { "name": "apply", "in": "query", "required": false, "schema": { "type": "boolean", "enum": [true] }, "description": "Recalculate and apply the complete authoritative merge, recording native mergeSource. The request body must contain resolutions only. Target-head validation occurs before the commit transaction and is not an atomic branch-head precondition." }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "type": "object", "required": ["resolutions"], "properties": { "resolutions": { "type": "array", "items": { "type": "object", "required": ["object", "choice"], "properties": { "object": { "type": "string", "description": "Persistent CDO object ID from the conflict response." }, "feature": { "type": "object", "required": ["package", "class", "name"], "properties": { "package": { "type": "string" }, "class": { "type": "string" }, "name": { "type": "string" } }, "additionalProperties": false }, "choice": { "type": "string", "enum": ["SOURCE_OVER_TARGET", "TARGET_OVER_SOURCE"] } }, "additionalProperties": false } } }, "additionalProperties": false } } }
+        },
+        "responses": {
+          "200": { "description": "A complete non-empty apply=true request returns CommitResult. Incomplete, unresolved, empty, and resource-limited results return MergeResult with executable=false and do not commit. calculation-response-size-limit is checked against the complete calculation response before any commit. Without apply=true, the recalculated merge result is returned.", "content": { "application/json": { "schema": { "oneOf": [{ "$ref": "#/components/schemas/MergeResult" }, { "$ref": "#/components/schemas/CommitResult" }] } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "415": { "$ref": "#/components/responses/Problem" },
+          "500": { "description": "internal-error for unexpected merge-calculation failures; commit-failed for unexpected commit failures during apply=true. Internal details are omitted.", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/api/cdo/v1/repositories/{repository}/commits": {
+      "get": {
+        "tags": ["Commits"],
+        "operationId": "getCommitHistory",
+        "summary": "Read bounded commit history for one branch.",
+        "description": "Results are returned newest first. The default limit is bounded by the service configuration and the maximum accepted limit is 1000. before is an exclusive upper time bound and nextBefore can be passed back as the next exclusive bound; from is an inclusive lower time bound. Commit metadata is read from the native CDO commit info manager and returned subject to repository authentication.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "$ref": "#/components/parameters/Branch" },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Inclusive lower commit timestamp bound." },
+          { "name": "before", "in": "query", "required": false, "schema": { "type": "integer", "format": "int64", "minimum": 0 }, "description": "Exclusive upper commit timestamp bound. The nextBefore value can be supplied here to continue paging." },
+          { "name": "limit", "in": "query", "required": false, "schema": { "type": "integer", "minimum": 1, "maximum": 1000 } }
+        ],
+        "responses": {
+          "200": { "description": "A bounded page of commit metadata.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommitHistory" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
       "post": {
         "tags": ["Commits"],
         "operationId": "commitGraphBatch",
         "summary": "Apply one atomic graph modification batch.",
-        "description": "Writes target the selected branch head as one atomic CDO commit. A batch may create resource folders, resources, and graph objects, then attach and modify them by temporary ID. Resource-node names and uniqueness follow CDO namespace rules; REST names and path segments reject slash, empty, dot, and dot-dot segments. Detaching an object recursively detaches its containment subtree; non-containment references do not cascade. The REST layer enforces configured request and response-processing limits and Ecore upper bounds but does not run an EValidator or impose lower-bound validation. GET /api/cdo/v1/capabilities reports the effective configured limits. A successful commit remains committed even if its HTTP response cannot be delivered.",
+        "description": "Writes target the selected branch head as one atomic CDO commit. A batch may create resource folders, resources, and graph objects, then attach and modify them by temporary ID. Resource-node names and uniqueness follow CDO namespace rules; REST names and path segments reject slash, empty, dot, and dot-dot segments. Detaching an object recursively detaches its containment subtree; non-containment references do not cascade. The REST layer enforces configured request and response-processing limits and Ecore upper bounds but does not run an EValidator or impose lower-bound validation. GET /api/cdo/v1/capabilities reports the effective configured limits. Stale expectedVersions preconditions return 409 stale-revision. Commit failures are classified by structured category: permission failures return 403 write-access-denied; duplicate resource paths or names return 409 duplicate-resource; native optimistic-locking and commit-conflict reasons, and resource namespace lock contention, return 409 conflict; validation failures return 400 invalid-commit; other rejections return 409 commit-rejected; and an unknown rollback reason with an associated failure returns 500 commit-failed. Failure responses omit internal exception details. A successful commit remains committed even if its HTTP response cannot be delivered.",
         "parameters": [
           { "$ref": "#/components/parameters/Repository" },
           { "$ref": "#/components/parameters/Branch" }
@@ -321,15 +763,34 @@
               }
             }
           },
-          "400": { "$ref": "#/components/responses/Problem" },
+          "400": { "description": "invalid-commit for repository validation rejection, or another request error.", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "401": { "$ref": "#/components/responses/AuthenticationRequired" },
           "403": { "$ref": "#/components/responses/AccessDenied" },
           "404": { "$ref": "#/components/responses/Problem" },
-          "409": { "$ref": "#/components/responses/Problem" },
+          "409": { "description": "stale-revision for an expectedVersions precondition that no longer matches; duplicate-resource for duplicate resource paths or names; conflict for native optimistic locking, commit conflicts, or resource namespace lock contention; commit-rejected for other repository rejections.", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "500": { "description": "commit-failed when an unknown repository rollback reason includes a failure; internal details are omitted.", "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
           "413": { "$ref": "#/components/responses/Problem" },
           "415": { "$ref": "#/components/responses/Problem" },
           "422": { "$ref": "#/components/responses/Problem" },
           "501": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/cdo/v1/repositories/{repository}/commits/{commitTime}": {
+      "get": {
+        "tags": ["Commits"],
+        "operationId": "getCommitInfo",
+        "summary": "Retrieve one persisted commit record by timestamp.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Repository" },
+          { "name": "commitTime", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64", "minimum": 0 } }
+        ],
+        "responses": {
+          "200": { "description": "Native CDO commit metadata.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommitInfo" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/AuthenticationRequired" },
+          "403": { "$ref": "#/components/responses/AccessDenied" },
+          "404": { "$ref": "#/components/responses/Problem" }
         }
       }
     }
@@ -493,6 +954,80 @@
         "pattern": "^tmp:.+$",
         "description": "A unique batch-local identifier declared by a create operation."
       },
+      "IntegratedIdentitySource": {
+        "type": "object",
+        "required": ["branch", "timestamp", "version"],
+        "properties": {
+          "branch": { "type": "string", "minLength": 1 },
+          "timestamp": { "type": "integer", "format": "int64", "minimum": 0 },
+          "version": { "type": "integer", "format": "int32", "minimum": 1 }
+        },
+        "description": "Provenance for importing an existing persistent object ID. The server verifies that this exact revision exists, matches the declared logical type, and is readable by the authenticated user. Clients cannot assign arbitrary persistent IDs."
+      },
+      "BranchPoint": {
+        "type": "object",
+        "required": ["branch", "timestamp"],
+        "properties": {
+          "branch": { "type": "string" },
+          "timestamp": { "type": "integer", "format": "int64" }
+        },
+        "additionalProperties": false
+      },
+      "MergeFeatureIdentity": {
+        "type": "object",
+        "required": ["package", "class", "name"],
+        "properties": {
+          "package": { "type": "string" },
+          "class": { "type": "string" },
+          "name": { "type": "string" }
+        },
+        "additionalProperties": false
+      },
+      "MergeConflictFeature": {
+        "type": "object",
+        "required": ["feature", "base", "targetBase", "sourceBase", "source", "target"],
+        "properties": {
+          "feature": { "$ref": "#/components/schemas/MergeFeatureIdentity" },
+          "base": {},
+          "targetBase": {},
+          "sourceBase": {},
+          "source": {},
+          "target": {},
+          "sourceDelta": { "type": "string" },
+          "targetDelta": { "type": "string" },
+          "choices": { "type": "array", "items": { "type": "string", "enum": ["SOURCE_OVER_TARGET", "TARGET_OVER_SOURCE"] } }
+        },
+        "additionalProperties": false
+      },
+      "MergeConflict": {
+        "type": "object",
+        "required": ["object", "kind", "features", "choices"],
+        "properties": {
+          "object": { "$ref": "#/components/schemas/ObjectId" },
+          "kind": { "type": "string", "enum": ["changed-in-source-and-target", "changed-in-source-and-detached-in-target", "changed-in-target-and-detached-in-source"] },
+          "features": { "type": "array", "items": { "$ref": "#/components/schemas/MergeConflictFeature" } },
+          "choices": { "type": "array", "items": { "type": "string", "enum": ["SOURCE_OVER_TARGET", "TARGET_OVER_SOURCE"] } }
+        },
+        "additionalProperties": false
+      },
+      "MergeResult": {
+        "type": "object",
+        "required": ["executable", "source", "target", "base", "targetBase", "sourceBase", "resultBase", "baseMode", "changeDocument"],
+        "properties": {
+          "executable": { "type": "boolean" },
+          "source": { "$ref": "#/components/schemas/BranchPoint" },
+          "target": { "$ref": "#/components/schemas/BranchPoint" },
+          "base": { "$ref": "#/components/schemas/BranchPoint", "description": "The nearest common ancestor retained for compatibility. Effective bases selected by baseMode are reported by targetBase and sourceBase." },
+          "targetBase": { "$ref": "#/components/schemas/BranchPoint" },
+          "sourceBase": { "$ref": "#/components/schemas/BranchPoint" },
+          "resultBase": { "$ref": "#/components/schemas/BranchPoint" },
+          "baseMode": { "type": "string", "enum": ["common", "auto", "asymmetric"] },
+          "changeDocument": { "oneOf": [{ "$ref": "#/components/schemas/CommitBatch" }, { "type": "null" }] },
+          "conflicts": { "type": "array", "items": { "$ref": "#/components/schemas/MergeConflict" } },
+          "limitations": { "type": "array", "items": { "type": "string" } }
+        },
+        "additionalProperties": false
+      },
       "ObjectIdentifier": {
         "anyOf": [
           { "$ref": "#/components/schemas/ResourcePath" },
@@ -514,13 +1049,32 @@
         "description": "An existing persistent object identified by an opaque CDO ID or an absolute resource path. Temporary IDs are not valid version-precondition keys."
       },
       "ObjectReferenceInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": ["$ref"],
+            "properties": { "$ref": { "$ref": "#/components/schemas/ObjectIdentifier" } },
+            "additionalProperties": false
+          },
+          { "$ref": "#/components/schemas/ExternalReference" }
+        ],
+        "description": "A request-side object reference: either a repository identity through $ref or an exact external URI through $uri."
+      },
+      "ExternalReference": {
         "type": "object",
-        "required": ["$ref"],
+        "required": ["$uri"],
+        "properties": { "$uri": { "type": "string", "minLength": 1, "format": "uri-reference" } },
+        "additionalProperties": false,
+        "description": "An exact CDOIDExternal URI. The service does not fetch it; external references cannot be used for containment."
+      },
+      "LargeObjectReference": {
+        "type": "object",
+        "required": ["$lob"],
         "properties": {
-          "$ref": { "$ref": "#/components/schemas/ObjectIdentifier" }
+          "$lob": { "type": "object", "required": ["kind", "id", "size"], "properties": { "kind": { "enum": ["blob", "clob"] }, "id": { "type": "string", "description": "Hexadecimal native content digest." }, "size": { "type": "integer", "format": "int64", "minimum": 0, "description": "Native size: bytes for BLOBs, Java characters (UTF-16 code units) for CLOBs." }, "source": { "type": "object", "required": ["object", "branch", "version", "feature"], "properties": { "object": { "$ref": "#/components/schemas/ObjectIdentifier" }, "branch": { "type": "string" }, "version": { "type": "integer", "minimum": 1 }, "feature": { "type": "string" }, "index": { "type": "integer", "minimum": 0 } }, "additionalProperties": false, "description": "Readable object feature revision authorizing reuse of repository-stored content. Upload responses omit this field." } } , "additionalProperties": false }
         },
         "additionalProperties": false,
-        "description": "A request-side object reference. Its $ref may be an opaque CDO ID, a pre-batch resource path, or a previously declared tmp: ID."
+        "description": "A CDO large-object identity. Graph reads include a readable source feature; upload responses omit source and are reusable only by the authenticated identity that staged the native content."
       },
       "Graph": {
         "type": "object",
@@ -536,6 +1090,17 @@
             "type": "array",
             "items": { "$ref": "#/components/schemas/Truncation" }
           }
+        },
+        "additionalProperties": false
+      },
+      "QueryGraph": {
+        "type": "object",
+        "required": ["$roots", "$snapshot", "$objects", "$truncated"],
+        "properties": {
+          "$roots": { "type": "array", "items": { "$ref": "#/components/schemas/Reference" } },
+          "$snapshot": { "$ref": "#/components/schemas/Snapshot" },
+          "$objects": { "type": "array", "items": { "$ref": "#/components/schemas/GraphObject" } },
+          "$truncated": { "type": "array", "items": { "$ref": "#/components/schemas/Truncation" } }
         },
         "additionalProperties": false
       },
@@ -559,7 +1124,7 @@
           "$features": {
             "type": "object",
             "additionalProperties": true,
-            "description": "Feature names map to JSON data values, nulls, or {$ref: objectId} references. Features denied by the effective read permission are omitted; with permission NONE only CDO resource path features remain visible. Unsettable values that are explicitly null remain null and are omitted from $unset. CDO Long, BigInteger, and BigDecimal values are strings to preserve precision."
+            "description": "Feature names map to JSON data values, nulls, {$ref: objectId} internal references, {$uri: exactURI} external references, or LargeObjectReference values. External URIs are never fetched; external references cannot be used for containment. Graph LOBs expose native kind, digest, size, and source revision; commit operations use the same value after a staged upload or with an authorized readable source. Features denied by the effective read permission are omitted; with permission NONE only CDO resource path features remain visible. Unsettable values that are explicitly null remain null and are omitted from $unset. CDO Long, BigInteger, and BigDecimal values are strings to preserve precision."
           }
         },
         "additionalProperties": false
@@ -637,12 +1202,42 @@
           "branching": { "type": "boolean" }
         }
       },
+      "RepositoryInfo": {
+        "type": "object",
+        "required": ["lookupName", "name", "uuid", "mode", "type", "state", "creationTime", "storeType", "objectIDTypes", "idGenerationLocation", "lobDigestAlgorithm", "commitInfoStorage", "auditing", "branching", "units", "nativeAuthentication", "nativeAuthorization", "loginPeeks", "serializingCommits", "referentialIntegrity", "operationAuthorization", "restAuthenticatorConfigured", "restAuthenticationRequired"],
+        "properties": {
+          "lookupName": { "type": "string" },
+          "name": { "type": "string" },
+          "uuid": { "type": "string" },
+          "mode": { "type": "string", "enum": ["NORMAL", "AUDITING", "BRANCHING"] },
+          "type": { "type": "string" },
+          "state": { "type": "string" },
+          "creationTime": { "type": "integer", "format": "int64" },
+          "storeType": { "type": "string" },
+          "objectIDTypes": { "type": "array", "items": { "type": "string" } },
+          "idGenerationLocation": { "type": "string", "enum": ["STORE", "CLIENT"] },
+          "lobDigestAlgorithm": { "type": ["string", "null"] },
+          "commitInfoStorage": { "type": "string", "enum": ["NO", "YES", "WITH_MERGE_SOURCE"] },
+          "auditing": { "type": "boolean" },
+          "branching": { "type": "boolean" },
+          "units": { "type": "boolean" },
+          "nativeAuthentication": { "type": "boolean" },
+          "nativeAuthorization": { "type": "boolean" },
+          "loginPeeks": { "type": "boolean" },
+          "serializingCommits": { "type": "boolean" },
+          "referentialIntegrity": { "type": "boolean" },
+          "operationAuthorization": { "type": "boolean" },
+          "restAuthenticatorConfigured": { "type": "boolean" },
+          "restAuthenticationRequired": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      },
       "Discovery": {
         "type": "object",
         "required": ["name", "preferredVersion", "versions", "capabilities"],
         "properties": {
           "name": { "type": "string" },
-          "preferredVersion": { "type": "string", "const": "1.0.0" },
+          "preferredVersion": { "type": "string", "const": "1.1.0" },
           "versions": {
             "type": "array",
             "items": {
@@ -657,10 +1252,21 @@
           },
           "capabilities": {
             "type": "object",
-            "required": ["historicalRead", "repositoryEnumeration", "effectiveLimits", "authentication", "authorization"],
+            "required": ["historicalRead", "repositoryEnumeration", "largeObjectTransfers", "queries", "effectiveLimits", "authentication", "authorization"],
             "properties": {
-              "historicalRead": { "type": ["boolean", "null"], "description": "Null when the provider cannot enumerate repositories to determine audit support." },
+              "historicalRead": { "type": ["boolean", "null"], "description": "True if at least one enumerated repository supports auditing; false if none do; null if repository enumeration is unsupported." },
               "repositoryEnumeration": { "type": "boolean", "description": "Whether the repository-list endpoint can enumerate provider lookup names." },
+              "largeObjectReferences": { "type": "boolean", "const": true, "description": "Graph reads expose native CDO Blob and Clob identity and size without content." },
+              "largeObjectTransfers": { "type": "boolean", "const": true, "description": "Native large-object upload and download endpoints are implemented." },
+              "queries": {
+                "type": "object",
+                "required": ["resources", "instances", "xrefs"],
+                "properties": {
+                  "resources": { "type": "boolean", "const": true },
+                  "instances": { "type": "boolean", "const": true },
+                  "xrefs": { "type": "boolean", "const": true }
+                }
+              },
               "effectiveLimits": { "type": "string", "description": "Path to the capabilities response containing the effective limits for this service." },
               "authentication": { "type": "boolean", "const": true, "description": "Repository-specific authentication is supported; whether an alias requires it is configured at runtime." },
               "authorization": { "type": "boolean", "const": true, "description": "The repository's CDO permission manager governs revision reads and native commits when configured." },
@@ -672,18 +1278,21 @@
       },
       "Capabilities": {
         "type": "object",
-        "required": ["version", "graphRead", "graphWrite", "branches", "historicalRead", "repositoryEnumeration", "resourceNamespace", "resourceCreation", "containedSubgraphDeletion", "schemaRegistry", "serverSentEvents", "authentication", "authorization", "limits"],
+        "required": ["version", "graphRead", "graphWrite", "branches", "historicalRead", "schemaRegistry", "repositoryEnumeration", "resourceNamespace", "resourceCreation", "containedSubgraphDeletion", "serverSentEvents", "authentication", "authorization", "largeObjectReferences", "largeObjectTransfers", "queries", "limits"],
         "properties": {
           "version": { "type": "string" },
           "graphRead": { "type": "boolean" },
           "graphWrite": { "type": "boolean" },
           "branches": { "type": "boolean" },
-          "historicalRead": { "type": ["boolean", "null"], "description": "Null when the provider cannot enumerate repositories to determine audit support." },
+          "historicalRead": { "type": ["boolean", "null"], "description": "True if at least one enumerated repository supports auditing; false if none do; null if repository enumeration is unsupported." },
           "repositoryEnumeration": { "type": "boolean", "description": "Whether the repository-list endpoint can enumerate provider lookup names." },
           "resourceNamespace": { "type": "boolean" },
           "resourceCreation": { "type": "boolean", "description": "Resource folders, resources, and graph objects can be created through commit batches." },
           "containedSubgraphDeletion": { "type": "boolean", "description": "Detaching an object recursively detaches its containment descendants." },
-          "schemaRegistry": { "type": "boolean" },
+          "schemaRegistry": { "type": "boolean", "const": true, "description": "The read-only package registry endpoints are implemented by the service." },
+          "largeObjectReferences": { "type": "boolean", "const": true, "description": "Graph reads expose native CDO Blob and Clob identity and size without content." },
+          "largeObjectTransfers": { "type": "boolean", "const": true, "description": "Native large-object upload and download endpoints are implemented." },
+          "queries": { "type": "object", "properties": { "resources": { "type": "boolean", "const": true }, "instances": { "type": "boolean", "const": true }, "xrefs": { "type": "boolean", "const": true } } },
           "serverSentEvents": { "type": "boolean" },
           "authentication": { "type": "boolean", "const": true, "description": "Repository-specific authentication is supported; whether an alias requires it is configured at runtime." },
           "authorization": { "type": "boolean", "const": true, "description": "The repository's CDO permission manager governs revision reads and native commits when configured." },
@@ -695,10 +1304,13 @@
       "RestLimits": {
         "type": "object",
         "description": "Effective service limits. A value of -1 means that the corresponding limit is disabled. Query value minima remain part of the wire contract. Obtain the effective deployment values from this capabilities response.",
-        "required": ["maxRequestBytes", "maxOperations", "maxJsonDepth", "maxPathLength", "maxQueryLength", "maxQueryParameters", "maxContainmentDepth", "maxReferenceDepth", "defaultCollectionLimit", "maxCollectionLimit", "maxCollectionOffset", "maxGraphObjects", "maxGraphValues"],
+        "required": ["maxRequestBytes", "maxOperations", "maxAffectedObjects", "maxProcessingWork", "maxCalculationResponseBytes", "maxJsonDepth", "maxPathLength", "maxQueryLength", "maxQueryParameters", "maxContainmentDepth", "maxReferenceDepth", "defaultCollectionLimit", "maxCollectionLimit", "maxCollectionOffset", "maxGraphObjects", "maxGraphValues", "maxLobUploadBytes", "maxStagedLobBytes", "maxLobStorageBytes", "lobStagingTimeoutMillis", "maxQueryCandidates", "maxQueryResults", "queryTimeoutMillis"],
         "properties": {
           "maxRequestBytes": { "type": "integer", "description": "Maximum commit request body size in bytes, or -1 when disabled." },
-          "maxOperations": { "type": "integer", "description": "Maximum operations in one commit batch, or -1 when disabled." },
+          "maxOperations": { "type": "integer", "description": "Maximum operations in one commit batch or generated change document, or -1 when disabled." },
+          "maxAffectedObjects": { "type": "integer", "description": "Maximum distinct affected object IDs admitted to one comparison or merge calculation. Default 1000; -1 disables this independent object-count limit." },
+          "maxProcessingWork": { "type": "integer", "description": "Aggregate REST-side work units per comparison or merge calculation. Default 100000 units; units charge revision lookup attempts, prepared collection values, containment/dependency visits, authorization checks, preconditions, operations, and serialized entries. -1 disables this aggregate limit. It does not establish a hard CPU-time bound on native algorithms. Native getMergeData2() loading occurs before this budget and is excluded." },
+          "maxCalculationResponseBytes": { "type": "integer", "description": "Maximum serialized bytes for the complete successful comparison, change-set, merge, or conflict response, including metadata and embedded documents. Default 16777216 bytes; -1 disables the response-byte cap. Generated commit documents also fit maxRequestBytes, while pure conflict responses are not subject to that request-body limit. Small non-executable diagnostic responses may exceed this cap." },
           "maxJsonDepth": { "type": "integer", "description": "Maximum nested JSON objects and arrays in a commit request, or -1 when disabled." },
           "maxPathLength": { "type": "integer", "description": "Maximum request path length in characters, or -1 when disabled." },
           "maxQueryLength": { "type": "integer", "description": "Maximum raw query-string length in characters, or -1 when disabled." },
@@ -706,17 +1318,24 @@
           "maxContainmentDepth": { "type": "integer", "description": "Maximum containment traversal depth, or -1 when disabled." },
           "maxReferenceDepth": { "type": "integer", "description": "Maximum non-containment reference traversal depth, or -1 when disabled." },
           "defaultCollectionLimit": { "type": "integer", "description": "Effective default collection page size after applying maxCollectionLimit, or -1 when unlimited. Graph reads remain subject to maxGraphValues." },
-          "maxCollectionLimit": { "type": "integer", "description": "Maximum requested collection page size, or -1 when disabled." },
+          "maxCollectionLimit": { "type": "integer", "description": "Maximum collection size prepared for one calculation or requested for a collection page, or -1 when disabled. This limit is independent of maxProcessingWork and maxAffectedObjects." },
           "maxCollectionOffset": { "type": "integer", "description": "Maximum requested collection offset, or -1 when disabled." },
           "maxGraphObjects": { "type": "integer", "description": "Maximum objects prepared for one graph response, or -1 when disabled." },
-          "maxGraphValues": { "type": "integer", "description": "Maximum collection values prepared for one graph response, or -1 when disabled." }
+          "maxGraphValues": { "type": "integer", "description": "Maximum collection values prepared for one graph response, or -1 when disabled." },
+          "maxLobUploadBytes": { "type": "integer", "description": "Maximum individual LOB upload bytes, or -1 when disabled." },
+          "maxStagedLobBytes": { "type": "integer", "description": "Maximum native staged content bytes per repository and identity, or -1 when disabled." },
+          "maxLobStorageBytes": { "type": "integer", "description": "Maximum aggregate REST-owned upload, staged, and commit transfer file bytes, or -1 when disabled." },
+          "lobStagingTimeoutMillis": { "type": "integer", "description": "Idle time before a staging area expires." },
+          "maxQueryCandidates": { "type": "integer", "description": "Maximum native query candidates examined before a response may be incomplete." },
+          "maxQueryResults": { "type": "integer", "description": "Maximum authorized query results emitted." },
+          "queryTimeoutMillis": { "type": "integer", "description": "Maximum native query execution time before cancellation." }
         },
         "additionalProperties": false
       },
       "CommitBatch": {
         "type": "object",
         "required": ["operations"],
-        "description": "Commit object identifiers accept absolute logical resource paths, batch-local tmp: IDs, or opaque CDO IDs. A complete request reference object is described by ObjectReferenceInput and may appear as a feature value; feature values otherwise remain unrestricted JSON. create.id declares a unique tmp: ID. Resource paths resolve against the pre-batch namespace. Response identities and response $ref values remain opaque CDO IDs.",
+        "description": "Commit object identifiers accept absolute logical resource paths, batch-local tmp: IDs, or opaque CDO IDs. A complete request reference object is described by ObjectReferenceInput and may appear as a feature value; feature values otherwise remain unrestricted JSON. Ordinary create.id declares a unique tmp: ID. Persistent identity integration uses an opaque existing CDO ID plus identitySource provenance; the server verifies the exact source revision and authorization and rejects live target collisions. Resource paths resolve against the pre-batch namespace. Response identities and internal $ref values remain opaque CDO IDs; external references use $uri.",
         "properties": {
           "operations": {
             "type": "array",
@@ -761,18 +1380,21 @@
         "required": ["op", "id", "type"],
         "properties": {
           "op": { "const": "create" },
-          "id": { "$ref": "#/components/schemas/TemporaryIdDeclaration" },
+          "id": { "oneOf": [{ "$ref": "#/components/schemas/TemporaryIdDeclaration" }, { "$ref": "#/components/schemas/ObjectId" }] },
           "type": { "$ref": "#/components/schemas/TypeIdentity" },
+          "identitySource": { "$ref": "#/components/schemas/IntegratedIdentitySource" },
           "resource": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "container": { "$ref": "#/components/schemas/ObjectIdentifier" },
           "feature": { "type": "string", "description": "The containment feature on container, for example contents or nodes." }
         },
         "allOf": [
+          { "if": { "required": ["identitySource"] }, "then": { "properties": { "id": { "$ref": "#/components/schemas/ObjectId" } } } },
+          { "if": { "not": { "required": ["identitySource"] } }, "then": { "properties": { "id": { "$ref": "#/components/schemas/TemporaryIdDeclaration" } } } },
           { "if": { "required": ["container"] }, "then": { "required": ["feature"] } },
           { "if": { "required": ["feature"] }, "then": { "required": ["container"] } },
           { "not": { "required": ["resource", "container"] } }
         ],
-        "description": "The optional attachment fields are mutually exclusive. When omitted, the new object must be attached by another operation before the batch ends. Resource folders and resources use container plus feature; graph objects can use resource or container plus feature.",
+        "description": "Ordinary creation declares a unique tmp: ID and receives a normal repository ID. Persistent identity integration instead supplies an opaque existing CDO ID and identitySource; the server verifies source provenance, classifier, authorization, and target collision before submitting the ID through the native commit context. The source revision supplies the initial values. Optional attachment fields are mutually exclusive; when omitted, the object must be attached by another operation or already carry valid imported containment metadata.",
         "additionalProperties": false
       },
       "SetOperation": {
@@ -787,7 +1409,7 @@
               { "$ref": "#/components/schemas/ObjectReferenceInput" },
               {}
             ],
-            "description": "ObjectReferenceInput describes the complete {\"$ref\": identifier} value; other feature values remain unrestricted JSON."
+            "description": "ObjectReferenceInput describes either the complete {\"$ref\": identifier} value or {\"$uri\": exactURI}; other feature values remain unrestricted JSON."
           }
         },
         "additionalProperties": false
@@ -814,7 +1436,7 @@
               { "$ref": "#/components/schemas/ObjectReferenceInput" },
               {}
             ],
-            "description": "ObjectReferenceInput describes the complete {\"$ref\": identifier} value; other feature values remain unrestricted JSON."
+            "description": "ObjectReferenceInput describes either the complete {\"$ref\": identifier} value or {\"$uri\": exactURI}; other feature values remain unrestricted JSON."
           },
           "index": { "type": "integer", "minimum": 0 }
         },
@@ -854,6 +1476,61 @@
         "properties": {
           "op": { "const": "detach" },
           "object": { "$ref": "#/components/schemas/ObjectIdentifier" }
+        },
+        "additionalProperties": false
+      },
+      "BranchInfo": {
+        "type": "object",
+        "required": ["id", "name", "path", "main", "local", "head"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "path": { "type": "string" },
+          "main": { "type": "boolean" },
+          "local": { "type": "boolean" },
+          "head": { "type": "string", "const": "HEAD", "description": "The moving branch head, not a commit timestamp." },
+          "headTimestamp": { "type": ["integer", "null"], "format": "int64", "description": "Latest visible commit timestamp when repository auditing and commit metadata make it available; otherwise null." },
+          "base": { "type": "object", "required": ["branchID", "branch", "timestamp"], "properties": { "branchID": { "type": "integer" }, "branch": { "type": "string" }, "timestamp": { "type": "integer", "format": "int64" } }, "additionalProperties": false }
+        },
+        "additionalProperties": false
+      },
+      "TagInfo": {
+        "type": "object",
+        "required": ["name", "branch", "branchID", "timestamp"],
+        "properties": { "name": { "type": "string" }, "branch": { "type": "string" }, "branchID": { "type": "integer" }, "timestamp": { "type": "integer", "format": "int64" } },
+        "additionalProperties": false
+      },
+      "CommitInfo": {
+        "type": "object",
+        "required": ["timestamp", "branch", "branchID", "previousTimestamp", "initial"],
+        "properties": {
+          "timestamp": { "type": "integer", "format": "int64" },
+          "branch": { "type": "string" },
+          "branchID": { "type": "integer" },
+          "previousTimestamp": { "type": "integer", "format": "int64" },
+          "initial": { "type": "boolean" },
+          "user": { "type": ["string", "null"], "description": "Native commit user ID, visible to callers admitted by the repository's authentication policy." },
+          "comment": { "type": ["string", "null"], "description": "Native commit comment, visible to callers admitted by the repository's authentication policy." },
+          "mergeSource": {
+            "type": "object",
+            "required": ["branch", "branchID", "timestamp"],
+            "properties": {
+              "branch": { "type": "string" },
+              "branchID": { "type": "integer" },
+              "timestamp": { "type": "integer", "format": "int64" }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommitHistory": {
+        "type": "object",
+        "required": ["branch", "branchID", "commits"],
+        "properties": {
+          "branch": { "type": "string" },
+          "branchID": { "type": "integer" },
+          "commits": { "type": "array", "items": { "$ref": "#/components/schemas/CommitInfo" } },
+          "nextBefore": { "type": "integer", "format": "int64" }
         },
         "additionalProperties": false
       },

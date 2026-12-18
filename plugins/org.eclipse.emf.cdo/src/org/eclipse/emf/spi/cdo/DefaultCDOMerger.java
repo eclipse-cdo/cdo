@@ -1125,30 +1125,22 @@ public class DefaultCDOMerger implements CDOMergerBaseAware
           }
           else
           {
-            if (conflict == null)
+            CDOFeatureDelta resolvedFeatureDelta = resolveChangedInSourceAndTargetConflict(targetDelta.getID(), targetFeatureDelta.getFeature(),
+                targetFeatureDelta, sourceFeatureDelta);
+            if (resolvedFeatureDelta != null)
             {
-              ResolutionPreference resolutionPreference = getResolutionPreference();
-              switch (resolutionPreference)
-              {
-              case SOURCE_OVER_TARGET:
-                // TODO: implement DefaultCDOMerger.PerFeature.changedInSourceAndTarget(targetDelta, sourceDelta)
-                throw new UnsupportedOperationException();
-
-              case TARGET_OVER_SOURCE:
-                // TODO: implement DefaultCDOMerger.PerFeature.changedInSourceAndTarget(targetDelta, sourceDelta)
-                throw new UnsupportedOperationException();
-
-              case NONE:
-                conflict = new ChangedInSourceAndTargetConflict(new CDORevisionDeltaImpl(targetDelta, false), new CDORevisionDeltaImpl(sourceDelta, false));
-                break;
-
-              default:
-                throw new IllegalStateException("Illegal resolution preference: " + resolutionPreference);
-              }
+              result.addFeatureDelta(resolvedFeatureDelta, null);
             }
+            else
+            {
+              if (conflict == null)
+              {
+                conflict = new ChangedInSourceAndTargetConflict(new CDORevisionDeltaImpl(targetDelta, false), new CDORevisionDeltaImpl(sourceDelta, false));
+              }
 
-            ((InternalCDORevisionDelta)conflict.getTargetDelta()).addFeatureDelta(targetFeatureDelta, null);
-            ((InternalCDORevisionDelta)conflict.getSourceDelta()).addFeatureDelta(sourceFeatureDelta, null);
+              ((InternalCDORevisionDelta)conflict.getTargetDelta()).addFeatureDelta(targetFeatureDelta, null);
+              ((InternalCDORevisionDelta)conflict.getSourceDelta()).addFeatureDelta(sourceFeatureDelta, null);
+            }
           }
         }
       }
@@ -1181,6 +1173,43 @@ public class DefaultCDOMerger implements CDOMergerBaseAware
       }
 
       return result;
+    }
+
+    /**
+     * Resolves a feature conflict after the configured feature merger has declined to combine it. The default honors
+     * the global source/target preference for single-valued features by selecting only this feature delta, leaving all
+     * other merged feature changes intact. Many-valued features remain the responsibility of their semantic merger.
+     * Subclasses can supply an individual choice for a recalculated merge.
+     *
+     * @param id the persistent ID of the conflicting object
+     * @param feature the conflicting feature
+     * @param targetFeatureDelta the target-side change
+     * @param sourceFeatureDelta the source-side change
+     * @return the selected feature delta, or {@code null} to retain the conflict
+     * @since 4.32
+     */
+    protected CDOFeatureDelta resolveChangedInSourceAndTargetConflict(CDOID id, EStructuralFeature feature, CDOFeatureDelta targetFeatureDelta,
+        CDOFeatureDelta sourceFeatureDelta)
+    {
+      if (feature.isMany())
+      {
+        return null;
+      }
+
+      switch (getResolutionPreference())
+      {
+      case SOURCE_OVER_TARGET:
+        return sourceFeatureDelta;
+
+      case TARGET_OVER_SOURCE:
+        return targetFeatureDelta;
+
+      case NONE:
+        return null;
+
+      default:
+        throw new IllegalStateException("Illegal resolution preference: " + getResolutionPreference());
+      }
     }
 
     /**

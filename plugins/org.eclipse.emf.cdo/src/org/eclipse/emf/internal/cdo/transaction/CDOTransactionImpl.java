@@ -144,7 +144,6 @@ import org.eclipse.emf.cdo.util.ObjectNotFoundException;
 import org.eclipse.emf.cdo.view.CDOQuery;
 
 import org.eclipse.emf.internal.cdo.CDOObjectImpl;
-import org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil;
 import org.eclipse.emf.internal.cdo.bundle.OM;
 import org.eclipse.emf.internal.cdo.messages.Messages;
 import org.eclipse.emf.internal.cdo.object.CDONotificationBuilder;
@@ -153,6 +152,7 @@ import org.eclipse.emf.internal.cdo.object.CDOObjectReferenceImpl;
 import org.eclipse.emf.internal.cdo.object.CDOObjectWrapper;
 import org.eclipse.emf.internal.cdo.query.CDOQueryImpl;
 import org.eclipse.emf.internal.cdo.session.CDOCollectionLoadingResolver;
+import org.eclipse.emf.internal.cdo.util.CDORevisionTransitionUtil;
 import org.eclipse.emf.internal.cdo.util.CommitIntegrityCheck;
 import org.eclipse.emf.internal.cdo.util.CompletePackageClosure;
 import org.eclipse.emf.internal.cdo.util.IPackageClosure;
@@ -160,7 +160,6 @@ import org.eclipse.emf.internal.cdo.view.CDOStateMachine;
 import org.eclipse.emf.internal.cdo.view.CDOViewImpl;
 
 import org.eclipse.net4j.util.ObjectUtil;
-import org.eclipse.net4j.util.ReflectUtil;
 import org.eclipse.net4j.util.WrappedException;
 import org.eclipse.net4j.util.collection.AbstractCloseableIterator;
 import org.eclipse.net4j.util.collection.ByteArrayWrapper;
@@ -199,6 +198,7 @@ import org.eclipse.emf.ecore.resource.Resource;
 import org.eclipse.emf.ecore.util.EContentsEList;
 import org.eclipse.emf.ecore.util.ECrossReferenceEList;
 import org.eclipse.emf.spi.cdo.CDOLockStateCache;
+import org.eclipse.emf.spi.cdo.CDORevisionChangeUtil;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.CommitTransactionResult;
 import org.eclipse.emf.spi.cdo.CDOTransactionStrategy;
@@ -221,7 +221,6 @@ import org.eclipse.core.runtime.SubMonitor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Method;
 import java.text.MessageFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -264,24 +263,6 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
       throw new UnsupportedOperationException();
     }
   };
-
-  private static final Method COPY_OBJECT_METHOD;
-
-  static
-  {
-    Method cdoInternalCopyTo = null;
-
-    try
-    {
-      cdoInternalCopyTo = ReflectUtil.getMethod(CDOObjectImpl.class, "cdoInternalCopyTo", CDOObjectImpl.class);
-    }
-    catch (Throwable ex)
-    {
-      OM.LOG.error(ex);
-    }
-
-    COPY_OBJECT_METHOD = cdoInternalCopyTo;
-  }
 
   private final Object transactionHandlersLock = new Object();
 
@@ -1084,10 +1065,7 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
       InternalCDOSession session = getSession();
       CDORevisionTransitionUtil.ensureCoordinateChangingFeaturesFullyLoaded(resultBaseRevision, resultBaseGoalDelta, session);
 
-      InternalCDORevision goalRevision = resultBaseRevision.copy();
-      goalRevision.setBranchPoint(this);
-      goalRevision.setRevised(UNSPECIFIED_DATE);
-      resultBaseGoalDelta.applyTo(goalRevision);
+      InternalCDORevision goalRevision = CDORevisionChangeUtil.createGoalRevision(resultBaseRevision, resultBaseGoalDelta, this);
 
       // A changed object that is in the detach closure is detached first and then reattached. This is the normal
       // representation of a moved child in a branch merge; during planning the original object is still present.
@@ -6974,7 +6952,7 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
             }
 
             CDOObjectImpl object = (CDOObjectImpl)getObject(permID);
-            ReflectUtil.invokeMethod(COPY_OBJECT_METHOD, object, rememberedNewObject);
+            object.cdoInternalCopyTo((CDOObjectImpl)rememberedNewObject);
             objects.put(permID, rememberedNewObject);
           }
         }

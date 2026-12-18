@@ -3,13 +3,12 @@
  * All rights reserved. This program and the accompanying materials
  * are made available under the terms of the Eclipse Public License 2.0.
  */
-package org.eclipse.emf.internal.cdo;
+package org.eclipse.emf.internal.cdo.util;
 
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.delta.CDOFeatureDelta;
 import org.eclipse.emf.cdo.common.revision.delta.CDOListFeatureDelta;
 import org.eclipse.emf.cdo.common.revision.delta.CDORevisionDelta;
-import org.eclipse.emf.cdo.internal.common.revision.delta.CDORevisionDeltaImpl;
 import org.eclipse.emf.cdo.session.CDOSession;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionDelta;
@@ -17,6 +16,7 @@ import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionDelta;
 import org.eclipse.emf.internal.cdo.session.CDOCollectionLoadingResolver;
 
 import org.eclipse.emf.ecore.EStructuralFeature;
+import org.eclipse.emf.spi.cdo.CDORevisionChangeUtil;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -43,6 +43,7 @@ public final class CDORevisionTransitionUtil
   public static Set<EStructuralFeature> getCoordinateChangingFeatures(CDORevisionDelta delta)
   {
     Set<EStructuralFeature> result = new HashSet<>();
+
     for (CDOFeatureDelta featureDelta : delta.getFeatureDeltas())
     {
       result.addAll(getCoordinateChangingFeatures(featureDelta));
@@ -132,7 +133,7 @@ public final class CDORevisionTransitionUtil
   {
     ensureFeaturesFullyLoaded(sourceRevision, features, session);
     ensureFeaturesFullyLoaded(targetRevision, features, session);
-    return new CDORevisionDeltaImpl(sourceRevision, targetRevision, features);
+    return CDORevisionChangeUtil.compareFeatures(sourceRevision, targetRevision, features);
   }
 
   private static boolean isCoordinateChanging(CDOFeatureDelta.Type type)

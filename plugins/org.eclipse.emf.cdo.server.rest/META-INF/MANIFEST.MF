@@ -1,7 +1,7 @@
 Manifest-Version: 1.0
 Bundle-ManifestVersion: 2
 Bundle-SymbolicName: org.eclipse.emf.cdo.server.rest;singleton:=true
-Bundle-Version: 1.0.0.qualifier
+Bundle-Version: 1.1.0.qualifier
 Bundle-Name: %pluginName
 Bundle-Vendor: %providerName
 Bundle-Localization: plugin
@@ -9,10 +9,10 @@ Bundle-ActivationPolicy: lazy
 Bundle-Activator: org.eclipse.emf.cdo.server.internal.rest.bundle.OM$Activator
 Bundle-RequiredExecutionEnvironment: JavaSE-11
 Bundle-ClassPath: .
-Require-Bundle: org.eclipse.emf.cdo.server;bundle-version="[4.27.0,5.0.0)";visibility:=reexport,
+Require-Bundle: org.eclipse.emf.cdo.server;bundle-version="[4.28.0,5.0.0)";visibility:=reexport,
  com.fasterxml.jackson.core.jackson-core;bundle-version="[2.20.0,3.0.0)"
-Export-Package: org.eclipse.emf.cdo.server.internal.rest;version="1.0.0";x-internal:=true,
- org.eclipse.emf.cdo.server.internal.rest.bundle;version="1.0.0";x-internal:=true,
- org.eclipse.emf.cdo.server.rest;version="1.0.0",
- org.eclipse.emf.cdo.server.spi.rest;version="1.0.0"
+Export-Package: org.eclipse.emf.cdo.server.internal.rest;version="1.1.0";x-internal:=true,
+ org.eclipse.emf.cdo.server.internal.rest.bundle;version="1.1.0";x-internal:=true,
+ org.eclipse.emf.cdo.server.rest;version="1.1.0",
+ org.eclipse.emf.cdo.server.spi.rest;version="1.1.0"
 Automatic-Module-Name: org.eclipse.emf.cdo.server.rest

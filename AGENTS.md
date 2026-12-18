@@ -10,13 +10,16 @@
 
 ### Control Flow and Braces
 
-- Precede control-flow statements with one blank line, except immediately after an opening brace.
-- For `if` and `switch`, omit the preceding blank line when the condition primarily uses a variable initialized immediately before them.
+- **Mandatory rule:** Precede each new control-flow statement (including `while`, `do`, `try`, `switch`, `for`, and `synchronized`) with exactly one blank line if and only if the preceding non-blank line is not an opening block brace (`{`). If the preceding non-blank line is an opening block brace, there must be no intervening blank line. The sole logical-grouping exception is `if`, as specified below.
+- For `if`, omit the preceding blank line when the condition primarily uses a variable initialized immediately before it.
 - Never insert blank lines immediately before or after an opening brace.
+- **Never insert a blank line immediately before a closing block brace (`}`).** This applies to every block, including type and method bodies, without exception.
 - Insert one blank line after a closing brace before the next independent statement, except when followed by another closing brace.
 - Keep syntactically connected branches (`else`, `else if`, `catch`, `finally`) together without blank lines.
 - Format `do`/`while` with `} while (condition);` on the same line.
 - Separate independent `switch` case/default groups with one blank line. Keep consecutive labels belonging to the same group together.
+
+These mandatory structural blank-line rules take precedence over logical statement grouping. Before reporting a coding task as complete, inspect all added and modified Java code and correct any violations of these rules.
 
 ## Java Visibility
 
@@ -59,11 +62,13 @@ This includes:
 - nested enums
 - nested records
 
-Every type Javadoc must contain:
+Every top-level and nested Java type Javadoc must contain:
 
 ```java
 @author <Full Name>
 ```
+
+**Documentation-specific exception:** Nested documentation classes representing Chapters must not contain an `@author` tag. The top-level Article class carries the author attribution. This exception does not remove the requirement for Chapter Javadoc and does not apply to ordinary nested Java types. Follow the documentation-specific author attribution rules in `releng/org.eclipse.emf.cdo.releng.help/DOC-FRAMEWORK.md` for documentation sources.
 
 Never generate one-line Javadoc comments.
 

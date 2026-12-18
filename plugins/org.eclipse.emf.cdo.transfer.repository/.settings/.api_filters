@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<component id="org.eclipse.emf.cdo.transfer.repository" version="2">
+    <resource path="META-INF/MANIFEST.MF" type="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil">
+        <filter id="305422471">
+            <message_arguments>
+                <message_argument value="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil"/>
+                <message_argument value="org.eclipse.emf.cdo.transfer.repository_4.4.0"/>
+            </message_arguments>
+        </filter>
+    </resource>
+</component>

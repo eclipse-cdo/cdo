@@ -31,6 +31,7 @@ import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalSession;
 import org.eclipse.emf.cdo.spi.server.InternalTransaction;
+import org.eclipse.emf.cdo.spi.server.InternalView;
 import org.eclipse.emf.cdo.spi.server.PooledViews;
 
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
@@ -40,6 +41,7 @@ import org.eclipse.emf.ecore.EStructuralFeature;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Borrows the repository context's long-lived session for one request. It captures a branch point before loading any
@@ -62,6 +64,10 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
 
   private final Config revisionConfig;
 
+  private final RestWorkBudget workBudget;
+
+  private final Map<RevisionLookupKey, InternalCDORevision> revisions;
+
   private final String previousUserID;
 
   private final RepositoryContext.UserIDLease userIDLease;
@@ -71,7 +77,7 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
   private InternalTransaction transaction;
 
   private RepositoryRequestContext(RepositoryContext.Lease lease, CDOBranch branch, CDOBranchPoint branchPoint, boolean historical,
-      CDORestConfiguration configuration, String previousUserID, RepositoryContext.UserIDLease userIDLease)
+      CDORestConfiguration configuration, String previousUserID, RepositoryContext.UserIDLease userIDLease, RestWorkBudget workBudget, boolean cacheRevisions)
   {
     this.lease = lease;
     this.branch = branch;
@@ -81,6 +87,8 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     this.previousUserID = previousUserID;
     this.userIDLease = userIDLease;
     revisionConfig = new Config(LookupMode.CACHE_THEN_LOADER, CDORevision.DEPTH_NONE, false, configuration.getRevisionReferenceChunk());
+    this.workBudget = workBudget;
+    revisions = cacheRevisions ? new HashMap<>() : null;
   }
 
   public InternalRepository getRepository()
@@ -108,25 +116,62 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     return configuration;
   }
 
+  public RestWorkBudget getWorkBudget()
+  {
+    return workBudget;
+  }
+
   @Override
   public InternalCDORevision getRevision(CDOID id)
   {
+    return getRevision(id, branchPoint);
+  }
+
+  /**
+   * Resolves a revision at an explicit branch point using this request's revision cache.
+   *
+   * @param id the persistent object identity
+   * @param requestedBranchPoint the branch point at which the revision is requested
+   * @return the revision visible at the branch point, or {@code null} if no revision exists
+   */
+  public InternalCDORevision getRevision(CDOID id, CDOBranchPoint requestedBranchPoint)
+  {
+    RevisionLookupKey key = revisions == null ? null : new RevisionLookupKey(id, requestedBranchPoint.getBranch().getID(), requestedBranchPoint.getTimeStamp());
+
+    if (revisions != null && revisions.containsKey(key))
+    {
+      return revisions.get(key);
+    }
+
     InternalRepository repository = getRepository();
 
     // Some stores cannot query object ID families that they do not support.
     if (id instanceof InternalCDOIDObject //
         && !repository.getObjectIDTypes().contains(((InternalCDOIDObject)id).getSubType()))
     {
+      if (revisions != null)
+      {
+        revisions.put(key, null);
+      }
+
       return null;
     }
 
-    CDORevision revision = repository.getRevisionManager().getRevision(id, branchPoint, revisionConfig);
-    return (InternalCDORevision)revision;
+    CDORevision revision = repository.getRevisionManager().getRevision(id, requestedBranchPoint, revisionConfig);
+    InternalCDORevision result = (InternalCDORevision)revision;
+
+    if (revisions != null)
+    {
+      revisions.put(key, result);
+    }
+
+    return result;
   }
 
   public CDOPermission getPermission(InternalCDORevision revision)
   {
     CDOID id = revision.getID();
+
     CDOPermission permission = permissions.get(id);
     if (permission == null)
     {
@@ -137,6 +182,17 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
       }
 
       permissions.put(id, permission);
+    }
+
+    return permission;
+  }
+
+  public CDOPermission getPermission(InternalCDORevision revision, CDOBranchPoint securityContext)
+  {
+    CDOPermission permission = lease.getSession().getPermission(revision, securityContext);
+    if (permission == null)
+    {
+      throw new CDORestException(500, "permission-unavailable", "The repository did not return a permission for the requested revision."); //$NON-NLS-1$
     }
 
     return permission;
@@ -273,6 +329,11 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     return transaction;
   }
 
+  public InternalView openQueryView()
+  {
+    return (InternalView)lease.getPooledViews().openView(branchPoint);
+  }
+
   public void closeTransaction()
   {
     if (transaction != null)
@@ -317,26 +378,8 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
     }
   }
 
-  private static CDOBranchPoint currentHead(InternalRepository repository, CDOBranch branch)
-  {
-    if (!repository.isSupportingAudits())
-    {
-      return branch.getHead();
-    }
-
-    CDOCommitInfoManager commitInfoManager = repository.getCommitInfoManager();
-    long lastCommit = commitInfoManager.getLastCommitOfBranch(branch, true);
-    if (lastCommit != CDOBranchPoint.UNSPECIFIED_DATE)
-    {
-      return branch.getPoint(lastCommit);
-    }
-
-    CDOBranchPoint base = branch.getBase();
-    return base.getBranch() == null ? branch.getHead() : branch.getPoint(base.getTimeStamp());
-  }
-
-  public static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, String userID,
-      IPermissionManager permissionManager, CDORestConfiguration configuration)
+  private static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager, CDORestConfiguration configuration, RestWorkBudget workBudget, boolean cacheRevisions)
   {
     InternalSession session = lease.getSession();
 
@@ -382,7 +425,7 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
 
       CDOBranchPoint branchPoint = timeStamp == null ? head : branch.getPoint(timeStamp.longValue());
       RepositoryRequestContext context = new RepositoryRequestContext(lease, branch, branchPoint, //
-          timeStamp != null, configuration, previousUserID, userIDLease);
+          timeStamp != null, configuration, previousUserID, userIDLease, workBudget, cacheRevisions);
 
       opened = true;
       return context;
@@ -435,6 +478,88 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
           }
         }
       }
+    }
+  }
+
+  /**
+   * Captures a branch head using the repository's persisted last commit when auditing is available.
+   *
+   * @param repository the repository providing branch history
+   * @param branch the branch whose current stable point is required
+   * @return the branch head, with a concrete timestamp when auditing is supported
+   */
+  public static CDOBranchPoint currentHead(InternalRepository repository, CDOBranch branch)
+  {
+    if (!repository.isSupportingAudits())
+    {
+      return branch.getHead();
+    }
+
+    CDOCommitInfoManager commitInfoManager = repository.getCommitInfoManager();
+
+    long lastCommit = commitInfoManager.getLastCommitOfBranch(branch, true);
+    if (lastCommit != CDOBranchPoint.UNSPECIFIED_DATE)
+    {
+      return branch.getPoint(lastCommit);
+    }
+
+    CDOBranchPoint base = branch.getBase();
+    return base.getBranch() == null ? branch.getHead() : branch.getPoint(base.getTimeStamp());
+  }
+
+  public static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager, CDORestConfiguration configuration)
+  {
+    return open(lease, branchName, timeStamp, userID, permissionManager, configuration, new RestWorkBudget(configuration.getMaxProcessingWork()), false);
+  }
+
+  public static RepositoryRequestContext open(RepositoryContext.Lease lease, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager, CDORestConfiguration configuration, RestWorkBudget workBudget)
+  {
+    return open(lease, branchName, timeStamp, userID, permissionManager, configuration, workBudget, true);
+  }
+
+  /**
+   * Identifies a persisted revision lookup at one repository snapshot.
+   *
+   * @author Eike Stepper
+   */
+  private static final class RevisionLookupKey
+  {
+    private final CDOID id;
+
+    private final int branchID;
+
+    private final long timeStamp;
+
+    public RevisionLookupKey(CDOID id, int branchID, long timeStamp)
+    {
+      this.id = id;
+      this.branchID = branchID;
+      this.timeStamp = timeStamp;
+    }
+
+    @Override
+    public int hashCode()
+    {
+      return Objects.hash(id, branchID, timeStamp);
+    }
+
+    @Override
+    public boolean equals(Object obj)
+    {
+      if (this == obj)
+      {
+        return true;
+      }
+
+      if (!(obj instanceof RevisionLookupKey))
+      {
+        return false;
+      }
+
+      RevisionLookupKey other = (RevisionLookupKey)obj;
+      return id.equals(other.id) && branchID == other.branchID && timeStamp == other.timeStamp;
     }
   }
 }

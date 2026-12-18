@@ -144,6 +144,13 @@ public class Doc03_ConfiguringRESTServices
    * <li>{@code org.eclipse.emf.cdo.server.rest.maxCollectionOffset}: 1000000</li>
    * <li>{@code org.eclipse.emf.cdo.server.rest.maxGraphObjects}: 10000</li>
    * <li>{@code org.eclipse.emf.cdo.server.rest.maxGraphValues}: 100000</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.maxLobUploadBytes}: 1073741824</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.maxStagedLobBytes}: 4294967296</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.maxLobStorageBytes}: 17179869184</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.lobStagingTimeoutMillis}: 1800000</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.maxQueryCandidates}: 10000</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.maxQueryResults}: 1000</li>
+   * <li>{@code org.eclipse.emf.cdo.server.rest.queryTimeoutMillis}: 30000</li>
    * <li>{@code org.eclipse.emf.cdo.server.rest.revisionReferenceChunk}: 64</li>
    * </ul>
    * Read requests default to containment depth one, non-containment reference depth zero, and a collection page of 100

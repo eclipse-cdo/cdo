@@ -37,6 +37,7 @@ import org.eclipse.emf.cdo.tests.config.IModelConfig;
 import org.eclipse.emf.cdo.tests.config.IRepositoryConfig;
 import org.eclipse.emf.cdo.tests.config.impl.ConfigTest.Requires;
 import org.eclipse.emf.cdo.tests.model1.Company;
+import org.eclipse.emf.cdo.tests.model1.Customer;
 import org.eclipse.emf.cdo.tests.model1.Product1;
 import org.eclipse.emf.cdo.tests.model1.VAT;
 import org.eclipse.emf.cdo.transaction.CDOMerger;
@@ -49,6 +50,7 @@ import org.eclipse.emf.common.util.EList;
 import org.eclipse.emf.ecore.EObject;
 import org.eclipse.emf.ecore.EStructuralFeature;
 import org.eclipse.emf.spi.cdo.DefaultCDOMerger;
+import org.eclipse.emf.spi.cdo.DefaultCDOMerger.ResolutionPreference;
 import org.eclipse.emf.spi.cdo.InternalCDOSession;
 import org.eclipse.emf.spi.cdo.InternalCDOSession.MergeData;
 import org.eclipse.emf.spi.cdo.InternalCDOTransaction;
@@ -68,6 +70,59 @@ public class MergingTest extends AbstractCDOTest
   {
     super.doSetUp();
     skipStoreWithoutChangeSets();
+  }
+
+  public void testSingleValuedSourceAndTargetResolutionPreferences() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOBranch sourceBranch;
+    CDOBranch sourceChoiceBranch;
+    CDOBranch targetChoiceBranch;
+    CDOID customerID;
+    long sourceTimeStamp;
+
+    CDOBranch mainBranch = session.getBranchManager().getMainBranch();
+    CDOTransaction setup = session.openTransaction(mainBranch);
+    CDOResource resource = setup.createResource(getResourcePath("/single-valued-resolution-preferences")); //$NON-NLS-1$
+    Customer customer = getModel1Factory().createCustomer();
+    customer.setName("base"); //$NON-NLS-1$
+    resource.getContents().add(customer);
+
+    long baseTimeStamp = setup.commit().getTimeStamp();
+    customerID = CDOUtil.getCDOObject(customer).cdoID();
+    sourceBranch = mainBranch.createBranch(getBranchName("single-valued-resolution-source"), baseTimeStamp); //$NON-NLS-1$
+    CDOBranch targetBranch = mainBranch.createBranch(getBranchName("single-valued-resolution-target"), baseTimeStamp); //$NON-NLS-1$
+    setup.close();
+
+    CDOTransaction source = session.openTransaction(sourceBranch);
+    Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+    sourceCustomer.setName("source"); //$NON-NLS-1$
+    sourceTimeStamp = source.commit().getTimeStamp();
+    source.close();
+
+    CDOTransaction target = session.openTransaction(targetBranch);
+    Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+    targetCustomer.setName("target"); //$NON-NLS-1$
+
+    long targetTimeStamp = target.commit().getTimeStamp();
+    sourceChoiceBranch = targetBranch.createBranch(getBranchName("single-valued-source-choice"), targetTimeStamp); //$NON-NLS-1$
+    targetChoiceBranch = targetBranch.createBranch(getBranchName("single-valued-target-choice"), targetTimeStamp); //$NON-NLS-1$
+    target.close();
+
+    CDOTransaction sourceChoice = session.openTransaction(sourceChoiceBranch);
+    sourceChoice.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature(ResolutionPreference.SOURCE_OVER_TARGET));
+    sourceChoice.commit();
+    Customer sourceResult = (Customer)CDOUtil.getEObject(sourceChoice.getObject(customerID));
+    assertEquals("source", sourceResult.getName()); //$NON-NLS-1$
+    sourceChoice.close();
+
+    CDOTransaction targetChoice = session.openTransaction(targetChoiceBranch);
+    targetChoice.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature(ResolutionPreference.TARGET_OVER_SOURCE));
+    targetChoice.commit();
+    Customer targetResult = (Customer)CDOUtil.getEObject(targetChoice.getObject(customerID));
+    assertEquals("target", targetResult.getName()); //$NON-NLS-1$
+    targetChoice.close();
+    session.close();
   }
 
   @SuppressWarnings("deprecation") // Testing legacy CollectionLoadingPolicy.

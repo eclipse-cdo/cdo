@@ -43,6 +43,15 @@ public final class CDORestConfiguration
   private static final int DEFAULT_MAX_OPERATIONS = //
       OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxOperations", 1000); //$NON-NLS-1$
 
+  private static final int DEFAULT_MAX_AFFECTED_OBJECTS = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxAffectedObjects", 1000); //$NON-NLS-1$
+
+  private static final long DEFAULT_MAX_PROCESSING_WORK = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxProcessingWork", 100000L); //$NON-NLS-1$
+
+  private static final int DEFAULT_MAX_CALCULATION_RESPONSE_BYTES = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxCalculationResponseBytes", 16 * 1024 * 1024); //$NON-NLS-1$
+
   private static final int DEFAULT_MAX_JSON_DEPTH = //
       OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxJsonDepth", 32); //$NON-NLS-1$
 
@@ -79,9 +88,36 @@ public final class CDORestConfiguration
   private static final int DEFAULT_REVISION_REFERENCE_CHUNK = //
       OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.revisionReferenceChunk", 64); //$NON-NLS-1$
 
+  private static final long DEFAULT_MAX_LOB_UPLOAD_BYTES = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxLobUploadBytes", 1024L * 1024 * 1024); //$NON-NLS-1$
+
+  private static final long DEFAULT_MAX_STAGED_LOB_BYTES = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxStagedLobBytes", 4L * 1024 * 1024 * 1024); //$NON-NLS-1$
+
+  private static final long DEFAULT_MAX_LOB_STORAGE_BYTES = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxLobStorageBytes", 16L * 1024 * 1024 * 1024); //$NON-NLS-1$
+
+  private static final long DEFAULT_LOB_STAGING_TIMEOUT_MILLIS = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.lobStagingTimeoutMillis", 30L * 60 * 1000); //$NON-NLS-1$
+
+  private static final int DEFAULT_MAX_QUERY_CANDIDATES = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxQueryCandidates", 10000); //$NON-NLS-1$
+
+  private static final int DEFAULT_MAX_QUERY_RESULTS = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.maxQueryResults", 1000); //$NON-NLS-1$
+
+  private static final long DEFAULT_QUERY_TIMEOUT_MILLIS = //
+      OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.server.rest.queryTimeoutMillis", 30000L); //$NON-NLS-1$
+
   private int maxRequestBytes;
 
   private int maxOperations;
+
+  private int maxAffectedObjects;
+
+  private long maxProcessingWork;
+
+  private int maxCalculationResponseBytes;
 
   private int maxJsonDepth;
 
@@ -107,6 +143,20 @@ public final class CDORestConfiguration
 
   private int revisionReferenceChunk;
 
+  private long maxLobUploadBytes;
+
+  private long maxStagedLobBytes;
+
+  private long maxLobStorageBytes;
+
+  private long lobStagingTimeoutMillis;
+
+  private int maxQueryCandidates;
+
+  private int maxQueryResults;
+
+  private long queryTimeoutMillis;
+
   /**
    * Creates a configuration using the system-property values read when this class was initialized, or their fallback
    * values when no property is set.
@@ -119,6 +169,9 @@ public final class CDORestConfiguration
   {
     setMaxRequestBytes(DEFAULT_MAX_REQUEST_BYTES);
     setMaxOperations(DEFAULT_MAX_OPERATIONS);
+    setMaxAffectedObjects(DEFAULT_MAX_AFFECTED_OBJECTS);
+    setMaxProcessingWork(DEFAULT_MAX_PROCESSING_WORK);
+    setMaxCalculationResponseBytes(DEFAULT_MAX_CALCULATION_RESPONSE_BYTES);
     setMaxJsonDepth(DEFAULT_MAX_JSON_DEPTH);
     setMaxPathLength(DEFAULT_MAX_PATH_LENGTH);
     setMaxQueryLength(DEFAULT_MAX_QUERY_LENGTH);
@@ -131,6 +184,13 @@ public final class CDORestConfiguration
     setMaxGraphObjects(DEFAULT_MAX_GRAPH_OBJECTS);
     setMaxGraphValues(DEFAULT_MAX_GRAPH_VALUES);
     setRevisionReferenceChunk(DEFAULT_REVISION_REFERENCE_CHUNK);
+    setMaxLobUploadBytes(DEFAULT_MAX_LOB_UPLOAD_BYTES);
+    setMaxStagedLobBytes(DEFAULT_MAX_STAGED_LOB_BYTES);
+    setMaxLobStorageBytes(DEFAULT_MAX_LOB_STORAGE_BYTES);
+    setLobStagingTimeoutMillis(DEFAULT_LOB_STAGING_TIMEOUT_MILLIS);
+    setMaxQueryCandidates(DEFAULT_MAX_QUERY_CANDIDATES);
+    setMaxQueryResults(DEFAULT_MAX_QUERY_RESULTS);
+    setQueryTimeoutMillis(DEFAULT_QUERY_TIMEOUT_MILLIS);
   }
 
   /**
@@ -147,6 +207,9 @@ public final class CDORestConfiguration
     Objects.requireNonNull(config, "config"); //$NON-NLS-1$
     setMaxRequestBytes(parseInteger(config, "maxRequestBytes", DEFAULT_MAX_REQUEST_BYTES)); //$NON-NLS-1$
     setMaxOperations(parseInteger(config, "maxOperations", DEFAULT_MAX_OPERATIONS)); //$NON-NLS-1$
+    setMaxAffectedObjects(parseInteger(config, "maxAffectedObjects", DEFAULT_MAX_AFFECTED_OBJECTS)); //$NON-NLS-1$
+    setMaxProcessingWork(parseLong(config, "maxProcessingWork", DEFAULT_MAX_PROCESSING_WORK)); //$NON-NLS-1$
+    setMaxCalculationResponseBytes(parseInteger(config, "maxCalculationResponseBytes", DEFAULT_MAX_CALCULATION_RESPONSE_BYTES)); //$NON-NLS-1$
     setMaxJsonDepth(parseInteger(config, "maxJsonDepth", DEFAULT_MAX_JSON_DEPTH)); //$NON-NLS-1$
     setMaxPathLength(parseInteger(config, "maxPathLength", DEFAULT_MAX_PATH_LENGTH)); //$NON-NLS-1$
     setMaxQueryLength(parseInteger(config, "maxQueryLength", DEFAULT_MAX_QUERY_LENGTH)); //$NON-NLS-1$
@@ -159,6 +222,13 @@ public final class CDORestConfiguration
     setMaxGraphObjects(parseInteger(config, "maxGraphObjects", DEFAULT_MAX_GRAPH_OBJECTS)); //$NON-NLS-1$
     setMaxGraphValues(parseInteger(config, "maxGraphValues", DEFAULT_MAX_GRAPH_VALUES)); //$NON-NLS-1$
     setRevisionReferenceChunk(parseInteger(config, "revisionReferenceChunk", DEFAULT_REVISION_REFERENCE_CHUNK)); //$NON-NLS-1$
+    setMaxLobUploadBytes(parseLong(config, "maxLobUploadBytes", DEFAULT_MAX_LOB_UPLOAD_BYTES)); //$NON-NLS-1$
+    setMaxStagedLobBytes(parseLong(config, "maxStagedLobBytes", DEFAULT_MAX_STAGED_LOB_BYTES)); //$NON-NLS-1$
+    setMaxLobStorageBytes(parseLong(config, "maxLobStorageBytes", DEFAULT_MAX_LOB_STORAGE_BYTES)); //$NON-NLS-1$
+    setLobStagingTimeoutMillis(parseLong(config, "lobStagingTimeoutMillis", DEFAULT_LOB_STAGING_TIMEOUT_MILLIS)); //$NON-NLS-1$
+    setMaxQueryCandidates(parseInteger(config, "maxQueryCandidates", DEFAULT_MAX_QUERY_CANDIDATES)); //$NON-NLS-1$
+    setMaxQueryResults(parseInteger(config, "maxQueryResults", DEFAULT_MAX_QUERY_RESULTS)); //$NON-NLS-1$
+    setQueryTimeoutMillis(parseLong(config, "queryTimeoutMillis", DEFAULT_QUERY_TIMEOUT_MILLIS)); //$NON-NLS-1$
   }
 
   /**
@@ -172,6 +242,9 @@ public final class CDORestConfiguration
     Objects.requireNonNull(source, "source"); //$NON-NLS-1$
     maxRequestBytes = source.maxRequestBytes;
     maxOperations = source.maxOperations;
+    maxAffectedObjects = source.maxAffectedObjects;
+    maxProcessingWork = source.maxProcessingWork;
+    maxCalculationResponseBytes = source.maxCalculationResponseBytes;
     maxJsonDepth = source.maxJsonDepth;
     maxPathLength = source.maxPathLength;
     maxQueryLength = source.maxQueryLength;
@@ -184,10 +257,17 @@ public final class CDORestConfiguration
     maxGraphObjects = source.maxGraphObjects;
     maxGraphValues = source.maxGraphValues;
     revisionReferenceChunk = source.revisionReferenceChunk;
+    maxLobUploadBytes = source.maxLobUploadBytes;
+    maxStagedLobBytes = source.maxStagedLobBytes;
+    maxLobStorageBytes = source.maxLobStorageBytes;
+    lobStagingTimeoutMillis = source.lobStagingTimeoutMillis;
+    maxQueryCandidates = source.maxQueryCandidates;
+    maxQueryResults = source.maxQueryResults;
+    queryTimeoutMillis = source.queryTimeoutMillis;
   }
 
   /**
-   * Compares this configuration with another by all 14 configured values. The configured default collection limit is
+   * Compares this configuration with another by all configured values. The configured default collection limit is
    * compared directly rather than through its effective, maximum-capped value.
    *
    * @param obj the object to compare with this configuration
@@ -209,6 +289,9 @@ public final class CDORestConfiguration
     CDORestConfiguration other = (CDORestConfiguration)obj;
     return maxRequestBytes == other.maxRequestBytes //
         && maxOperations == other.maxOperations //
+        && maxAffectedObjects == other.maxAffectedObjects //
+        && maxProcessingWork == other.maxProcessingWork //
+        && maxCalculationResponseBytes == other.maxCalculationResponseBytes //
         && maxJsonDepth == other.maxJsonDepth //
         && maxPathLength == other.maxPathLength //
         && maxQueryLength == other.maxQueryLength //
@@ -220,20 +303,29 @@ public final class CDORestConfiguration
         && maxCollectionOffset == other.maxCollectionOffset //
         && maxGraphObjects == other.maxGraphObjects //
         && maxGraphValues == other.maxGraphValues //
-        && revisionReferenceChunk == other.revisionReferenceChunk;
+        && revisionReferenceChunk == other.revisionReferenceChunk //
+        && maxLobUploadBytes == other.maxLobUploadBytes //
+        && maxStagedLobBytes == other.maxStagedLobBytes //
+        && maxLobStorageBytes == other.maxLobStorageBytes //
+        && lobStagingTimeoutMillis == other.lobStagingTimeoutMillis //
+        && maxQueryCandidates == other.maxQueryCandidates //
+        && maxQueryResults == other.maxQueryResults //
+        && queryTimeoutMillis == other.queryTimeoutMillis;
   }
 
   /**
-   * Returns a hash code based on all 14 configured values.
+   * Returns a hash code based on all configured values.
    *
    * @return a hash code consistent with {@link #equals(Object)}
    */
   @Override
   public int hashCode()
   {
-    return Objects.hash(maxRequestBytes, maxOperations, maxJsonDepth, maxPathLength, maxQueryLength, //
-        maxQueryParameters, maxContainmentDepth, maxReferenceDepth, defaultCollectionLimit, maxCollectionLimit, //
-        maxCollectionOffset, maxGraphObjects, maxGraphValues, revisionReferenceChunk);
+    return Objects.hash(maxRequestBytes, maxOperations, maxAffectedObjects, maxProcessingWork, maxCalculationResponseBytes, //
+        maxJsonDepth, maxPathLength, maxQueryLength, maxQueryParameters, maxContainmentDepth, maxReferenceDepth, //
+        defaultCollectionLimit, maxCollectionLimit, maxCollectionOffset, maxGraphObjects, maxGraphValues, //
+        revisionReferenceChunk, maxLobUploadBytes, maxStagedLobBytes, maxLobStorageBytes, lobStagingTimeoutMillis, //
+        maxQueryCandidates, maxQueryResults, queryTimeoutMillis);
   }
 
   /**
@@ -276,6 +368,82 @@ public final class CDORestConfiguration
   public void setMaxOperations(int value)
   {
     maxOperations = validateLimit("maxOperations", value, false); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the maximum number of distinct objects included in one REST comparison or merge calculation.
+   *
+   * @return the affected-object limit, or {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public int getMaxAffectedObjects()
+  {
+    return maxAffectedObjects;
+  }
+
+  /**
+   * Sets the maximum number of distinct objects included in one REST comparison or merge calculation.
+   *
+   * @param value a positive object count or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is neither positive nor {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxAffectedObjects(int value)
+  {
+    maxAffectedObjects = validateLimit("maxAffectedObjects", value, false); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the aggregate REST-side processing work limit for one comparison or merge calculation.
+   * <p>
+   * Work is measured in units charged for revision lookup attempts, prepared collection values, containment traversal,
+   * dependency authorization, preconditions, and generated operations. {@link #UNLIMITED} disables this aggregate
+   * limit.
+   *
+   * @return the aggregate work limit, or {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public long getMaxProcessingWork()
+  {
+    return maxProcessingWork;
+  }
+
+  /**
+   * Sets the aggregate REST-side processing work limit for one comparison or merge calculation.
+   * <p>
+   * The default is 100,000 work units. Each internal operation is charged before its corresponding work begins where
+   * possible. {@link #UNLIMITED} disables this aggregate limit.
+   *
+   * @param value a positive work-unit count or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is neither positive nor {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxProcessingWork(long value)
+  {
+    maxProcessingWork = validateLongLimit("maxProcessingWork", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the maximum serialized byte size of a comparison, change-set, merge, or conflict result.
+   *
+   * @return the generated calculation response limit, or {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public int getMaxCalculationResponseBytes()
+  {
+    return maxCalculationResponseBytes;
+  }
+
+  /**
+   * Sets the maximum serialized byte size of a comparison, change-set, merge, or conflict result.
+   *
+   * @param value a positive byte count or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is neither positive nor {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxCalculationResponseBytes(int value)
+  {
+    maxCalculationResponseBytes = validateLimit("maxCalculationResponseBytes", value, false); //$NON-NLS-1$
   }
 
   /**
@@ -548,6 +716,177 @@ public final class CDORestConfiguration
     revisionReferenceChunk = value;
   }
 
+  /**
+   * Returns the maximum HTTP body size for one BLOB or CLOB upload, or {@link #UNLIMITED}.
+   *
+   * @return the per-upload byte limit
+   * @since 1.1
+   */
+  public long getMaxLobUploadBytes()
+  {
+    return maxLobUploadBytes;
+  }
+
+  /**
+   * Sets the maximum HTTP body size for one BLOB or CLOB upload.
+   *
+   * @param value a positive byte limit or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is zero or less than {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxLobUploadBytes(long value)
+  {
+    maxLobUploadBytes = validateLongLimit("maxLobUploadBytes", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the staged native content byte limit for one repository and authenticated identity, or {@link #UNLIMITED}.
+   *
+   * @return the per-identity staging limit
+   * @since 1.1
+   */
+  public long getMaxStagedLobBytes()
+  {
+    return maxStagedLobBytes;
+  }
+
+  /**
+   * Sets the staged native content byte limit for one repository and authenticated identity.
+   *
+   * @param value a positive byte limit or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is zero or less than {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxStagedLobBytes(long value)
+  {
+    maxStagedLobBytes = validateLongLimit("maxStagedLobBytes", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the aggregate byte limit for all files owned by the REST LOB service, or {@link #UNLIMITED}.
+   *
+   * @return the service-wide staging storage limit
+   * @since 1.1
+   */
+  public long getMaxLobStorageBytes()
+  {
+    return maxLobStorageBytes;
+  }
+
+  /**
+   * Sets the aggregate byte limit for all files owned by the REST LOB service.
+   *
+   * @param value a positive byte limit or {@link #UNLIMITED}
+   * @throws IllegalArgumentException if {@code value} is zero or less than {@link #UNLIMITED}
+   * @since 1.1
+   */
+  public void setMaxLobStorageBytes(long value)
+  {
+    maxLobStorageBytes = validateLongLimit("maxLobStorageBytes", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the idle time after which an abandoned LOB staging area expires.
+   *
+   * @return a positive duration in milliseconds
+   * @since 1.1
+   */
+  public long getLobStagingTimeoutMillis()
+  {
+    return lobStagingTimeoutMillis;
+  }
+
+  /**
+   * Sets the idle time after which an abandoned LOB staging area expires.
+   *
+   * @param value a positive duration in milliseconds
+   * @throws IllegalArgumentException if {@code value} is not positive
+   * @since 1.1
+   */
+  public void setLobStagingTimeoutMillis(long value)
+  {
+    if (value <= 0)
+    {
+      throw new IllegalArgumentException("lobStagingTimeoutMillis must be positive"); //$NON-NLS-1$
+    }
+
+    lobStagingTimeoutMillis = value;
+  }
+
+  /**
+   * Returns the maximum number of native query candidates examined before a query may be marked potentially incomplete.
+   *
+   * @return the positive candidate limit
+   * @since 1.1
+   */
+  public int getMaxQueryCandidates()
+  {
+    return maxQueryCandidates;
+  }
+
+  /**
+   * Sets the maximum number of native query candidates examined before a query may be marked potentially incomplete.
+   *
+   * @param value a positive candidate limit
+   * @throws IllegalArgumentException if {@code value} is not positive
+   * @since 1.1
+   */
+  public void setMaxQueryCandidates(int value)
+  {
+    maxQueryCandidates = validatePositive("maxQueryCandidates", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the maximum number of authorized query results emitted in one response.
+   *
+   * @return the positive result limit
+   * @since 1.1
+   */
+  public int getMaxQueryResults()
+  {
+    return maxQueryResults;
+  }
+
+  /**
+   * Sets the maximum number of authorized query results emitted in one response.
+   *
+   * @param value a positive result limit
+   * @throws IllegalArgumentException if {@code value} is not positive
+   * @since 1.1
+   */
+  public void setMaxQueryResults(int value)
+  {
+    maxQueryResults = validatePositive("maxQueryResults", value); //$NON-NLS-1$
+  }
+
+  /**
+   * Returns the maximum execution time for one native repository query.
+   *
+   * @return a positive duration in milliseconds
+   * @since 1.1
+   */
+  public long getQueryTimeoutMillis()
+  {
+    return queryTimeoutMillis;
+  }
+
+  /**
+   * Sets the maximum execution time for one native repository query.
+   *
+   * @param value a positive duration in milliseconds
+   * @throws IllegalArgumentException if {@code value} is not positive
+   * @since 1.1
+   */
+  public void setQueryTimeoutMillis(long value)
+  {
+    if (value <= 0)
+    {
+      throw new IllegalArgumentException("queryTimeoutMillis must be positive"); //$NON-NLS-1$
+    }
+
+    queryTimeoutMillis = value;
+  }
+
   private static int parseInteger(Tree config, String name, int defaultValue)
   {
     String value = config.attribute(name);
@@ -574,5 +913,43 @@ public final class CDORestConfiguration
     }
 
     throw new IllegalArgumentException(name + " must be positive" + (allowZero ? ", zero, or UNLIMITED" : " or UNLIMITED")); //$NON-NLS-1$
+  }
+
+  private static long parseLong(Tree config, String name, long defaultValue)
+  {
+    String value = config.attribute(name);
+    if (value == null || value.isBlank())
+    {
+      return defaultValue;
+    }
+
+    try
+    {
+      return Long.parseLong(value);
+    }
+    catch (NumberFormatException ex)
+    {
+      throw new IllegalArgumentException("The REST " + name + " setting must be an integer", ex); //$NON-NLS-1$
+    }
+  }
+
+  private static long validateLongLimit(String name, long value)
+  {
+    if (value == UNLIMITED || value > 0)
+    {
+      return value;
+    }
+
+    throw new IllegalArgumentException(name + " must be positive or UNLIMITED"); //$NON-NLS-1$
+  }
+
+  private static int validatePositive(String name, int value)
+  {
+    if (value > 0)
+    {
+      return value;
+    }
+
+    throw new IllegalArgumentException(name + " must be positive"); //$NON-NLS-1$
   }
 }

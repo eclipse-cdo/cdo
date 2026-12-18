@@ -12,8 +12,8 @@
 package org.eclipse.emf.cdo.common.util;
 
 /**
- * A CDO {@link CDOException exception} thrown from a <code>CDOResourceNode</code> to indicate
- * an illegal attempt to change the path of the node to a path that already exists.
+ * A CDO {@link CDOException exception} indicating that a resource path or name duplicates an existing resource
+ * namespace entry. This exception can be detected by client-side checks or by server-side validation during a commit.
  *
  * @author Eike Stepper
  * @since 4.8

@@ -11,8 +11,12 @@
  */
 package org.eclipse.emf.cdo.server.internal.rest;
 
+import org.eclipse.emf.cdo.common.branch.CDOBranch;
+import org.eclipse.emf.cdo.common.branch.CDOBranchDoesNotExistException;
+import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
+import org.eclipse.emf.cdo.common.branch.CDOBranchTag;
 import org.eclipse.emf.cdo.common.id.CDOID;
-import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.lob.CDOLob;
 import org.eclipse.emf.cdo.server.IPermissionManager;
 import org.eclipse.emf.cdo.server.IRepository;
 import org.eclipse.emf.cdo.server.IRepositoryProvider;
@@ -24,14 +28,17 @@ import org.eclipse.emf.cdo.server.rest.CDORestException;
 import org.eclipse.emf.cdo.server.rest.CDORestRepositoryProvider;
 import org.eclipse.emf.cdo.server.rest.CDORestRequest;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
+import org.eclipse.emf.cdo.spi.common.branch.CDOBranchUtil;
+import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalSessionManager;
 
 import org.eclipse.net4j.util.lifecycle.Lifecycle;
 import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 
-import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -39,7 +46,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,17 +71,19 @@ public final class RestDispatcher extends Lifecycle
   /**
    * The REST contract version, which is independent of CDO bundle and product versions.
    */
-  public static final String API_VERSION = "1.0.0";
+  public static final String API_VERSION = RestUtil.API_VERSION;
 
   public static final String API_ROOT = "/api/cdo/v1";
 
   private static final Pattern REPOSITORY_NAME = Pattern.compile("[A-Za-z0-9._-]{1,128}");
 
-  private static final JsonFactory JSON_FACTORY = createJsonFactory();
+  private static final int MAX_HISTORY_LIMIT = 1000;
 
   private final IRepositoryProvider repositoryProvider;
 
   private final CDORestConfiguration configuration;
+
+  private LobService lobService;
 
   private final Map<InternalRepository, ContextSlot> repositoryContexts = new IdentityHashMap<>();
 
@@ -178,8 +186,24 @@ public final class RestDispatcher extends Lifecycle
   }
 
   @Override
+  protected void doActivate() throws Exception
+  {
+    lobService = new LobService(configuration);
+    lobService.activate();
+    super.doActivate();
+  }
+
+  @Override
   protected void doDeactivate() throws Exception
   {
+    LobService service = lobService;
+    lobService = null;
+
+    if (service != null)
+    {
+      service.close();
+    }
+
     ArrayList<ContextSlot> contexts;
 
     synchronized (repositoryContexts)
@@ -206,7 +230,7 @@ public final class RestDispatcher extends Lifecycle
       throw new CDORestException(404, "not-found", "The requested REST endpoint does not exist.");
     }
 
-    String alias = decodePathSegment(segments[2]);
+    String alias = RestUtil.decodePathSegment(segments[2]);
     if (!REPOSITORY_NAME.matcher(alias).matches())
     {
       throw new CDORestException(400, "invalid-repository-name", "The repository lookup name is not a valid REST route segment.");
@@ -222,14 +246,252 @@ public final class RestDispatcher extends Lifecycle
     String userID = authenticateRepositoryRequest(request, repository, alias);
     IPermissionManager permissionManager = validateUserID(repository, userID);
 
+    if (segments.length == 3)
+    {
+      requireMethod(request, "GET");
+      validateQuery(query);
+
+      if (!LifecycleUtil.isActive(repository))
+      {
+        throw repositoryUnavailable();
+      }
+
+      boolean restAuthenticatorConfigured = getAuthenticator(alias) != null;
+      RepositoryService.writeInformation(response, alias, repository, restAuthenticatorConfigured,
+          restAuthenticatorConfigured || isRepositoryProtected(repository));
+      return;
+    }
+
     if (segments.length < 4)
     {
       throw new CDORestException(404, "not-found", "The requested REST endpoint does not exist.");
     }
 
-    String resourceRoute = decodePathSegment(segments[3]);
+    String resourceRoute = RestUtil.decodePathSegment(segments[3]);
     String branchName = query.get("branch");
-    Long timeStamp = parseLong(query.get("timestamp"), "timestamp", 400);
+    Long timeStamp = RestUtil.parseLong(query.get("timestamp"), "timestamp", 400);
+
+    if ("merges".equals(resourceRoute) && segments.length == 4)
+    {
+      boolean applying = false;
+
+      boolean resolving = "POST".equals(request.getMethod());
+      if (resolving)
+      {
+        requireJSON(request);
+        validateQuery(query, "sourceBranch", "sourceTimestamp", "targetBranch", "targetTimestamp", "baseMode", "baseBranch", "baseTimestamp",
+            "sourceBaseBranch", "sourceBaseTimestamp", "targetBaseBranch", "targetBaseTimestamp", "apply"); //$NON-NLS-1$
+
+        if (request.getBody() == null)
+        {
+          throw new CDORestException(400, "invalid-merge-resolution", "A JSON resolution body is required."); //$NON-NLS-1$
+        }
+
+        String applyValue = query.get("apply"); //$NON-NLS-1$
+        if (applyValue != null && !"true".equalsIgnoreCase(applyValue)) //$NON-NLS-1$
+        {
+          throw new CDORestException(400, "invalid-merge-application", "The apply query parameter accepts only true when present."); //$NON-NLS-1$
+        }
+
+        applying = applyValue != null;
+      }
+      else
+      {
+        requireMethod(request, "GET");
+        validateQuery(query, "sourceBranch", "sourceTimestamp", "targetBranch", "targetTimestamp", "baseMode", "baseBranch", "baseTimestamp",
+            "sourceBaseBranch", "sourceBaseTimestamp", "targetBaseBranch", "targetBaseTimestamp");
+      }
+
+      if (!LifecycleUtil.isActive(repository))
+      {
+        throw repositoryUnavailable();
+      }
+
+      InternalRepository internalRepository = (InternalRepository)repository;
+      if (!internalRepository.isSupportingAudits())
+      {
+        throw new CDORestException(501, "auditing-not-supported", "Stable repository merge calculation requires repository auditing support."); //$NON-NLS-1$
+      }
+
+      if (!internalRepository.isSupportingBranches())
+      {
+        throw new CDORestException(501, "branching-not-supported", "Native repository merges require branching support."); //$NON-NLS-1$
+      }
+
+      String targetBranchName = requiredQuery(query, "targetBranch");
+      String sourceBranchName = requiredQuery(query, "sourceBranch");
+      Long targetTimeStamp = parseOptionalComparisonTimeStamp(query.get("targetTimestamp"), "targetTimestamp"); //$NON-NLS-1$
+      Long sourceTimeStamp = resolving ? parseOptionalComparisonTimeStamp(query.get("sourceTimestamp"), "sourceTimestamp") : null; //$NON-NLS-1$
+
+      if (resolving && (targetTimeStamp == null || sourceTimeStamp == null))
+      {
+        throw new CDORestException(400, "missing-merge-coordinate", "Resolution requests must include concrete source and target coordinates."); //$NON-NLS-1$
+      }
+
+      String baseMode = query.getOrDefault("baseMode", "common"); //$NON-NLS-1$ //$NON-NLS-2$
+      if (!"common".equals(baseMode) && !"auto".equals(baseMode) && !"asymmetric".equals(baseMode)) //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+      {
+        throw new CDORestException(400, "invalid-merge-base-mode", "baseMode must be common, auto, or asymmetric."); //$NON-NLS-1$
+      }
+
+      boolean hasCommonBase = query.containsKey("baseBranch") || query.containsKey("baseTimestamp"); //$NON-NLS-1$
+      boolean hasTargetBase = query.containsKey("targetBaseBranch") || query.containsKey("targetBaseTimestamp"); //$NON-NLS-1$
+      boolean hasSourceBase = query.containsKey("sourceBaseBranch") || query.containsKey("sourceBaseTimestamp"); //$NON-NLS-1$
+      if ("common".equals(baseMode) && (hasTargetBase || hasSourceBase) //$NON-NLS-1$
+          || "asymmetric".equals(baseMode) && hasCommonBase //$NON-NLS-1$
+          || "auto".equals(baseMode) && (hasCommonBase || hasTargetBase || hasSourceBase)) //$NON-NLS-1$
+      {
+        throw new CDORestException(400, "invalid-merge-base", "Supply only the base coordinates supported by the selected baseMode."); //$NON-NLS-1$
+      }
+
+      try (RepositoryRequestContext context = openCalculationRequestContext(repository, alias, targetBranchName, applying ? null : targetTimeStamp, userID,
+          permissionManager))
+      {
+        CDOBranchPoint target = context.getBranchPoint();
+        CDOBranchPoint source = resolveComparisonPoint(internalRepository, sourceBranchName, query.get("sourceTimestamp"), "sourceTimestamp"); //$NON-NLS-1$
+        CDOBranchPoint selectedTargetBase = null;
+        CDOBranchPoint selectedSourceBase = null;
+
+        if ("common".equals(baseMode)) //$NON-NLS-1$
+        {
+          String baseBranchName = query.get("baseBranch"); //$NON-NLS-1$
+          String baseTimestamp = query.get("baseTimestamp"); //$NON-NLS-1$
+          if (baseBranchName == null != (baseTimestamp == null))
+          {
+            throw new CDORestException(400, "missing-merge-coordinate", "An explicit common base requires both baseBranch and baseTimestamp."); //$NON-NLS-1$
+          }
+
+          selectedTargetBase = baseBranchName == null ? CDOBranchUtil.getAncestor(target, source)
+              : resolveExplicitCommonMergeBase(internalRepository, baseBranchName, baseTimestamp);
+          selectedSourceBase = selectedTargetBase;
+
+          if (!CDOBranchUtil.isContainedBy(selectedTargetBase, target) || !CDOBranchUtil.isContainedBy(selectedSourceBase, source))
+          {
+            throw new CDORestException(409, "stale-merge-base", "The supplied common merge base is not contained by both selected branch points."); //$NON-NLS-1$
+          }
+        }
+        else if ("asymmetric".equals(baseMode)) //$NON-NLS-1$
+        {
+          selectedTargetBase = resolveExplicitMergeBase(internalRepository, requiredQuery(query, "targetBaseBranch"), //$NON-NLS-1$
+              requiredQuery(query, "targetBaseTimestamp"), "targetBaseTimestamp"); //$NON-NLS-1$
+          selectedSourceBase = resolveExplicitMergeBase(internalRepository, requiredQuery(query, "sourceBaseBranch"), //$NON-NLS-1$
+              requiredQuery(query, "sourceBaseTimestamp"), "sourceBaseTimestamp"); //$NON-NLS-1$
+        }
+
+        if (applying && (targetTimeStamp == null || target.getTimeStamp() != targetTimeStamp.longValue()
+            || !target.equals(RepositoryRequestContext.currentHead(internalRepository, target.getBranch()))))
+        {
+          throw new CDORestException(409, "stale-merge-target", "Complete merge application must target the current branch head."); //$NON-NLS-1$
+        }
+
+        GraphWriterService graphWriter = applying ? new GraphWriterService(context, lobService) : null;
+        MergeService.writeMerge(response, context, target, source, selectedTargetBase, selectedSourceBase, baseMode, applying, graphWriter,
+            resolving ? request.getBody() : null);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("changesets".equals(resourceRoute) && segments.length == 4)
+    {
+      requireMethod(request, "GET");
+      validateQuery(query, "originBranch", "originTimestamp", "destinationBranch", "destinationTimestamp");
+
+      if (!LifecycleUtil.isActive(repository))
+      {
+        throw repositoryUnavailable();
+      }
+
+      InternalRepository internalRepository = (InternalRepository)repository;
+      if (!internalRepository.isSupportingAudits())
+      {
+        throw new CDORestException(501, "auditing-not-supported", "Stable repository change-set comparisons require repository auditing support."); //$NON-NLS-1$
+      }
+
+      String originBranchName = requiredQuery(query, "originBranch");
+      String destinationBranchName = requiredQuery(query, "destinationBranch");
+      Long originTimeStamp = parseOptionalComparisonTimeStamp(query.get("originTimestamp"), "originTimestamp"); //$NON-NLS-1$
+
+      try (RepositoryRequestContext context = openCalculationRequestContext(repository, alias, originBranchName, originTimeStamp, userID, permissionManager))
+      {
+        CDOBranchPoint origin = context.getBranchPoint();
+        CDOBranchPoint destination = resolveComparisonPoint(internalRepository, destinationBranchName, query.get("destinationTimestamp"),
+            "destinationTimestamp"); //$NON-NLS-1$
+        if (!origin.getBranch().equals(destination.getBranch()) && !internalRepository.isSupportingBranches())
+        {
+          throw new CDORestException(501, "branching-not-supported", "This repository does not support comparisons across branches."); //$NON-NLS-1$
+        }
+
+        ChangeSetService.writeChangeSet(response, context, origin, destination);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("schema".equals(resourceRoute))
+    {
+      requireMethod(request, "GET");
+
+      if (!LifecycleUtil.isActive(repository))
+      {
+        throw repositoryUnavailable();
+      }
+
+      if (segments.length == 5 && "packages".equals(RestUtil.decodePathSegment(segments[4])))
+      {
+        validateQuery(query, "nsURI");
+        SchemaService.writePackages(response, repository, query.get("nsURI"));
+        return;
+      }
+
+      if (segments.length == 5 && "ecore".equals(RestUtil.decodePathSegment(segments[4])))
+      {
+        validateQuery(query, "nsURI");
+
+        if (query.get("nsURI") == null || query.get("nsURI").isEmpty())
+        {
+          throw new CDORestException(400, "missing-namespace-uri", "An nsURI query parameter is required to retrieve an Ecore definition.");
+        }
+
+        SchemaService.writeEcore(response, repository, query.get("nsURI"));
+        return;
+      }
+
+      throw new CDORestException(404, "not-found", "The requested schema endpoint does not exist.");
+    }
+
+    if ("queries".equals(resourceRoute) && segments.length == 5)
+    {
+      requireMethod(request, "POST");
+      validateQuery(query, "branch", "timestamp", "graph", "depth", "referenceDepth", "collectionLimit", "offset", "metadata", "features");
+
+      if (!LifecycleUtil.isActive(repository))
+      {
+        throw repositoryUnavailable();
+      }
+
+      String language = RestUtil.decodePathSegment(segments[4]);
+      boolean includeGraph = parseOptionalBoolean(query.get("graph"), "graph", false);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, timeStamp, userID, permissionManager))
+      {
+        QueryService.execute(request, response, context, language, parseGraphOptions(query), includeGraph);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
 
     if ("resources".equals(resourceRoute))
     {
@@ -254,8 +516,200 @@ public final class RestDispatcher extends Lifecycle
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, timeStamp, userID, permissionManager))
       {
-        RevisionGraphReader reader = new RevisionGraphReader(context, parseGraphOptions(query));
+        GraphReaderService reader = new GraphReaderService(context, parseGraphOptions(query));
         reader.writeResource(response, resourcePath == null ? "" : resourcePath);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("lobs".equals(resourceRoute) && segments.length == 5)
+    {
+      requireMethod(request, "POST");
+      validateQuery(query);
+
+      String kind = RestUtil.decodePathSegment(segments[4]);
+      boolean binary = "blob".equals(kind);
+      if (!binary && !"clob".equals(kind)) //$NON-NLS-1$
+      {
+        throw new CDORestException(404, "not-found", "The requested large-object upload endpoint does not exist."); //$NON-NLS-1$
+      }
+
+      String contentType = request.getContentType();
+      boolean validContentType = binary ? contentType != null && contentType.toLowerCase(Locale.ROOT).matches("application/octet-stream\\s*(;.*)?") //$NON-NLS-1$
+          : contentType != null && contentType.toLowerCase(Locale.ROOT).matches("text/plain\\s*;\\s*charset=utf-8"); //$NON-NLS-1$
+      if (!validContentType)
+      {
+        throw new CDORestException(415, "unsupported-media-type", binary ? "BLOB uploads require application/octet-stream." //$NON-NLS-1$
+            : "CLOB uploads require text/plain; charset=utf-8."); //$NON-NLS-1$
+      }
+
+      if (request.getBody() == null)
+      {
+        throw new CDORestException(400, "missing-upload-body", "A large-object upload requires a request body."); //$NON-NLS-1$
+      }
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        CDOLob<?> lob = lobService.upload(context.getRepository(), context.getSession().getUserID(), binary, request.getBody());
+        response.setStatus(201);
+        response.setHeader("Content-Type", "application/json; charset=utf-8"); //$NON-NLS-1$
+        JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
+        JsonUtil.writeJSONValue(json, JsonUtil.lobValue(lob));
+        JsonUtil.finish(json);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("objects".equals(resourceRoute) && segments.length == 7 && "lobs".equals(RestUtil.decodePathSegment(segments[5]))) //$NON-NLS-1$
+    {
+      requireMethod(request, "GET"); //$NON-NLS-1$
+      validateQuery(query, "branch", "timestamp", "version", "index"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+
+      if (timeStamp != null && query.containsKey("version")) //$NON-NLS-1$
+      {
+        throw new CDORestException(400, "lob-revision-conflict", "Specify either a timestamp or an exact revision version."); //$NON-NLS-1$
+      }
+
+      CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
+      Integer version = query.containsKey("version") ? Integer.valueOf(parseBoundedInt(query.get("version"), "version", -1, 1, Integer.MAX_VALUE)) : null; //$NON-NLS-1$
+      Integer index = query.containsKey("index") ? Integer.valueOf(parseBoundedInt(query.get("index"), "index", -1, 0, Integer.MAX_VALUE)) : null; //$NON-NLS-1$
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, timeStamp, userID, permissionManager))
+      {
+        InternalCDORevision revision = version == null ? context.getRevision(id)
+            : ObjectRevisionService.getRevision(context, id, branchName, version.intValue());
+        if (revision == null)
+        {
+          throw new CDORestException(404, "unknown-object", "The requested object does not exist at the selected branch point."); //$NON-NLS-1$
+        }
+
+        LobService.writeDownload(response, context, revision, RestUtil.decodePathSegment(segments[6]), index, version != null);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("objects".equals(resourceRoute) && segments.length == 6 && "compare".equals(RestUtil.decodePathSegment(segments[5])))
+    {
+      requireMethod(request, "GET");
+      validateQuery(query, "originBranch", "originVersion", "destinationBranch", "destinationVersion");
+
+      if (timeStamp != null)
+      {
+        throw new CDORestException(400, "comparison-context-conflict", "A revision comparison must identify both revisions by branch and version.");
+      }
+
+      CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
+      String originBranch = requiredQuery(query, "originBranch");
+      String destinationBranch = requiredQuery(query, "destinationBranch");
+      int originVersion = parseBoundedInt(query.get("originVersion"), "originVersion", -1, 1, Integer.MAX_VALUE);
+      int destinationVersion = parseBoundedInt(query.get("destinationVersion"), "destinationVersion", -1, 1, Integer.MAX_VALUE);
+      InternalCDORevision origin;
+      InternalCDORevision destination;
+      CDOBranchPoint originContext;
+      CDOBranchPoint destinationContext;
+      RestWorkBudget workBudget = new RestWorkBudget(configuration.getMaxProcessingWork());
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, originBranch, null, userID, permissionManager, workBudget))
+      {
+        origin = ObjectRevisionService.getRevision(context, id, originBranch, originVersion);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, destinationBranch, null, userID, permissionManager, workBudget))
+      {
+        destination = ObjectRevisionService.getRevision(context, id, destinationBranch, destinationVersion);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      originContext = origin.getBranch().getPoint(origin.getTimeStamp());
+      destinationContext = destination.getBranch().getPoint(destination.getTimeStamp());
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, originContext.getBranch().getPathName(),
+          Long.valueOf(originContext.getTimeStamp()), userID, permissionManager, workBudget))
+      {
+        ObjectComparisonService.writeComparison(response, context, origin, destination, destinationContext);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("objects".equals(resourceRoute) && segments.length == 6 && "revisions".equals(RestUtil.decodePathSegment(segments[5])))
+    {
+      requireMethod(request, "GET");
+      validateQuery(query, "branch", "cursor", "limit");
+      CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
+      int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED ? MAX_HISTORY_LIMIT
+          : Math.min(MAX_HISTORY_LIMIT, configuration.getMaxCollectionLimit());
+      int defaultLimit = configuration.getDefaultCollectionLimit() == CDORestConfiguration.UNLIMITED ? Math.min(100, maxLimit)
+          : Math.min(configuration.getDefaultCollectionLimit(), maxLimit);
+      int limit = parseBoundedInt(query.get("limit"), "limit", defaultLimit, 1, maxLimit);
+      String cursor = query.get("cursor");
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
+      {
+        ObjectRevisionService.writeHistory(response, context, id, branchName, cursor, limit);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("objects".equals(resourceRoute) && segments.length == 7 && "revisions".equals(RestUtil.decodePathSegment(segments[5])))
+    {
+      requireMethod(request, "GET");
+      validateQuery(query, "branch", "depth", "referenceDepth", "collectionLimit", "offset", "metadata", "features");
+
+      if (timeStamp != null)
+      {
+        throw new CDORestException(400, "revision-snapshot-conflict",
+            "A specifically selected object revision cannot also specify a repository snapshot timestamp.");
+      }
+
+      CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
+      int version = parseBoundedInt(RestUtil.decodePathSegment(segments[6]), "version", -1, 1, Integer.MAX_VALUE);
+      InternalCDORevision revision;
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
+      {
+        revision = ObjectRevisionService.getRevision(context, id, branchName, version);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, revision.getBranch().getPathName(), revision.getTimeStamp(), userID,
+          permissionManager))
+      {
+        new GraphReaderService(context, parseGraphOptions(query)).writeRevision(response, revision);
       }
       catch (SecurityException ex)
       {
@@ -269,11 +723,261 @@ public final class RestDispatcher extends Lifecycle
     {
       requireMethod(request, "GET");
       validateQuery(query, "branch", "timestamp", "depth", "referenceDepth", "collectionLimit", "offset", "metadata", "features");
-      CDOID id = parseID(decodePathSegment(segments[4]));
+      CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, timeStamp, userID, permissionManager))
       {
-        new RevisionGraphReader(context, parseGraphOptions(query)).writeObject(response, id);
+        new GraphReaderService(context, parseGraphOptions(query)).writeObject(response, id);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("branches".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
+    {
+      validateQuery(query, "fromID", "limit");
+      int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED ? MAX_HISTORY_LIMIT
+          : Math.min(MAX_HISTORY_LIMIT, configuration.getMaxCollectionLimit());
+      int defaultLimit = configuration.getDefaultCollectionLimit() == CDORestConfiguration.UNLIMITED ? Math.min(100, maxLimit)
+          : Math.min(configuration.getDefaultCollectionLimit(), maxLimit);
+      int fromID = parseBoundedInt(query.get("fromID"), "fromID", 0, 0, Integer.MAX_VALUE);
+      int limit = parseBoundedInt(query.get("limit"), "limit", defaultLimit, 1, maxLimit);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        BranchService.writeBranches(response, context.getRepository(), fromID, limit);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+
+      return;
+    }
+
+    if ("branches".equals(resourceRoute) && segments.length == 4 && "POST".equals(request.getMethod()))
+    {
+      requireJSON(request);
+      RestUtil.requireOperationAuthorization(repository, userID);
+      Map<String, Object> input = readSimpleObject(request, "name", "baseBranch", "baseTimestamp");
+      String name = RestUtil.requiredString(input, "name");
+      String baseBranchName = RestUtil.requiredString(input, "baseBranch");
+      long baseTimestamp = RestUtil.requiredNumber(input, "baseTimestamp");
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        CDOBranch created = BranchService.createBranch(context.getRepository(), name, baseBranchName, baseTimestamp);
+        BranchService.writeBranch(response, created, context.getRepository(), 201);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      catch (CDOBranchDoesNotExistException ex)
+      {
+        throw new CDORestException(404, "unknown-branch", "The requested branch does not exist.");
+      }
+      catch (RuntimeException ex)
+      {
+        throw RestUtil.mapAdminOperationFailure(ex);
+      }
+
+      return;
+    }
+
+    if ("branches".equals(resourceRoute) && segments.length == 6)
+    {
+      validateQuery(query);
+      String lookup = RestUtil.decodePathSegment(segments[4]);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        CDOBranch branch;
+
+        if ("by-id".equals(lookup))
+        {
+          int branchID = parseBoundedInt(RestUtil.decodePathSegment(segments[5]), "branchID", -1, 0, Integer.MAX_VALUE);
+          branch = BranchService.findBranch(context.getRepository(), Integer.valueOf(branchID), null);
+        }
+        else if ("by-path".equals(lookup))
+        {
+          branch = BranchService.findBranch(context.getRepository(), null, RestUtil.decodePathSegment(segments[5]));
+        }
+        else
+        {
+          throw new CDORestException(404, "not-found", "The requested branch endpoint does not exist.");
+        }
+
+        BranchService.requireLiveBranch(branch);
+
+        if ("GET".equals(request.getMethod()))
+        {
+          BranchService.writeBranch(response, branch, context.getRepository(), 200);
+        }
+        else if ("PATCH".equals(request.getMethod()))
+        {
+          RestUtil.requireOperationAuthorization(repository, userID);
+          requireJSON(request);
+          Map<String, Object> input = readSimpleObject(request, "name");
+          BranchService.renameBranch(branch, RestUtil.requiredString(input, "name"));
+          BranchService.writeBranch(response, branch, context.getRepository(), 200);
+        }
+        else if ("DELETE".equals(request.getMethod()))
+        {
+          RestUtil.requireOperationAuthorization(repository, userID);
+          BranchService.deleteBranch(branch);
+          response.setStatus(204);
+        }
+        else
+        {
+          throw new CDORestException(405, "method-not-allowed", "The requested branch endpoint does not support this method.");
+        }
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      catch (CDOBranchDoesNotExistException ex)
+      {
+        throw new CDORestException(404, "unknown-branch", "The requested branch does not exist.");
+      }
+      catch (RuntimeException ex)
+      {
+        throw RestUtil.mapAdminOperationFailure(ex);
+      }
+
+      return;
+    }
+
+    if ("tags".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
+    {
+      validateQuery(query, "branch", "offset", "limit");
+      int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED ? MAX_HISTORY_LIMIT
+          : Math.min(MAX_HISTORY_LIMIT, configuration.getMaxCollectionLimit());
+      int defaultLimit = configuration.getDefaultCollectionLimit() == CDORestConfiguration.UNLIMITED ? Math.min(100, maxLimit)
+          : Math.min(configuration.getDefaultCollectionLimit(), maxLimit);
+      int offset = parseBoundedInt(query.get("offset"), "offset", 0, 0, configuration.getMaxCollectionOffset());
+      int limit = parseBoundedInt(query.get("limit"), "limit", defaultLimit, 1, maxLimit);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
+      {
+        TagService.writeTags(response, context.getBranch(), offset, limit);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      catch (RuntimeException ex)
+      {
+        throw RestUtil.mapAdminOperationFailure(ex);
+      }
+
+      return;
+    }
+
+    if ("tags".equals(resourceRoute) && segments.length == 4 && "POST".equals(request.getMethod()))
+    {
+      requireJSON(request);
+      RestUtil.requireOperationAuthorization(repository, userID);
+      Map<String, Object> input = readSimpleObject(request, "name", "branch", "timestamp");
+      String name = RestUtil.requiredString(input, "name");
+      String tagBranchName = RestUtil.requiredString(input, "branch");
+      long tagTimestamp = RestUtil.requiredNumber(input, "timestamp");
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        TagService.createTag(response, context.getRepository(), name, tagBranchName, tagTimestamp);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      catch (RuntimeException ex)
+      {
+        throw RestUtil.mapAdminOperationFailure(ex);
+      }
+
+      return;
+    }
+
+    if ("tags".equals(resourceRoute) && segments.length == 5)
+    {
+      validateQuery(query);
+      String tagName = RestUtil.decodePathSegment(segments[4]);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
+      {
+        CDOBranchTag tag = TagService.getTag(context.getRepository(), tagName);
+
+        if ("GET".equals(request.getMethod()))
+        {
+          TagService.writeTag(response, tag, 200);
+        }
+        else if ("PATCH".equals(request.getMethod()))
+        {
+          RestUtil.requireOperationAuthorization(repository, userID);
+          requireJSON(request);
+          Map<String, Object> input = readSimpleObject(request, "name", "branch", "timestamp");
+          TagService.updateTag(context.getRepository(), tag, input);
+          TagService.writeTag(response, tag, 200);
+        }
+        else if ("DELETE".equals(request.getMethod()))
+        {
+          RestUtil.requireOperationAuthorization(repository, userID);
+          TagService.deleteTag(tag);
+          response.setStatus(204);
+        }
+        else
+        {
+          throw new CDORestException(405, "method-not-allowed", "The requested tag endpoint does not support this method.");
+        }
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      catch (RuntimeException ex)
+      {
+        throw RestUtil.mapAdminOperationFailure(ex);
+      }
+
+      return;
+    }
+
+    if ("commits".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
+    {
+      validateQuery(query, "branch", "from", "before", "limit");
+      Long from = RestUtil.parseLong(query.get("from"), "from", 400);
+      Long before = RestUtil.parseLong(query.get("before"), "before", 400);
+      int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED ? MAX_HISTORY_LIMIT
+          : Math.min(MAX_HISTORY_LIMIT, configuration.getMaxCollectionLimit());
+      int defaultLimit = configuration.getDefaultCollectionLimit() == CDORestConfiguration.UNLIMITED ? Math.min(100, maxLimit)
+          : Math.min(configuration.getDefaultCollectionLimit(), maxLimit);
+      int limit = parseBoundedInt(query.get("limit"), "limit", defaultLimit, 1, maxLimit);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
+      {
+        CommitInfoService.writeHistory(response, context.getRepository(), branchName, from, before, limit);
+      }
+      catch (SecurityException ex)
+      {
+        throw repositoryAccessDenied();
+      }
+      return;
+    }
+
+    if ("commits".equals(resourceRoute) && segments.length == 5 && "GET".equals(request.getMethod()))
+    {
+      validateQuery(query);
+      long commitTime = RestUtil.parseLong(RestUtil.decodePathSegment(segments[4]), "commitTime", 400);
+
+      try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
+      {
+        CommitInfoService.writeCommit(response, context.getRepository(), commitTime);
       }
       catch (SecurityException ex)
       {
@@ -296,7 +1000,7 @@ public final class RestDispatcher extends Lifecycle
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
       {
-        new RevisionGraphWriter(context).commit(request.getBody(), response);
+        new GraphWriterService(context, lobService).commit(request.getBody(), response);
       }
       catch (SecurityException ex)
       {
@@ -395,6 +1099,19 @@ public final class RestDispatcher extends Lifecycle
   {
     RepositoryContext.Lease lease = acquireRepositoryContext(repository, alias);
     return RepositoryRequestContext.open(lease, branchName, timeStamp, userID, permissionManager, configuration);
+  }
+
+  private RepositoryRequestContext openCalculationRequestContext(IRepository repository, String alias, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager)
+  {
+    return openRequestContext(repository, alias, branchName, timeStamp, userID, permissionManager, new RestWorkBudget(configuration.getMaxProcessingWork()));
+  }
+
+  private RepositoryRequestContext openRequestContext(IRepository repository, String alias, String branchName, Long timeStamp, String userID,
+      IPermissionManager permissionManager, RestWorkBudget workBudget)
+  {
+    RepositoryContext.Lease lease = acquireRepositoryContext(repository, alias);
+    return RepositoryRequestContext.open(lease, branchName, timeStamp, userID, permissionManager, configuration, workBudget);
   }
 
   private RepositoryContext.Lease acquireRepositoryContext(IRepository repository, String alias)
@@ -656,6 +1373,11 @@ public final class RestDispatcher extends Lifecycle
     {
       removedContext.close();
     }
+
+    if (lobService != null)
+    {
+      lobService.removeRepository(context.getRepository().getUUID());
+    }
   }
 
   private void removeAliases(InternalRepository repository)
@@ -686,7 +1408,8 @@ public final class RestDispatcher extends Lifecycle
   {
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
-    JsonGenerator json = createGenerator(response.getOutputStream());
+
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("name", "Eclipse CDO REST API");
     json.writeStringField("preferredVersion", API_VERSION);
@@ -701,7 +1424,15 @@ public final class RestDispatcher extends Lifecycle
     json.writeBooleanField("graphRead", true);
     json.writeBooleanField("graphWrite", true);
     json.writeBooleanField("branchSelection", true);
-    writeNullableBoolean(json, "historicalRead", hasAuditingRepository());
+    writeHistoricalReadCapability(json);
+    json.writeBooleanField("schemaRegistry", true);
+    json.writeBooleanField("largeObjectReferences", true);
+    json.writeBooleanField("largeObjectTransfers", true);
+    json.writeObjectFieldStart("queries");
+    json.writeBooleanField("resources", true);
+    json.writeBooleanField("instances", true);
+    json.writeBooleanField("xrefs", true);
+    json.writeEndObject();
     json.writeBooleanField("repositoryEnumeration", supportsRepositoryEnumeration());
     json.writeBooleanField("openAPI", true);
     json.writeStringField("effectiveLimits", API_ROOT + "/capabilities");
@@ -722,25 +1453,28 @@ public final class RestDispatcher extends Lifecycle
     json.writeBooleanField("containedSubgraphDeletion", true);
     json.writeEndObject();
     json.writeEndObject();
-    finish(json);
+    JsonUtil.finish(json);
   }
 
   private void writeCapabilities(CDORestResponse response) throws IOException
   {
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
-    JsonGenerator json = createGenerator(response.getOutputStream());
+
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("version", API_VERSION);
     json.writeBooleanField("graphRead", true);
     json.writeBooleanField("graphWrite", true);
     json.writeBooleanField("branches", true);
-    writeNullableBoolean(json, "historicalRead", hasAuditingRepository());
+    writeHistoricalReadCapability(json);
+    json.writeBooleanField("schemaRegistry", true);
+    json.writeBooleanField("largeObjectReferences", true);
+    json.writeBooleanField("largeObjectTransfers", false);
     json.writeBooleanField("repositoryEnumeration", supportsRepositoryEnumeration());
     json.writeBooleanField("resourceNamespace", true);
     json.writeBooleanField("resourceCreation", true);
     json.writeBooleanField("containedSubgraphDeletion", true);
-    json.writeBooleanField("schemaRegistry", false);
     json.writeBooleanField("serverSentEvents", false);
     json.writeBooleanField("authentication", true);
     json.writeBooleanField("authorization", true);
@@ -748,6 +1482,9 @@ public final class RestDispatcher extends Lifecycle
     json.writeObjectFieldStart("limits");
     json.writeNumberField("maxRequestBytes", configuration.getMaxRequestBytes());
     json.writeNumberField("maxOperations", configuration.getMaxOperations());
+    json.writeNumberField("maxAffectedObjects", configuration.getMaxAffectedObjects());
+    json.writeNumberField("maxProcessingWork", configuration.getMaxProcessingWork());
+    json.writeNumberField("maxCalculationResponseBytes", configuration.getMaxCalculationResponseBytes());
     json.writeNumberField("maxJsonDepth", configuration.getMaxJsonDepth());
     json.writeNumberField("maxPathLength", configuration.getMaxPathLength());
     json.writeNumberField("maxQueryLength", configuration.getMaxQueryLength());
@@ -759,9 +1496,16 @@ public final class RestDispatcher extends Lifecycle
     json.writeNumberField("maxCollectionOffset", configuration.getMaxCollectionOffset());
     json.writeNumberField("maxGraphObjects", configuration.getMaxGraphObjects());
     json.writeNumberField("maxGraphValues", configuration.getMaxGraphValues());
+    json.writeNumberField("maxLobUploadBytes", configuration.getMaxLobUploadBytes());
+    json.writeNumberField("maxStagedLobBytes", configuration.getMaxStagedLobBytes());
+    json.writeNumberField("maxLobStorageBytes", configuration.getMaxLobStorageBytes());
+    json.writeNumberField("lobStagingTimeoutMillis", configuration.getLobStagingTimeoutMillis());
+    json.writeNumberField("maxQueryCandidates", configuration.getMaxQueryCandidates());
+    json.writeNumberField("maxQueryResults", configuration.getMaxQueryResults());
+    json.writeNumberField("queryTimeoutMillis", configuration.getQueryTimeoutMillis());
     json.writeEndObject();
     json.writeEndObject();
-    finish(json);
+    JsonUtil.finish(json);
   }
 
   private void writeRepositories(CDORestResponse response) throws IOException
@@ -798,7 +1542,8 @@ public final class RestDispatcher extends Lifecycle
 
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
-    JsonGenerator json = createGenerator(response.getOutputStream());
+
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeArrayFieldStart("repositories");
 
@@ -815,7 +1560,71 @@ public final class RestDispatcher extends Lifecycle
 
     json.writeEndArray();
     json.writeEndObject();
-    finish(json);
+    JsonUtil.finish(json);
+  }
+
+  private Map<String, Object> readSimpleObject(CDORestRequest request, String... allowedFields)
+  {
+    Set<String> allowed = Set.of(allowedFields);
+    Map<String, Object> values = new LinkedHashMap<>();
+    int maxRequestBytes = configuration.getMaxRequestBytes();
+
+    try (JsonParser parser = JsonUtil.createParser(new LimitedInputStream(request.getBody(), maxRequestBytes)))
+    {
+      if (parser.nextToken() != JsonToken.START_OBJECT)
+      {
+        throw new CDORestException(400, "invalid-json", "The request body must be a JSON object.");
+      }
+
+      JsonToken token;
+
+      while ((token = parser.nextToken()) != JsonToken.END_OBJECT)
+      {
+        if (token != JsonToken.FIELD_NAME)
+        {
+          throw new CDORestException(400, "invalid-json", "The request body contains an invalid field.");
+        }
+
+        String field = parser.currentName();
+        if (!allowed.contains(field) || values.containsKey(field))
+        {
+          throw new CDORestException(400, "invalid-json-field", "The request body contains an unsupported or duplicate field.");
+        }
+
+        token = parser.nextToken();
+        if (token == JsonToken.VALUE_STRING)
+        {
+          values.put(field, parser.getText());
+        }
+        else if (token == JsonToken.VALUE_NUMBER_INT)
+        {
+          values.put(field, Long.valueOf(parser.getLongValue()));
+        }
+        else
+        {
+          throw new CDORestException(400, "invalid-json", "The request body fields must contain strings or integer numbers.");
+        }
+      }
+
+      if (parser.nextToken() != null)
+      {
+        throw new CDORestException(400, "invalid-json", "The request body contains data after the JSON object.");
+      }
+    }
+    catch (RequestTooLargeException ex)
+    {
+      throw new CDORestException(413, "request-too-large", "The request body exceeds the configured request-size limit.");
+    }
+    catch (CDORestException ex)
+    {
+      throw ex;
+    }
+    catch (IOException | RuntimeException ex)
+    {
+      throw new CDORestException(400, "invalid-json", "The request body is not a valid JSON object.");
+    }
+
+    return values;
   }
 
   private void writeOpenAPI(CDORestResponse response) throws IOException
@@ -864,7 +1673,7 @@ public final class RestDispatcher extends Lifecycle
   private byte[] createRepositoryAuthenticationDescription() throws IOException
   {
     ByteArrayOutputStream output = new ByteArrayOutputStream();
-    JsonGenerator json = createGenerator(output);
+    JsonGenerator json = JsonUtil.createGenerator(output);
     json.writeStartObject();
 
     Set<String> names;
@@ -935,29 +1744,8 @@ public final class RestDispatcher extends Lifecycle
     }
 
     json.writeEndObject();
-    finish(json);
+    JsonUtil.finish(json);
     return output.toByteArray();
-  }
-
-  private Boolean hasAuditingRepository()
-  {
-    try
-    {
-      for (String name : repositoryProvider.getRepositoryNames())
-      {
-        IRepository repository = repositoryProvider.getRepository(name);
-        if (repository != null && repository.isSupportingAudits())
-        {
-          return Boolean.TRUE;
-        }
-      }
-
-      return Boolean.FALSE;
-    }
-    catch (UnsupportedOperationException ex)
-    {
-      return null;
-    }
   }
 
   private boolean supportsRepositoryEnumeration()
@@ -971,6 +1759,33 @@ public final class RestDispatcher extends Lifecycle
     {
       return false;
     }
+  }
+
+  private void writeHistoricalReadCapability(JsonGenerator json) throws IOException
+  {
+    Set<String> names;
+    try
+    {
+      names = repositoryProvider.getRepositoryNames();
+    }
+    catch (UnsupportedOperationException ex)
+    {
+      json.writeNullField("historicalRead");
+      return;
+    }
+
+    boolean supported = false;
+
+    for (String name : names)
+    {
+      IRepository repository = repositoryProvider.getRepository(name);
+      if (repository != null && repository.isSupportingAudits())
+      {
+        supported = true;
+      }
+    }
+
+    json.writeBooleanField("historicalRead", supported);
   }
 
   private String normalizePath(String path)
@@ -1019,9 +1834,9 @@ public final class RestDispatcher extends Lifecycle
     for (String item : items)
     {
       int separator = item.indexOf('=');
-      String name = decode(separator < 0 ? item : item.substring(0, separator));
+      String name = RestUtil.decodeQueryComponent(separator < 0 ? item : item.substring(0, separator));
       String encodedValue = separator < 0 ? "" : item.substring(separator + 1);
-      String value = "path".equals(name) ? encodedValue.replace("+", "%2B") : decode(encodedValue);
+      String value = "path".equals(name) ? encodedValue.replace("+", "%2B") : RestUtil.decodeQueryComponent(encodedValue);
 
       if (name.isEmpty() || result.putIfAbsent(name, value) != null)
       {
@@ -1241,18 +2056,6 @@ public final class RestDispatcher extends Lifecycle
     }
   }
 
-  private static void writeNullableBoolean(JsonGenerator json, String field, Boolean value) throws IOException
-  {
-    if (value == null)
-    {
-      json.writeNullField(field);
-    }
-    else
-    {
-      json.writeBooleanField(field, value.booleanValue());
-    }
-  }
-
   private static void requireMethod(CDORestRequest request, String method)
   {
     if (!method.equals(request.getMethod()))
@@ -1273,59 +2076,6 @@ public final class RestDispatcher extends Lifecycle
     if (request.getBody() == null)
     {
       throw new CDORestException(400, "missing-body", "The modification request body is required.");
-    }
-  }
-
-  private static CDOID parseID(String id)
-  {
-    try
-    {
-      CDOID cdoID = CDOIDUtil.read(id);
-      if (cdoID == null || CDOIDUtil.isNull(cdoID))
-      {
-        throw new IllegalArgumentException();
-      }
-
-      return cdoID;
-    }
-    catch (RuntimeException ex)
-    {
-      throw new CDORestException(400, "invalid-object-id", "The object ID is not a valid opaque CDO Object ID.");
-    }
-  }
-
-  private static Long parseLong(String value, String name, int status)
-  {
-    if (value == null)
-    {
-      return null;
-    }
-
-    try
-    {
-      long result = Long.parseLong(value);
-      if (result < 0)
-      {
-        throw new NumberFormatException();
-      }
-
-      return Long.valueOf(result);
-    }
-    catch (NumberFormatException ex)
-    {
-      throw new CDORestException(status, "invalid-parameter", "The " + name + " parameter must be an integer.");
-    }
-  }
-
-  private static String decode(String value)
-  {
-    try
-    {
-      return URLDecoder.decode(value, StandardCharsets.UTF_8.name());
-    }
-    catch (Exception ex)
-    {
-      throw new CDORestException(400, "invalid-query", "The query string contains invalid percent encoding.");
     }
   }
 
@@ -1375,11 +2125,114 @@ public final class RestDispatcher extends Lifecycle
     }
   }
 
-  private static JsonFactory createJsonFactory()
+  private static boolean parseOptionalBoolean(String value, String name, boolean defaultValue)
   {
-    JsonFactory factory = new JsonFactory();
-    factory.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET);
-    return factory;
+    if (value == null)
+    {
+      return defaultValue;
+    }
+
+    if ("true".equalsIgnoreCase(value)) //$NON-NLS-1$
+    {
+      return true;
+    }
+
+    if ("false".equalsIgnoreCase(value)) //$NON-NLS-1$
+    {
+      return false;
+    }
+
+    throw new CDORestException(400, "invalid-" + name, "The " + name + " query parameter must be true or false."); //$NON-NLS-1$
+  }
+
+  private static String requiredQuery(Map<String, String> query, String name)
+  {
+    String value = query.get(name);
+    if (value == null || value.isEmpty())
+    {
+      throw new CDORestException(400, "missing-query-parameter", "The '" + name + "' query parameter must be a non-empty string."); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
+    return value;
+  }
+
+  private static CDOBranchPoint resolveComparisonPoint(InternalRepository repository, String branchName, String timeStampValue, String parameterName)
+  {
+    CDOBranch branch;
+
+    try
+    {
+      branch = repository.getBranchManager().getBranch(branchName);
+    }
+    catch (CDOBranchDoesNotExistException ex)
+    {
+      branch = null;
+    }
+
+    if (branch == null)
+    {
+      throw new CDORestException(404, "unknown-branch", "A selected change-set branch does not exist."); //$NON-NLS-1$
+    }
+
+    CDOBranchPoint head = RepositoryRequestContext.currentHead(repository, branch);
+    long headTimeStamp = head.getTimeStamp();
+    long timeStamp = headTimeStamp;
+    if (timeStampValue != null)
+    {
+      if (timeStampValue.isEmpty())
+      {
+        throw new CDORestException(400, "invalid-timestamp", "A branch-point timestamp must be HEAD or a non-negative integer."); //$NON-NLS-1$
+      }
+
+      if (!"HEAD".equalsIgnoreCase(timeStampValue)) //$NON-NLS-1$
+      {
+        Long parsed = RestUtil.parseLong(timeStampValue, parameterName, 400);
+        timeStamp = parsed.longValue();
+      }
+    }
+
+    if (timeStamp < 0 || timeStamp > headTimeStamp)
+    {
+      throw new CDORestException(400, "invalid-branch-point", "A selected timestamp must lie between the branch base and its current head."); //$NON-NLS-1$
+    }
+
+    return branch.getPoint(timeStamp);
+  }
+
+  private static CDOBranchPoint resolveExplicitCommonMergeBase(InternalRepository repository, String branchName, String timeStampValue)
+  {
+    return resolveExplicitMergeBase(repository, branchName, timeStampValue, "baseTimestamp"); //$NON-NLS-1$
+  }
+
+  private static CDOBranchPoint resolveExplicitMergeBase(InternalRepository repository, String branchName, String timeStampValue, String parameterName)
+  {
+    if (timeStampValue == null || timeStampValue.isEmpty() || "HEAD".equalsIgnoreCase(timeStampValue)) //$NON-NLS-1$
+    {
+      throw new CDORestException(400, "missing-merge-coordinate", "An explicit merge base requires a concrete timestamp."); //$NON-NLS-1$
+    }
+
+    return resolveComparisonPoint(repository, branchName, timeStampValue, parameterName);
+  }
+
+  private static Long parseOptionalComparisonTimeStamp(String value, String parameterName)
+  {
+    if (value == null || "HEAD".equalsIgnoreCase(value)) //$NON-NLS-1$
+    {
+      return null;
+    }
+
+    if (value.isEmpty())
+    {
+      throw new CDORestException(400, "invalid-timestamp", "A branch-point timestamp must be HEAD or a non-negative integer."); //$NON-NLS-1$
+    }
+
+    Long parsed = RestUtil.parseLong(value, parameterName, 400);
+    if (parsed.longValue() < 0)
+    {
+      throw new CDORestException(400, "invalid-timestamp", "A branch-point timestamp must not be negative."); //$NON-NLS-1$
+    }
+
+    return parsed;
   }
 
   private static String title(String code)
@@ -1402,35 +2255,6 @@ public final class RestDispatcher extends Lifecycle
     return "Request cannot be processed";
   }
 
-  static String decodePathSegment(String value)
-  {
-    try
-    {
-      return URLDecoder.decode(value.replace("+", "%2B"), StandardCharsets.UTF_8.name());
-    }
-    catch (Exception ex)
-    {
-      throw new CDORestException(400, "invalid-path-encoding", "A path segment contains invalid percent encoding.");
-    }
-  }
-
-  static JsonGenerator createGenerator(OutputStream output) throws IOException
-  {
-    return JSON_FACTORY.createGenerator(output);
-  }
-
-  static void finish(JsonGenerator json) throws IOException
-  {
-    try
-    {
-      json.flush();
-    }
-    finally
-    {
-      json.close();
-    }
-  }
-
   /**
    * Writes an RFC 9457 Problem Details representation without disclosing an implementation stack trace.
    *
@@ -1444,7 +2268,7 @@ public final class RestDispatcher extends Lifecycle
   {
     response.setStatus(status);
     response.setHeader("Content-Type", "application/problem+json; charset=utf-8");
-    JsonGenerator json = createGenerator(response.getOutputStream());
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("type", "https://eclipse.dev/cdo/problems/" + code);
     json.writeStringField("title", title(code));
@@ -1452,7 +2276,94 @@ public final class RestDispatcher extends Lifecycle
     json.writeStringField("detail", detail);
     json.writeStringField("code", code);
     json.writeEndObject();
-    finish(json);
+    JsonUtil.finish(json);
+  }
+
+  /**
+   * Counts bytes as a request body is parsed without taking ownership of the HTTP stream.
+   *
+   * @author Eike Stepper
+   */
+  private static final class LimitedInputStream extends InputStream
+  {
+    private final InputStream delegate;
+
+    private final int limit;
+
+    private int count;
+
+    public LimitedInputStream(InputStream delegate, int limit)
+    {
+      this.delegate = Objects.requireNonNull(delegate, "delegate"); //$NON-NLS-1$
+      this.limit = limit;
+    }
+
+    @Override
+    public int read() throws IOException
+    {
+      if (limit != CDORestConfiguration.UNLIMITED && count >= limit)
+      {
+        int extra = delegate.read();
+        if (extra != -1)
+        {
+          throw new RequestTooLargeException();
+        }
+
+        return -1;
+      }
+
+      int value = delegate.read();
+      if (value != -1)
+      {
+        ++count;
+      }
+
+      return value;
+    }
+
+    @Override
+    public int read(byte[] bytes, int offset, int length) throws IOException
+    {
+      if (length == 0)
+      {
+        return 0;
+      }
+
+      if (limit == CDORestConfiguration.UNLIMITED)
+      {
+        return delegate.read(bytes, offset, length);
+      }
+
+      int remaining = limit - count;
+      if (remaining <= 0)
+      {
+        return read() == -1 ? -1 : 1;
+      }
+
+      int read = delegate.read(bytes, offset, Math.min(length, remaining));
+      if (read > 0)
+      {
+        count += read;
+      }
+
+      return read;
+    }
+
+    @Override
+    public void close()
+    {
+      // The HTTP transport owns the request stream.
+    }
+  }
+
+  /**
+   * Signals that a small JSON request exceeded its configured byte limit.
+   *
+   * @author Eike Stepper
+   */
+  private static final class RequestTooLargeException extends IOException
+  {
+    private static final long serialVersionUID = 1L;
   }
 
   /**

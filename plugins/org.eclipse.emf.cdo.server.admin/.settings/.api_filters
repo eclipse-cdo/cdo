@@ -16,6 +16,14 @@
             </message_arguments>
         </filter>
     </resource>
+    <resource path="META-INF/MANIFEST.MF" type="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil">
+        <filter id="305422471">
+            <message_arguments>
+                <message_argument value="org.eclipse.emf.internal.cdo.CDORevisionTransitionUtil"/>
+                <message_argument value="org.eclipse.emf.cdo.server.admin_4.6.0"/>
+            </message_arguments>
+        </filter>
+    </resource>
     <resource path="src/org/eclipse/emf/cdo/server/internal/admin/CDOAdminServer.java" type="org.eclipse.emf.cdo.server.internal.admin.CDOAdminServer">
         <filter id="574619656">
             <message_arguments>

@@ -705,12 +705,11 @@ public class CDOObjectImpl extends MinimalEStoreEObjectImpl implements InternalC
   }
 
   /**
-   * @see CDOTransactionImpl#COPY_OBJECT_METHOD
    * @see CDOTransactionImpl.CDOCommitContextImpl#applyNewCommitData()
    *
-   * @since 4.12
+   * @since 4.32
    */
-  final void cdoInternalCopyTo(CDOObjectImpl other)
+  public final void cdoInternalCopyTo(CDOObjectImpl other)
   {
     if (eSettings != null)
     {

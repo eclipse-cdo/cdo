@@ -215,9 +215,16 @@ public interface InternalCDOBranchManager extends CDOBranchManager, ILifecycle
     public SubBranchInfo[] loadSubBranches(int branchID);
 
     /**
-     * @param startID the {@link CDOBranch#getID() id} of the first branch to load.
-     * @param endID the {@link CDOBranch#getID() id} of the last branch to load, or 0 (zero) to load all branches
-     *        after and including the first branch.
+     * Loads stored branch records whose IDs fall in the requested range and passes them to the handler. The lower
+     * bound is inclusive. A non-zero upper bound is inclusive; {@code endID == 0} means there is no upper bound, so
+     * all records with IDs greater than or equal to {@code startID} are loaded. The main branch (ID 0) is not a stored
+     * branch record and is obtained directly from the branch manager. Negative IDs are valid for local branches. No
+     * callback ordering is guaranteed.
+     *
+     * @param startID the inclusive lower bound of the branch ID range
+     * @param endID the inclusive upper bound, or {@code 0} to load from {@code startID} without an upper bound
+     * @param branchHandler the handler to receive each matching branch
+     * @return the number of handler invocations
      */
     public int loadBranches(int startID, int endID, CDOBranchHandler branchHandler);
 

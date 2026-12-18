@@ -16,26 +16,37 @@ import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
 import org.eclipse.emf.cdo.common.branch.CDOBranchVersion;
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.id.CDOIDExternal;
 import org.eclipse.emf.cdo.common.id.CDOIDGenerator;
 import org.eclipse.emf.cdo.common.id.CDOIDUtil;
+import org.eclipse.emf.cdo.common.lob.CDOBlob;
+import org.eclipse.emf.cdo.common.lob.CDOClob;
+import org.eclipse.emf.cdo.common.lob.CDOLob;
+import org.eclipse.emf.cdo.common.lob.CDOLobUtil;
+import org.eclipse.emf.cdo.common.model.CDOModelUtil;
 import org.eclipse.emf.cdo.common.model.CDOPackageUnit;
+import org.eclipse.emf.cdo.common.protocol.CDOProtocolConstants;
 import org.eclipse.emf.cdo.common.revision.CDOList;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionData;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config;
 import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config.LookupMode;
+import org.eclipse.emf.cdo.common.util.CDODuplicateResourceException;
 import org.eclipse.emf.cdo.eresource.EresourcePackage;
 import org.eclipse.emf.cdo.server.rest.CDORestConfiguration;
 import org.eclipse.emf.cdo.server.rest.CDORestException;
 import org.eclipse.emf.cdo.server.rest.CDORestResponse;
 import org.eclipse.emf.cdo.spi.common.id.InternalCDOIDObject;
 import org.eclipse.emf.cdo.spi.common.model.InternalCDOPackageUnit;
+import org.eclipse.emf.cdo.spi.common.revision.DetachedCDORevision;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionDelta;
+import org.eclipse.emf.cdo.spi.server.ConcurrentResourceNamespaceChangeException;
 import org.eclipse.emf.cdo.spi.server.InternalCommitContext;
 import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalTransaction;
 
+import org.eclipse.net4j.util.HexUtil;
 import org.eclipse.net4j.util.om.monitor.Monitor;
 
 import org.eclipse.emf.ecore.EAttribute;
@@ -59,9 +70,11 @@ import com.fasterxml.jackson.core.StreamReadConstraints;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -80,13 +93,15 @@ import java.util.function.Function;
  *
  * @author Eike Stepper
  */
-final class RevisionGraphWriter
+public final class GraphWriterService
 {
   private final RepositoryRequestContext context;
 
   private final InternalRepository repository;
 
   private final JsonFactory jsonFactory;
+
+  private final LobService lobService;
 
   private final Map<String, CDOID> temporaryIDs = new LinkedHashMap<>();
 
@@ -111,15 +126,25 @@ final class RevisionGraphWriter
 
   private final Set<CDOID> detachedIDs = new HashSet<>();
 
+  private final List<CDOLob<?>> stagedLobs = new ArrayList<>();
+
+  private LobService.StageLease stagedLobLease;
+
   private final Map<CDOID, Set<EStructuralFeature>> touchedFeatures = CDOIDUtil.createMap();
 
   private int nextTemporaryID = 1;
 
   private boolean resourceNamespaceChanged;
 
-  public RevisionGraphWriter(RepositoryRequestContext context)
+  /**
+   * Creates a graph writer for one established repository request context.
+   *
+   * @param context the repository, branch, and revision context
+   */
+  public GraphWriterService(RepositoryRequestContext context, LobService lobService)
   {
     this.context = context;
+    this.lobService = lobService;
     repository = context.getRepository();
     int maxJsonDepth = context.getConfiguration().getMaxJsonDepth();
     int parserDepth = maxJsonDepth == CDORestConfiguration.UNLIMITED ? Integer.MAX_VALUE : maxJsonDepth;
@@ -130,48 +155,145 @@ final class RevisionGraphWriter
     jsonFactory = JsonFactory.builder().streamReadConstraints(constraints).build();
   }
 
+  /**
+   * Parses a bounded graph operation document and commits its native changes.
+   *
+   * @param input the request JSON stream
+   * @param response the response to write
+   * @throws IOException if request parsing or response serialization fails
+   */
   public void commit(InputStream input, CDORestResponse response) throws IOException
   {
-    Map<String, Object> document = readDocument(input);
+    commit(input, response, null, null);
+  }
 
-    Object operationValue = document.get("operations");
-    if (!(operationValue instanceof List<?>))
+  /**
+   * Commits a fully calculated merge while recording its exact native source and target branch points.
+   *
+   * @param input the executable merge document
+   * @param response the response receiving commit results
+   * @param mergeSource the exact merge source branch point to record
+   * @param expectedTarget the selected target branch point that must still match this writer's context
+   * @throws IOException if reading the document or writing the response fails
+   */
+  public void commitAuthoritativeMerge(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget)
+      throws IOException
+  {
+    if (mergeSource == null || expectedTarget == null || !expectedTarget.equals(context.getBranchPoint()))
     {
-      throw new CDORestException(400, "invalid-batch", "A commit request must contain an operations array.");
+      throw new IllegalArgumentException("An authoritative merge requires its exact source and target branch points."); //$NON-NLS-1$
     }
 
-    List<?> operations = (List<?>)operationValue;
+    commit(input, response, mergeSource, expectedTarget);
+  }
 
-    int size = operations.size();
-    int maxOperations = context.getConfiguration().getMaxOperations();
-    if (size < 1 || maxOperations != CDORestConfiguration.UNLIMITED && size > maxOperations)
+  private void commit(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget) throws IOException
+  {
+    try (LobService.StageLease stageLease = lobService.retainStage(repository, context.getSession().getUserID()))
     {
-      String limit = maxOperations == CDORestConfiguration.UNLIMITED ? "at least one" : "between 1 and " + maxOperations;
-      throw new CDORestException(400, "invalid-batch", "A commit batch must contain " + limit + " operations.");
-    }
+      stagedLobLease = stageLease;
+      Map<String, Object> document = readDocument(input);
 
-    captureResourcePaths(operations, document.get("expectedVersions"));
-    validateExpectedVersions(document.get("expectedVersions"));
-
-    // Reserve IDs up front for forward references, while applying attachments and edits in request order.
-    reserveNewObjects(operations);
-
-    for (Object operation : operations)
-    {
-      Map<String, Object> values = requireObject(operation, "operation");
-
-      String name = requiredString(values, "op");
-      if ("create".equals(name))
+      try
       {
-        create(values);
+        trackStagedLobs(document);
+
+        Object operationValue = document.get("operations");
+        if (!(operationValue instanceof List<?>))
+        {
+          throw new CDORestException(400, "invalid-batch", "A commit request must contain an operations array.");
+        }
+
+        List<?> operations = (List<?>)operationValue;
+
+        int size = operations.size();
+        int maxOperations = context.getConfiguration().getMaxOperations();
+        if (size < 1 || maxOperations != CDORestConfiguration.UNLIMITED && size > maxOperations)
+        {
+          String limit = maxOperations == CDORestConfiguration.UNLIMITED ? "at least one" : "between 1 and " + maxOperations;
+          throw new CDORestException(400, "invalid-batch", "A commit batch must contain " + limit + " operations.");
+        }
+
+        captureResourcePaths(operations, document.get("expectedVersions"));
+        validateExpectedVersions(document.get("expectedVersions"));
+
+        // Reserve IDs up front for forward references, while applying attachments and edits in request order.
+        reserveNewObjects(operations);
+
+        for (Object operation : operations)
+        {
+          Map<String, Object> values = requireObject(operation, "operation");
+
+          String name = requiredString(values, "op");
+          if ("create".equals(name))
+          {
+            create(values);
+          }
+          else
+          {
+            apply(values, name);
+          }
+        }
+
+        commitChanges(response, mergeSource, expectedTarget);
       }
-      else
+      finally
       {
-        apply(values, name);
+        lobService.consume(stagedLobLease, stagedLobs);
+        stagedLobLease = null;
       }
     }
+  }
 
-    commitChanges(response);
+  private void trackStagedLobs(Object value)
+  {
+    if (value instanceof Map<?, ?>)
+    {
+      Map<?, ?> object = (Map<?, ?>)value;
+
+      Object lobValue = object.get("$lob"); //$NON-NLS-1$
+      if (lobValue instanceof Map<?, ?>)
+      {
+        Map<?, ?> metadata = (Map<?, ?>)lobValue;
+        Object kindValue = metadata.get("kind"); //$NON-NLS-1$
+        Object idValue = metadata.get("id"); //$NON-NLS-1$
+        Object sizeValue = metadata.get("size"); //$NON-NLS-1$
+
+        if (kindValue instanceof String && idValue instanceof String && ("blob".equals(kindValue) || "clob".equals(kindValue))) //$NON-NLS-1$ //$NON-NLS-2$
+        {
+          try
+          {
+            byte[] id = HexUtil.hexToBytes((String)idValue);
+            longInteger(sizeValue, "size"); //$NON-NLS-1$
+
+            CDOLob<?> staged = lobService.findStaged(stagedLobLease, (String)kindValue, id);
+            if (staged != null)
+            {
+              stagedLobs.add(staged);
+            }
+          }
+          catch (RuntimeException ex)
+          {
+            // Invalid references are handled by normal operation validation; no staged value can be identified.
+          }
+        }
+      }
+
+      for (Object child : object.values())
+      {
+        trackStagedLobs(child);
+      }
+
+      return;
+    }
+
+    if (value instanceof List<?>)
+    {
+      for (Object child : (List<?>)value)
+      {
+        trackStagedLobs(child);
+      }
+    }
   }
 
   private void captureResourcePaths(List<?> operations, Object expectedVersions)
@@ -269,6 +391,7 @@ final class RevisionGraphWriter
       }
 
       total += count;
+
       if (maxRequestBytes != CDORestConfiguration.UNLIMITED && total > maxRequestBytes)
       {
         throw new CDORestException(413, "request-too-large", "The commit request exceeds the configured request-size limit.");
@@ -461,8 +584,11 @@ final class RevisionGraphWriter
     {
       Map<?, ?> version = (Map<?, ?>)value;
 
-      if (version.size() != 2 || !version.containsKey("branch") || !version.containsKey("version") //$NON-NLS-1$
-          || !(version.get("branch") instanceof String) || ((String)version.get("branch")).isEmpty()) //$NON-NLS-1$
+      if (version.size() != 2 //
+          || !version.containsKey("branch") //
+          || !version.containsKey("version") //$NON-NLS-1$
+          || !(version.get("branch") instanceof String) //
+          || ((String)version.get("branch")).isEmpty()) //$NON-NLS-1$
       {
         throw new CDORestException(400, "invalid-version-precondition",
             "Expected revision objects must contain only a non-empty branch and an integer version.");
@@ -514,7 +640,7 @@ final class RevisionGraphWriter
         continue;
       }
 
-      requireOnly(values, "op", "id", "type", "resource", "container", "feature");
+      requireOnly(values, "op", "id", "type", "resource", "container", "feature", "identitySource");
 
       boolean hasResource = values.containsKey("resource");
       boolean hasContainer = values.containsKey("container");
@@ -522,12 +648,6 @@ final class RevisionGraphWriter
       if (hasContainer != hasFeature || hasResource && hasContainer)
       {
         throw new CDORestException(400, "invalid-operation", "A create operation must use either resource or container and feature.");
-      }
-
-      String key = requiredString(values, "id");
-      if (!key.startsWith("tmp:") || key.length() == 4 || temporaryIDs.containsKey(key))
-      {
-        throw new CDORestException(422, "invalid-temporary-id", "Created objects must use unique IDs beginning with 'tmp:'.");
       }
 
       Map<String, Object> type = requireObject(values.get("type"), "type");
@@ -555,15 +675,137 @@ final class RevisionGraphWriter
         throw new CDORestException(422, "unknown-type", "The requested object type is not a concrete package type registered in this repository.");
       }
 
-      CDOID tempID = CDOIDUtil.createTempObject(nextTemporaryID++);
-      temporaryIDs.put(key, tempID);
+      String key = requiredString(values, "id");
+      InternalCDORevision revision;
 
-      InternalCDORevision revision = (InternalCDORevision)repository.getRevisionManager().getFactory().createRevision(eClass);
-      revision.setID(tempID);
-      revision.setBranchPoint(context.getBranchPoint());
+      if (values.containsKey("identitySource"))
+      {
+        CDOID id;
 
-      newObjects.put(tempID, revision);
+        try
+        {
+          id = CDOIDUtil.read(key);
+        }
+        catch (RuntimeException ex)
+        {
+          throw new CDORestException(422, "invalid-persistent-id", "An integrated object must name an existing persistent CDO object ID.");
+        }
+
+        if (!(id instanceof InternalCDOIDObject) //
+            || id.isNull() //
+            || id.isTemporary() //
+            || id.isExternal() || !repository.getObjectIDTypes().contains(((InternalCDOIDObject)id).getSubType()))
+        {
+          throw new CDORestException(422, "invalid-persistent-id", "An integrated object must use a supported, permanent repository object ID.");
+        }
+
+        if (newObjects.containsKey(id))
+        {
+          throw new CDORestException(422, "duplicate-object-id", "A persistent object ID may be integrated only once per commit.");
+        }
+
+        Map<String, Object> source = requireObject(values.get("identitySource"), "identitySource");
+        requireOnly(source, "branch", "timestamp", "version");
+        String sourceBranchName = requiredString(source, "branch");
+        long sourceTimeStamp = longInteger(source.get("timestamp"), "identitySource.timestamp");
+        long sourceVersionValue = longInteger(source.get("version"), "identitySource.version");
+
+        if (sourceVersionValue < 1 || sourceVersionValue > Integer.MAX_VALUE)
+        {
+          throw new CDORestException(400, "invalid-identity-source", "The source revision version must be a positive integer.");
+        }
+
+        int sourceVersion = (int)sourceVersionValue;
+        CDOBranch sourceBranch = repository.getBranchManager().getBranch(sourceBranchName);
+
+        if (sourceBranch == null || sourceTimeStamp < sourceBranch.getBase().getTimeStamp())
+        {
+          throw new CDORestException(422, "invalid-identity-source", "The identity source must identify an available branch point in this repository.");
+        }
+
+        CDOBranchPoint sourcePoint = sourceBranch.getPoint(sourceTimeStamp);
+        InternalCDORevision sourceRevision = context.getRevision(id, sourcePoint);
+
+        if (sourceRevision == null //
+            || sourceRevision instanceof DetachedCDORevision //
+            || sourceRevision.getVersion() != sourceVersion //
+            || sourceRevision.getTimeStamp() != sourceTimeStamp)
+        {
+          throw new CDORestException(409, "identity-source-changed", "The identified persistent revision is not present at the declared source branch point.");
+        }
+
+        if (!sourceRevision.getEClass().getEPackage().getNsURI().equals(packageURI) || !sourceRevision.getEClass().getName().equals(className))
+        {
+          throw new CDORestException(422, "identity-classifier-mismatch", "The declared type does not match the authorized source revision classifier.");
+        }
+
+        if (!context.getPermission(sourceRevision, sourcePoint).isReadable())
+        {
+          throw new CDORestException(403, "revision-access-denied", "The authenticated identity cannot read the declared persistent identity source.");
+        }
+
+        InternalCDORevision targetRevision = context.getRevision(id);
+        if (targetRevision != null && !(targetRevision instanceof DetachedCDORevision))
+        {
+          throw new CDORestException(409, "identity-collision", "The persistent identity already has a live revision in the target branch.");
+        }
+
+        if (targetRevision instanceof DetachedCDORevision && !targetRevision.getEClass().equals(sourceRevision.getEClass()))
+        {
+          throw new CDORestException(409, "identity-classifier-mismatch", "A detached target identity cannot be reintroduced with a different classifier.");
+        }
+
+        revision = sourceRevision.copy();
+        validateIntegratedCollections(revision);
+        revision.setBranchPoint(context.getBranchPoint());
+        revision.setVersion(targetRevision == null ? 0 : targetRevision.getVersion());
+        revision.setRevised(CDORevision.UNSPECIFIED_DATE);
+        newObjects.put(id, revision);
+      }
+      else
+      {
+        if (!key.startsWith("tmp:") || key.length() == 4 || temporaryIDs.containsKey(key))
+        {
+          throw new CDORestException(422, "invalid-temporary-id", "Ordinary created objects must use unique IDs beginning with 'tmp:'.");
+        }
+
+        CDOID tempID = CDOIDUtil.createTempObject(nextTemporaryID++);
+        temporaryIDs.put(key, tempID);
+        revision = (InternalCDORevision)repository.getRevisionManager().getFactory().createRevision(eClass);
+        revision.setID(tempID);
+        revision.setBranchPoint(context.getBranchPoint());
+        newObjects.put(tempID, revision);
+      }
+
       resourceNamespaceChanged |= revision.isResourceNode();
+    }
+  }
+
+  private void validateIntegratedCollections(InternalCDORevision revision)
+  {
+    int maxCollectionSize = context.getConfiguration().getMaxCollectionLimit();
+    if (maxCollectionSize == CDORestConfiguration.UNLIMITED)
+    {
+      maxCollectionSize = 10000;
+    }
+
+    for (EStructuralFeature feature : revision.getClassInfo().getAllPersistentFeatures())
+    {
+      if (!feature.isMany())
+      {
+        continue;
+      }
+
+      int size = revision.size(feature);
+      if (size > maxCollectionSize)
+      {
+        throw new CDORestException(413, "collection-limit", "An integrated source revision exceeds the configured collection limit.");
+      }
+
+      if (size > 0)
+      {
+        repository.ensureChunk(revision, feature, 0, size);
+      }
     }
   }
 
@@ -703,7 +945,7 @@ final class RevisionGraphWriter
       }
       else
       {
-        Object converted = convertAttribute((EAttribute)feature, value);
+        Object converted = convertAttribute(revision, (EAttribute)feature, value);
 
         if (revision.isResourceNode() && "name".equals(feature.getName()))
         {
@@ -769,6 +1011,7 @@ final class RevisionGraphWriter
     List<Object> values = values(revision, feature);
     Object indexValue = operation.get("index");
     int index;
+
     if (indexValue != null)
     {
       index = integer(indexValue, "index");
@@ -777,7 +1020,7 @@ final class RevisionGraphWriter
     {
       Object expected = feature instanceof EReference //
           ? referenceID(operation.get("value")) //
-          : convertAttribute((EAttribute)feature, operation.get("value"));
+          : convertAttribute(revision, (EAttribute)feature, operation.get("value"));
 
       index = values.indexOf(expected);
       if (index < 0)
@@ -863,7 +1106,7 @@ final class RevisionGraphWriter
     }
     else
     {
-      value = convertAttribute((EAttribute)feature, rawValue);
+      value = convertAttribute(revision, (EAttribute)feature, rawValue);
 
       if (feature.isUnique() && existingValues.contains(value))
       {
@@ -950,7 +1193,17 @@ final class RevisionGraphWriter
   private void changeReference(InternalCDORevision source, EReference reference, CDOID oldID, CDOID newID)
   {
     EReference opposite = reference.getEOpposite();
-    if (opposite != null && (!opposite.isChangeable() || opposite.isDerived() || opposite.isTransient() || opposite.isVolatile()))
+
+    if ((oldID instanceof CDOIDExternal || newID instanceof CDOIDExternal) && reference.isContainment())
+    {
+      throw new CDORestException(422, "unsupported-external-reference", "External references cannot be used for containment.");
+    }
+
+    if (opposite != null //
+        && (!opposite.isChangeable() //
+            || opposite.isDerived() //
+            || !CDOModelUtil.getClassInfo(opposite.getEContainingClass()).isPersistent(opposite) //
+            || opposite.isVolatile()))
     {
       throw new CDORestException(422, "unsupported-opposite", "The reference has an opposite feature that cannot be maintained through CDO revisions.");
     }
@@ -972,13 +1225,17 @@ final class RevisionGraphWriter
 
     if (oldID != null)
     {
-      if (reference.isContainment())
+      if (oldID instanceof CDOIDExternal)
+      {
+        // External targets have no revision in this repository to update.
+      }
+      else if (reference.isContainment())
       {
         InternalCDORevision oldChild = mutableRevision(oldID);
         clearContainer(oldChild);
       }
 
-      if (opposite != null)
+      if (opposite != null && !(oldID instanceof CDOIDExternal))
       {
         updateOpposite(mutableRevision(oldID), opposite, source.getID(), false);
 
@@ -998,7 +1255,7 @@ final class RevisionGraphWriter
         moveIntoContainer(mutableRevision(newID), source, reference);
       }
 
-      if (opposite != null)
+      if (opposite != null && !(newID instanceof CDOIDExternal))
       {
         if (opposite.isContainment())
         {
@@ -1191,6 +1448,16 @@ final class RevisionGraphWriter
 
   private void ensureReferenceType(EReference feature, CDOID targetID)
   {
+    if (targetID instanceof CDOIDExternal)
+    {
+      if (feature.isContainment())
+      {
+        throw new CDORestException(422, "unsupported-external-reference", "External references cannot be used for containment.");
+      }
+
+      return;
+    }
+
     if (detachedIDs.contains(targetID))
     {
       throw new CDORestException(422, "invalid-reference", "A detached object cannot be used as a reference target in this batch.");
@@ -1273,7 +1540,7 @@ final class RevisionGraphWriter
       throw new CDORestException(422, "unknown-feature", "The requested feature does not exist on the object's type.");
     }
 
-    if (!feature.isChangeable() || feature.isDerived() || feature.isTransient() || feature.isVolatile())
+    if (!feature.isChangeable() || feature.isDerived() || !CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(feature) || feature.isVolatile())
     {
       throw new CDORestException(422, "immutable-feature", "The requested feature cannot be modified through CDO revisions.");
     }
@@ -1283,7 +1550,7 @@ final class RevisionGraphWriter
     return feature;
   }
 
-  private Object convertAttribute(EAttribute feature, Object value)
+  private Object convertAttribute(InternalCDORevision target, EAttribute feature, Object value)
   {
     if (value == null)
     {
@@ -1291,6 +1558,62 @@ final class RevisionGraphWriter
     }
 
     EDataType dataType = feature.getEAttributeType();
+    if (dataType.getInstanceClass() == CDOBlob.class || dataType.getInstanceClass() == CDOClob.class)
+    {
+      Map<String, Object> lobReference = requireObject(value, "large-object reference"); //$NON-NLS-1$
+      if (lobReference.size() != 1 || !lobReference.containsKey("$lob")) //$NON-NLS-1$
+      {
+        throw new CDORestException(422, "invalid-lob-reference", "A large-object value must contain exactly one $lob object."); //$NON-NLS-1$
+      }
+
+      Map<String, Object> metadata = requireObject(lobReference.get("$lob"), "large-object metadata"); //$NON-NLS-1$
+      requireOnly(metadata, "kind", "id", "size", "source"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+      String kind = requiredString(metadata, "kind"); //$NON-NLS-1$
+      String expectedKind = dataType.getInstanceClass() == CDOBlob.class ? "blob" : "clob"; //$NON-NLS-1$
+      if (!expectedKind.equals(kind))
+      {
+        throw new CDORestException(422, "invalid-lob-kind", "The large-object kind does not match the feature type."); //$NON-NLS-1$
+      }
+
+      byte[] id;
+      try
+      {
+        id = HexUtil.hexToBytes(requiredString(metadata, "id")); //$NON-NLS-1$
+      }
+      catch (RuntimeException ex)
+      {
+        throw new CDORestException(422, "invalid-lob-id", "The large-object identifier is not valid hexadecimal."); //$NON-NLS-1$
+      }
+
+      long size = longInteger(metadata.get("size"), "size"); //$NON-NLS-1$
+      if (id.length == 0 || size < 0)
+      {
+        throw new CDORestException(422, "invalid-lob-metadata", "The large-object identifier and size must be valid."); //$NON-NLS-1$
+      }
+
+      CDOLob<?> staged = lobService.findStaged(stagedLobLease, kind, id, size);
+      CDOLob<?> lob = staged;
+      if (lob == null)
+      {
+        authorizeLobSource(metadata, kind, id, size);
+        List<byte[]> existing = new ArrayList<>();
+        existing.add(id);
+        repository.queryLobs(existing);
+        if (existing.isEmpty())
+        {
+          throw new CDORestException(422, "lob-content-unavailable", "The referenced LOB must be uploaded or authorized by a readable source revision."); //$NON-NLS-1$
+        }
+
+        lob = "blob".equals(kind) ? CDOLobUtil.createBlob(id, size) : CDOLobUtil.createClob(id, size); //$NON-NLS-1$
+      }
+      else
+      {
+        stagedLobs.add(staged);
+      }
+
+      return lob;
+    }
+
     if (dataType instanceof EEnum)
     {
       if (!(value instanceof String))
@@ -1354,12 +1677,88 @@ final class RevisionGraphWriter
     throw new CDORestException(422, "invalid-value", "The JSON value is not compatible with the attribute's data type.");
   }
 
+  private void authorizeLobSource(Map<String, Object> metadata, String kind, byte[] id, long size)
+  {
+    Object sourceValue = metadata.get("source"); //$NON-NLS-1$
+    if (sourceValue == null)
+    {
+      throw new CDORestException(403, "lob-source-required", "A stored LOB can be reused only when its source revision is readable."); //$NON-NLS-1$
+    }
+
+    Map<String, Object> source = requireObject(sourceValue, "large-object source"); //$NON-NLS-1$
+    requireOnly(source, "object", "branch", "version", "feature", "index"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$ //$NON-NLS-5$
+    String objectID = requiredString(source, "object"); //$NON-NLS-1$
+    String branch = requiredString(source, "branch"); //$NON-NLS-1$
+    int version = integer(source.get("version"), "version"); //$NON-NLS-1$
+    String featureName = requiredString(source, "feature"); //$NON-NLS-1$
+    InternalCDORevision revision = ObjectRevisionService.getRevision(context, RestUtil.parseID(objectID), branch, version);
+
+    if (!context.getPermission(revision).isReadable())
+    {
+      throw new CDORestException(403, "lob-source-access-denied", "The authenticated identity cannot read the LOB source revision."); //$NON-NLS-1$
+    }
+
+    EStructuralFeature sourceFeature = revision.getEClass().getEStructuralFeature(featureName);
+    if (!(sourceFeature instanceof EAttribute)
+        || ((EAttribute)sourceFeature).getEAttributeType().getInstanceClass() != ("blob".equals(kind) ? CDOBlob.class : CDOClob.class) //$NON-NLS-1$
+        || !CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(sourceFeature) || sourceFeature.isDerived() || sourceFeature.isVolatile())
+    {
+      throw new CDORestException(422, "invalid-lob-source", "The source feature does not contain the claimed large-object kind."); //$NON-NLS-1$
+    }
+
+    Object sourceLOB;
+
+    if (sourceFeature.isMany())
+    {
+      int index = integer(source.get("index"), "index"); //$NON-NLS-1$
+      if (index < 0 || index >= revision.size(sourceFeature))
+      {
+        throw new CDORestException(422, "invalid-lob-source", "The source collection index is outside the feature bounds."); //$NON-NLS-1$
+      }
+
+      repository.ensureChunk(revision, sourceFeature, index, index + 1);
+      CDOList values = revision.getListOrNull(sourceFeature);
+      if (values == null || !values.isLoadedAt(index))
+      {
+        throw new CDORestException(422, "invalid-lob-source", "The source collection value could not be loaded."); //$NON-NLS-1$
+      }
+
+      sourceLOB = values.get(index, false);
+    }
+    else
+    {
+      if (source.containsKey("index")) //$NON-NLS-1$
+      {
+        throw new CDORestException(422, "invalid-lob-source", "A single-valued LOB source cannot specify an index."); //$NON-NLS-1$
+      }
+
+      sourceLOB = revision.getValue(sourceFeature);
+    }
+
+    if (!(sourceLOB instanceof CDOLob) || ((CDOLob<?>)sourceLOB).getSize() != size || !Arrays.equals(((CDOLob<?>)sourceLOB).getID(), id))
+    {
+      throw new CDORestException(422, "invalid-lob-source", "The source revision does not contain the claimed large-object identity and size."); //$NON-NLS-1$
+    }
+  }
+
   private CDOID referenceID(Object rawValue)
   {
     Map<String, Object> reference = requireObject(rawValue, "reference value");
+
+    if (reference.size() == 1 && reference.get("$uri") instanceof String)
+    {
+      String uri = (String)reference.get("$uri");
+      if (uri.isEmpty())
+      {
+        throw new CDORestException(422, "invalid-reference", "External reference URIs must not be empty.");
+      }
+
+      return CDOIDUtil.createExternal(uri);
+    }
+
     if (reference.size() != 1 || !(reference.get("$ref") instanceof String))
     {
-      throw new CDORestException(422, "invalid-reference", "Object references must use the {$ref: objectId} form.");
+      throw new CDORestException(422, "invalid-reference", "References must use either the {$ref: objectId} or {$uri: uri} form.");
     }
 
     return resolveID((String)reference.get("$ref"));
@@ -1413,7 +1812,6 @@ final class RevisionGraphWriter
     }
 
     int size = revision.size(feature);
-
     if (size > 0)
     {
       int chunkSize = context.getConfiguration().getRevisionReferenceChunk();
@@ -1480,6 +1878,11 @@ final class RevisionGraphWriter
 
     for (InternalCDORevision revision : newObjects.values())
     {
+      if (!revision.getID().isTemporary())
+      {
+        continue;
+      }
+
       CDOID id = idGenerator.apply(revision);
       if (!(id instanceof InternalCDOIDObject) //
           || CDOIDUtil.isNull(id) //
@@ -1500,7 +1903,7 @@ final class RevisionGraphWriter
     }
   }
 
-  private void commitChanges(CDORestResponse response) throws IOException
+  private void commitChanges(CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget) throws IOException
   {
     prepareDetachedObjects();
     validateTouchedFeatures();
@@ -1539,6 +1942,16 @@ final class RevisionGraphWriter
     }
 
     InternalTransaction transaction = context.openTransaction();
+    long transactionTimeStamp = transaction.getTimeStamp();
+    boolean staleMergeTarget = expectedTarget != null
+        && (!transaction.getBranch().equals(expectedTarget.getBranch()) || (transactionTimeStamp == CDOBranchPoint.UNSPECIFIED_DATE
+            ? !expectedTarget.equals(RepositoryRequestContext.currentHead(repository, expectedTarget.getBranch()))
+            : transactionTimeStamp != expectedTarget.getTimeStamp()));
+    if (staleMergeTarget)
+    {
+      throw new CDORestException(409, "stale-merge-target", "The target branch advanced after the merge result was calculated."); //$NON-NLS-1$
+    }
+
     InternalCommitContext commit = transaction.createCommitContext();
     Set<InternalCDOPackageUnit> newPackageUnits = new HashSet<>();
 
@@ -1569,25 +1982,33 @@ final class RevisionGraphWriter
       commit.setUsingEcore(false);
       commit.setUsingEtypes(false);
       commit.setClearResourcePathCache(resourceNamespaceChanged);
-      commit.setCommitComment("CDO REST API " + RestDispatcher.API_VERSION);
+      commit.setCommitComment("CDO REST API " + RestUtil.API_VERSION);
+
+      if (mergeSource != null)
+      {
+        commit.setCommitMergeSource(mergeSource);
+      }
+
+      List<CDOLob<?>> commitLobs = collectCommitLobs();
 
       try
       {
-        repository.commit(commit, new Monitor());
+        if (commitLobs.isEmpty())
+        {
+          repository.commit(commit, new Monitor());
+        }
+        else
+        {
+          try (LobService.LobTransfer transfer = lobService.createTransfer(repository, context.getSession().getUserID(), commitLobs, stagedLobLease))
+          {
+            commit.setLobs(transfer.getInput());
+            repository.commit(commit, new Monitor());
+          }
+        }
       }
-      catch (IllegalStateException ex)
+      catch (RuntimeException ex)
       {
-        String message = ex.getMessage();
-        if (message != null && (message.startsWith("Duplicate resource:") || message.startsWith("Duplicate resource node in folder")))
-        {
-          throw new CDORestException(409, "duplicate-resource", "The resource namespace already contains a node with that name.");
-        }
-
-        if (message != null && message.startsWith("Concurrent resource namespace change"))
-        {
-          throw new CDORestException(409, "conflict", "The resource namespace changed concurrently while the batch was being committed.");
-        }
-
+        throwNamespaceFailure(ex);
         throw ex;
       }
 
@@ -1598,7 +2019,25 @@ final class RevisionGraphWriter
           throw new CDORestException(403, "write-access-denied", "The authenticated identity is not authorized to commit these changes."); //$NON-NLS-1$
         }
 
-        throw new CDORestException(409, "conflict", "The repository rejected the batch because one or more revisions changed concurrently.");
+        throwNamespaceFailure(commit.getFailure());
+
+        byte rollbackReason = commit.getRollbackReason();
+        if (rollbackReason == CDOProtocolConstants.ROLLBACK_REASON_OPTIMISTIC_LOCKING || rollbackReason == CDOProtocolConstants.ROLLBACK_REASON_COMMIT_CONFLICT)
+        {
+          throw new CDORestException(409, "conflict", "The repository rejected the batch because it conflicts with the current repository state."); //$NON-NLS-1$
+        }
+
+        if (rollbackReason == CDOProtocolConstants.ROLLBACK_REASON_VALIDATION_ERROR)
+        {
+          throw new CDORestException(400, "invalid-commit", "The repository rejected the batch because its data failed validation."); //$NON-NLS-1$
+        }
+
+        if (rollbackReason == CDOProtocolConstants.ROLLBACK_REASON_UNKNOWN && commit.getFailure() != null)
+        {
+          throw new CDORestException(500, "commit-failed", "The repository could not persist the batch."); //$NON-NLS-1$
+        }
+
+        throw new CDORestException(409, "commit-rejected", "The repository rejected the batch."); //$NON-NLS-1$
       }
 
       success = true;
@@ -1617,12 +2056,61 @@ final class RevisionGraphWriter
     writeCommitResult(response, commitBranchPoint, commitTimeStamp, idMappings);
   }
 
+  private void throwNamespaceFailure(Throwable failure)
+  {
+    for (Throwable cause = failure; cause != null; cause = cause.getCause())
+    {
+      if (cause instanceof CDODuplicateResourceException)
+      {
+        throw new CDORestException(409, "duplicate-resource", "The resource namespace already contains a node with that name.");
+      }
+
+      if (cause instanceof ConcurrentResourceNamespaceChangeException)
+      {
+        throw new CDORestException(409, "conflict", "The resource namespace changed concurrently while the batch was being committed.");
+      }
+    }
+  }
+
+  private List<CDOLob<?>> collectCommitLobs()
+  {
+    List<CDOLob<?>> result = new ArrayList<>();
+
+    for (InternalCDORevision revision : newObjects.values())
+    {
+      for (EStructuralFeature feature : revision.getClassInfo().getAllPersistentFeatures())
+      {
+        if (isLobFeature(feature))
+        {
+          collectLobs(revision, feature, result);
+        }
+      }
+    }
+
+    for (Map.Entry<CDOID, InternalCDORevision> entry : changedObjects.entrySet())
+    {
+      Set<EStructuralFeature> features = touchedFeatures.get(entry.getKey());
+      if (features != null)
+      {
+        for (EStructuralFeature feature : features)
+        {
+          if (isLobFeature(feature))
+          {
+            collectLobs(entry.getValue(), feature, result);
+          }
+        }
+      }
+    }
+
+    return result;
+  }
+
   private void writeCommitResult(CDORestResponse response, CDOBranchPoint branchPoint, long commitTimeStamp, Map<CDOID, CDOID> mappings) throws IOException
   {
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
-    JsonGenerator json = RestDispatcher.createGenerator(response.getOutputStream());
+    JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("branch", branchPoint.getBranch().getPathName());
     json.writeNumberField("timestamp", commitTimeStamp);
@@ -1635,7 +2123,7 @@ final class RevisionGraphWriter
         CDOID permanentID = mappings.get(entry.getValue());
         if (permanentID != null)
         {
-          json.writeStringField(entry.getKey(), idString(permanentID));
+          json.writeStringField(entry.getKey(), JsonUtil.idString(permanentID));
         }
       }
     }
@@ -1653,7 +2141,7 @@ final class RevisionGraphWriter
       if (revision != null)
       {
         json.writeStartObject();
-        json.writeStringField("id", idString(permanentID));
+        json.writeStringField("id", JsonUtil.idString(permanentID));
         json.writeNumberField("version", revision.getVersion());
         json.writeStringField("branch", revision.getBranch().getPathName());
         json.writeEndObject();
@@ -1666,7 +2154,7 @@ final class RevisionGraphWriter
       if (revision != null)
       {
         json.writeStartObject();
-        json.writeStringField("id", idString(entry.getValue()));
+        json.writeStringField("id", JsonUtil.idString(entry.getValue()));
         json.writeNumberField("version", revision.getVersion());
         json.writeStringField("branch", revision.getBranch().getPathName());
         json.writeEndObject();
@@ -1675,7 +2163,7 @@ final class RevisionGraphWriter
 
     json.writeEndArray();
     json.writeEndObject();
-    RestDispatcher.finish(json);
+    JsonUtil.finish(json);
   }
 
   private void ensureNotDetached(CDOID id)
@@ -1851,7 +2339,7 @@ final class RevisionGraphWriter
 
       for (EStructuralFeature feature : entry.getValue())
       {
-        if (!feature.isChangeable() || feature.isDerived() || feature.isTransient() || feature.isVolatile())
+        if (!feature.isChangeable() || feature.isDerived() || !CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(feature) || feature.isVolatile())
         {
           continue;
         }
@@ -1865,7 +2353,7 @@ final class RevisionGraphWriter
     {
       for (EStructuralFeature feature : revision.getEClass().getEAllStructuralFeatures())
       {
-        if (!feature.isChangeable() || feature.isDerived() || feature.isTransient() || feature.isVolatile())
+        if (!feature.isChangeable() || feature.isDerived() || !CDOModelUtil.getClassInfo(revision.getEClass()).isPersistent(feature) || feature.isVolatile())
         {
           continue;
         }
@@ -1879,6 +2367,41 @@ final class RevisionGraphWriter
   private void markFeature(InternalCDORevision revision, EStructuralFeature feature)
   {
     touchedFeatures.computeIfAbsent(revision.getID(), key -> new HashSet<>()).add(feature);
+  }
+
+  private static boolean isLobFeature(EStructuralFeature feature)
+  {
+    if (!(feature instanceof EAttribute))
+    {
+      return false;
+    }
+  
+    Class<?> instanceClass = ((EAttribute)feature).getEAttributeType().getInstanceClass();
+    return instanceClass == CDOBlob.class || instanceClass == CDOClob.class;
+  }
+
+  private static void collectLobs(InternalCDORevision revision, EStructuralFeature feature, List<CDOLob<?>> result)
+  {
+    if (!feature.isMany())
+    {
+      Object value = revision.getValue(feature);
+      if (value instanceof CDOLob)
+      {
+        result.add((CDOLob<?>)value);
+      }
+  
+      return;
+    }
+  
+    CDOList values = revision.getListOrNull(feature);
+  
+    for (int i = 0; values != null && i < revision.size(feature); i++)
+    {
+      if (values.isLoadedAt(i) && values.get(i, false) instanceof CDOLob)
+      {
+        result.add((CDOLob<?>)values.get(i, false));
+      }
+    }
   }
 
   private static boolean sameResourceID(CDOID left, CDOID right)
@@ -1996,10 +2519,30 @@ final class RevisionGraphWriter
     }
   }
 
-  private static String idString(CDOID id)
+  private static long longInteger(Object value, String name)
   {
-    StringBuilder builder = new StringBuilder();
-    CDOIDUtil.write(builder, id);
-    return builder.toString();
+    try
+    {
+      if (value instanceof BigInteger)
+      {
+        return ((BigInteger)value).longValueExact();
+      }
+
+      if (value instanceof BigDecimal)
+      {
+        return ((BigDecimal)value).longValueExact();
+      }
+
+      if (value instanceof Number)
+      {
+        return new BigDecimal(value.toString()).longValueExact();
+      }
+    }
+    catch (ArithmeticException ex)
+    {
+      throw new CDORestException(400, "invalid-number", "The " + name + " value must be an integer in the supported range."); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+
+    throw new CDORestException(400, "invalid-number", "The " + name + " value must be an integer."); //$NON-NLS-1$ //$NON-NLS-2$
   }
 }

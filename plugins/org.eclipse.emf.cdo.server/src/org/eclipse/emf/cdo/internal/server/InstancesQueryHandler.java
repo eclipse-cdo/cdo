@@ -52,7 +52,7 @@ public class InstancesQueryHandler implements IQueryHandler
         {
           for (EClass subType : subTypes)
           {
-            if (context.getResultCount() == 0)
+            if (context.getResultCount() == 0 || context.isCancelled())
             {
               break;
             }

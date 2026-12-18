@@ -11,13 +11,18 @@
  */
 package org.eclipse.emf.cdo.tests.bugzilla;
 
+import org.eclipse.emf.cdo.CDOObject;
+import org.eclipse.emf.cdo.CDOState;
 import org.eclipse.emf.cdo.common.branch.CDOBranch;
+import org.eclipse.emf.cdo.common.branch.CDOBranchVersion;
 import org.eclipse.emf.cdo.common.commit.CDOChangeSetData;
 import org.eclipse.emf.cdo.common.commit.CDOCommitInfo;
 import org.eclipse.emf.cdo.common.id.CDOID;
+import org.eclipse.emf.cdo.common.id.CDOIDUtil;
 import org.eclipse.emf.cdo.common.revision.CDOIDAndVersion;
 import org.eclipse.emf.cdo.common.revision.CDORevisionProvider;
 import org.eclipse.emf.cdo.common.revision.CDORevisionUtil;
+import org.eclipse.emf.cdo.common.revision.delta.CDORevisionDelta;
 import org.eclipse.emf.cdo.eresource.CDOResource;
 import org.eclipse.emf.cdo.session.CDOSession;
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevision;
@@ -27,7 +32,10 @@ import org.eclipse.emf.cdo.tests.config.IRepositoryConfig.CountedTime;
 import org.eclipse.emf.cdo.tests.config.impl.ConfigTest.Requires;
 import org.eclipse.emf.cdo.tests.model1.Company;
 import org.eclipse.emf.cdo.tests.model1.Customer;
+import org.eclipse.emf.cdo.tests.model1.Supplier;
+import org.eclipse.emf.cdo.transaction.CDODefaultTransactionHandler1;
 import org.eclipse.emf.cdo.transaction.CDOMerger;
+import org.eclipse.emf.cdo.transaction.CDOSavepoint;
 import org.eclipse.emf.cdo.transaction.CDOTransaction;
 import org.eclipse.emf.cdo.util.CDOUtil;
 import org.eclipse.emf.cdo.util.CommitException;
@@ -69,6 +77,18 @@ public class Bugzilla_505654_Test extends AbstractCDOTest
   private void assertIDs(List<CDOID> actual, CDOID... expected)
   {
     assertEquals(Arrays.asList(expected), actual);
+  }
+
+  private List<CDOID> ids(Iterable<? extends EObject> objects)
+  {
+    List<CDOID> result = new ArrayList<>();
+
+    for (EObject object : objects)
+    {
+      result.add(CDOUtil.getCDOObject(object).cdoID());
+    }
+
+    return result;
   }
 
   private static void dump(String indent, EObject object, List<CDOID> ids)
@@ -411,6 +431,79 @@ public class Bugzilla_505654_Test extends AbstractCDOTest
   }
 
   /**
+   * Native merge must preserve independent parent attributes and all affected containment features when several
+   * descendants are moved to the same parent.
+   */
+  public void testNativeMergePreservesParentChangesWhenReattachingSeveralChildren() throws Exception
+  {
+    CDOResource resource = leftTransaction.getResource(getResourcePath("/model1"));
+    Company destination = getModel1Factory().createCompany();
+    Customer firstCustomer = getModel1Factory().createCustomer();
+    Customer secondCustomer = getModel1Factory().createCustomer();
+    Supplier supplier = getModel1Factory().createSupplier();
+    leftCompany.getCustomers().add(firstCustomer);
+    leftCompany.getCustomers().add(secondCustomer);
+    leftCompany.getSuppliers().add(supplier);
+    resource.getContents().add(destination);
+    CDOCommitInfo baseCommit = leftTransaction.commit();
+
+    rightTransaction.close();
+    CDOBranch sourceBranch = CDOUtil.createBranch(baseCommit, getBranchName("native-remerge-parent"));
+    rightTransaction = leftTransaction.getSession().openTransaction(sourceBranch);
+    CDOResource rightResource = rightTransaction.getResource(getResourcePath("/model1"));
+    rightCompany = (Company)rightResource.getContents().get(0);
+
+    CDOID destinationID = CDOUtil.getCDOObject(destination).cdoID();
+    CDOID firstCustomerID = CDOUtil.getCDOObject(firstCustomer).cdoID();
+    CDOID secondCustomerID = CDOUtil.getCDOObject(secondCustomer).cdoID();
+    CDOID supplierID = CDOUtil.getCDOObject(supplier).cdoID();
+
+    Company sourceDestination = (Company)CDOUtil.getEObject(rightTransaction.getObject(destinationID));
+    Customer sourceFirstCustomer = (Customer)CDOUtil.getEObject(rightTransaction.getObject(firstCustomerID));
+    Customer sourceSecondCustomer = (Customer)CDOUtil.getEObject(rightTransaction.getObject(secondCustomerID));
+    Supplier sourceSupplier = (Supplier)CDOUtil.getEObject(rightTransaction.getObject(supplierID));
+    sourceDestination.setCity("source-city");
+    sourceDestination.getCustomers().add(sourceSecondCustomer);
+    sourceDestination.getCustomers().add(sourceFirstCustomer);
+    sourceDestination.getSuppliers().add(sourceSupplier);
+    rightTransaction.commit();
+
+    Company targetDestination = (Company)CDOUtil.getEObject(leftTransaction.getObject(destinationID));
+    targetDestination.setStreet("target-street");
+    leftTransaction.commit();
+
+    leftTransaction.merge(sourceBranch, createMerger());
+    assertEquals("source-city", targetDestination.getCity());
+    assertEquals("target-street", targetDestination.getStreet());
+    assertEquals(Arrays.asList(secondCustomerID, firstCustomerID), ids(targetDestination.getCustomers()));
+    assertEquals(Collections.singletonList(supplierID), ids(targetDestination.getSuppliers()));
+
+    CDORevisionDelta destinationDelta = leftTransaction.getRevisionDeltas().get(destinationID);
+    assertNotNull(destinationDelta);
+    assertNotNull(destinationDelta.getFeatureDelta(getModel1Package().getAddress_City()));
+    assertNotNull(destinationDelta.getFeatureDelta(getModel1Package().getCompany_Customers()));
+    assertNotNull(destinationDelta.getFeatureDelta(getModel1Package().getCompany_Suppliers()));
+
+    leftCommit();
+    CDOTransaction verification = leftTransaction.getSession().openTransaction(leftTransaction.getBranch());
+
+    try
+    {
+      CDOResource persistedResource = verification.getResource(getResourcePath("/model1"));
+      Company persistedDestination = (Company)CDOUtil.getEObject(verification.getObject(destinationID));
+      assertEquals("source-city", persistedDestination.getCity());
+      assertEquals("target-street", persistedDestination.getStreet());
+      assertEquals(Arrays.asList(secondCustomerID, firstCustomerID), ids(persistedDestination.getCustomers()));
+      assertEquals(Collections.singletonList(supplierID), ids(persistedDestination.getSuppliers()));
+      assertNotNull(persistedResource);
+    }
+    finally
+    {
+      verification.close();
+    }
+  }
+
+  /**
    * NEW is a goal classification relative to the supplied result base, not necessarily relative to the current target.
    * If the target already contains the CDOID, applyChangeSet() must reconcile the complete goal as CHANGED.
    */
@@ -449,4 +542,42 @@ public class Bugzilla_505654_Test extends AbstractCDOTest
     assertEquals(1, applyResult.getChangeSetData().getChangedObjects().size());
   }
 
+  /**
+   * A lifecycle callback failure during materialization restores the transaction and preserves its savepoint chain.
+   */
+  public void testFailedChangeSetApplicationRestoresTransactionState() throws Exception
+  {
+    CDOID customerID = leftAdd(getModel1Package().getCustomer());
+    assertIDs(rightMerge(), customerID);
+    Customer customer = (Customer)CDOUtil.getEObject(leftTransaction.getObject(customerID));
+    InternalCDOObject internalCustomer = (InternalCDOObject)CDOUtil.getCDOObject(customer);
+    InternalCDORevision targetRevision = internalCustomer.cdoRevision();
+    CDOSavepoint savepoint = leftTransaction.getLastSavepoint();
+    CDOChangeSetData detach = CDORevisionUtil.createChangeSetData(Collections.emptyList(), Collections.emptyList(),
+        Collections.singletonList(CDOIDUtil.createIDAndVersion(customerID, CDOBranchVersion.UNSPECIFIED_VERSION)));
+
+    leftTransaction.addTransactionHandler(new CDODefaultTransactionHandler1()
+    {
+      @Override
+      public void detachingObject(CDOTransaction transaction, CDOObject object)
+      {
+        throw new IllegalStateException("expected detach failure"); //$NON-NLS-1$
+      }
+    });
+
+    try
+    {
+      ((InternalCDOTransaction)leftTransaction).applyChangeSet(detach, id -> null, id -> customerID.equals(id) ? targetRevision : null, null, false);
+      fail("The lifecycle callback failure must escape change-set application."); //$NON-NLS-1$
+    }
+    catch (IllegalStateException ex)
+    {
+      assertEquals("expected detach failure", ex.getMessage()); //$NON-NLS-1$
+    }
+
+    assertFalse(leftTransaction.isDirty());
+    assertSame(savepoint, leftTransaction.getLastSavepoint());
+    assertTrue(leftCompany.getCustomers().contains(customer));
+    assertEquals(CDOState.CLEAN, internalCustomer.cdoState());
+  }
 }

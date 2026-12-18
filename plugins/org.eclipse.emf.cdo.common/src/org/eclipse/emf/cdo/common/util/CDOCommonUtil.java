@@ -15,6 +15,8 @@ import org.eclipse.emf.cdo.common.CDOCommonRepository;
 import org.eclipse.emf.cdo.common.CDOCommonRepository.State;
 import org.eclipse.emf.cdo.common.branch.CDOBranchManager;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
+import org.eclipse.emf.cdo.common.commit.CDOChangeSet;
+import org.eclipse.emf.cdo.common.commit.CDOChangeSetData;
 import org.eclipse.emf.cdo.common.commit.CDOCommitInfoManager;
 import org.eclipse.emf.cdo.common.id.CDOIDProvider;
 import org.eclipse.emf.cdo.common.lob.CDOLobStore;
@@ -24,7 +26,10 @@ import org.eclipse.emf.cdo.common.protocol.CDODataOutput;
 import org.eclipse.emf.cdo.common.revision.CDOListFactory;
 import org.eclipse.emf.cdo.common.revision.CDORevision;
 import org.eclipse.emf.cdo.common.revision.CDORevisionFactory;
+import org.eclipse.emf.cdo.common.revision.CDORevisionProvider;
+import org.eclipse.emf.cdo.internal.common.CDOQueryInfoImpl;
 import org.eclipse.emf.cdo.internal.common.bundle.OM;
+import org.eclipse.emf.cdo.internal.common.commit.CDOChangeSetImpl;
 import org.eclipse.emf.cdo.spi.common.protocol.CDODataInputImpl;
 import org.eclipse.emf.cdo.spi.common.protocol.CDODataOutputImpl;
 import org.eclipse.emf.cdo.spi.common.revision.CDORevisionUnchunker;
@@ -47,6 +52,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -81,7 +87,7 @@ public final class CDOCommonUtil
   /**
    * @since 4.4
    */
-  public static final Comparator<CDONameProvider> NAME_COMPARATOR = new Comparator<CDONameProvider>()
+  public static final Comparator<CDONameProvider> NAME_COMPARATOR = new Comparator<>()
   {
     @Override
     public int compare(CDONameProvider o1, CDONameProvider o2)
@@ -95,7 +101,7 @@ public final class CDOCommonUtil
   /**
    * @since 4.4
    */
-  public static final Comparator<CDOTimeProvider> TIME_COMPARATOR = new Comparator<CDOTimeProvider>()
+  public static final Comparator<CDOTimeProvider> TIME_COMPARATOR = new Comparator<>()
   {
     @Override
     public int compare(CDOTimeProvider o1, CDOTimeProvider o2)
@@ -109,15 +115,47 @@ public final class CDOCommonUtil
   }
 
   /**
-   * @since 4.26
-   * @deprecated Containers created via {@link org.eclipse.net4j.util.container.ContainerUtil#createInitializedContainer()} or
-   *             {@link org.eclipse.net4j.util.om.OMPlatform#createManagedContainer()} are initialized automatically. Advanced callers
-   *             configuring a raw container can use {@link org.eclipse.net4j.util.om.OMBundle#prepareContainer(IManagedContainer)}.
+   * Creates native query information with a result limit and named parameters.
+   *
+   * @param queryLanguage the native query language identifier
+   * @param queryString the language-specific query string, or {@code null} when the handler uses only parameters
+   * @param context an optional handler-specific context object
+   * @param maxResults the maximum number of results, or the native unlimited value
+   * @param parameters query-language parameters; a {@code null} map is treated as empty
+   * @return the Common bundle's established native query information implementation
+   * @since 4.30
    */
-  @Deprecated
-  public static void prepareContainer(IManagedContainer container)
+  public static CDOQueryInfo createCDOQueryInfo(String queryLanguage, String queryString, Object context, int maxResults, Map<String, Object> parameters)
   {
-    OM.BUNDLE.prepareContainer(container);
+    CDOQueryInfoImpl info = new CDOQueryInfoImpl(queryLanguage, queryString, context);
+    info.setMaxResults(maxResults);
+
+    if (parameters != null)
+    {
+      for (Map.Entry<String, Object> entry : parameters.entrySet())
+      {
+        info.addParameter(entry.getKey(), entry.getValue());
+      }
+    }
+
+    return info;
+  }
+
+  /**
+   * Creates a native change set and retains the provider for revisions at its start point. Keeping this provider with
+   * the change set lets native merger implementations preserve stable list occurrence and unset-state semantics.
+   *
+   * @param startPoint the branch point at which the change set starts
+   * @param endPoint the branch point at which the change set ends
+   * @param data the native additions, deltas, and detachments
+   * @param startRevisionProvider the provider for full revisions at the start point
+   * @return the change set with its start-revision provider retained
+   * @since 4.30
+   */
+  public static CDOChangeSet createCDOChangeSet(CDOBranchPoint startPoint, CDOBranchPoint endPoint, CDOChangeSetData data,
+      CDORevisionProvider startRevisionProvider)
+  {
+    return new CDOChangeSetImpl(startPoint, endPoint, data, startRevisionProvider);
   }
 
   /**
@@ -165,17 +203,6 @@ public final class CDOCommonUtil
         return lobStore;
       }
     };
-  }
-
-  /**
-   * @since 4.0
-   * @deprecated As of 4.3 use {@link #createCDODataOutput(ExtendedDataOutput, CDOPackageRegistry, CDOIDProvider, CDORevisionUnchunker)}.
-   */
-  @Deprecated
-  public static CDODataOutput createCDODataOutput(ExtendedDataOutput extendedDataOutputStream, final CDOPackageRegistry packageRegistry,
-      final CDOIDProvider idProvider)
-  {
-    return createCDODataOutput(extendedDataOutputStream, packageRegistry, idProvider, null);
   }
 
   /**
@@ -310,11 +337,6 @@ public final class CDOCommonUtil
     return date.getTime();
   }
 
-  private static String safe(String value)
-  {
-    return StringUtil.isEmpty(value) ? "0" : value;
-  }
-
   /**
    * @since 4.2
    */
@@ -386,5 +408,33 @@ public final class CDOCommonUtil
         monitor.done();
       }
     }
+  }
+
+  private static String safe(String value)
+  {
+    return StringUtil.isEmpty(value) ? "0" : value;
+  }
+
+  /**
+   * @since 4.26
+   * @deprecated Containers created via {@link org.eclipse.net4j.util.container.ContainerUtil#createInitializedContainer()} or
+   *             {@link org.eclipse.net4j.util.om.OMPlatform#createManagedContainer()} are initialized automatically. Advanced callers
+   *             configuring a raw container can use {@link org.eclipse.net4j.util.om.OMBundle#prepareContainer(IManagedContainer)}.
+   */
+  @Deprecated
+  public static void prepareContainer(IManagedContainer container)
+  {
+    OM.BUNDLE.prepareContainer(container);
+  }
+
+  /**
+   * @since 4.0
+   * @deprecated As of 4.3 use {@link #createCDODataOutput(ExtendedDataOutput, CDOPackageRegistry, CDOIDProvider, CDORevisionUnchunker)}.
+   */
+  @Deprecated
+  public static CDODataOutput createCDODataOutput(ExtendedDataOutput extendedDataOutputStream, final CDOPackageRegistry packageRegistry,
+      final CDOIDProvider idProvider)
+  {
+    return createCDODataOutput(extendedDataOutputStream, packageRegistry, idProvider, null);
   }
 }

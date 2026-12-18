@@ -82,10 +82,27 @@ public interface CDOBranchManager extends INotifier
   public CDOBranch getBranch(String path);
 
   /**
-   * Passes all branches with IDs in the given range to the given {@link CDOBranchHandler#handleBranch(CDOBranch) branch
-   * handler} and returns the number of handler invocations.
+   * Passes the stored branches with IDs in the given range to the given
+   * {@link CDOBranchHandler#handleBranch(CDOBranch) branch handler} and returns the number of handler invocations.
    * <p>
-   * This is a blocking call.
+   * The lower bound {@code startID} is inclusive. A non-zero {@code endID} is an inclusive upper bound. The special
+   * value {@code endID == 0} means there is no upper bound, so all stored branches with IDs greater than or equal to
+   * {@code startID} are passed to the handler. This special value cannot be used to request the single ID range
+   * {@code [0, 0]}; use {@link #getMainBranch()} to obtain the main branch directly.
+   * <p>
+   * In repositories that support branching, this method enumerates the branch records supplied by the repository's
+   * branch loader. The main branch (ID 0) is not a stored branch record and is not included; use
+   * {@link #getMainBranch()} for it. Stored local branches may have negative IDs and are included when their IDs fall
+   * in the requested range. In repositories without branching support, the handler is invoked once with the main
+   * branch if ID 0 is in the requested range, and is not invoked otherwise.
+   * <p>
+   * No callback ordering is guaranteed. The return value is the number of handler invocations. This is a blocking
+   * call.
+   *
+   * @param startID the inclusive lower bound of the branch ID range
+   * @param endID the inclusive upper bound, or {@code 0} to enumerate from {@code startID} without an upper bound
+   * @param handler the handler to receive each matching branch
+   * @return the number of branches passed to {@code handler}
    */
   public int getBranches(int startID, int endID, CDOBranchHandler handler);
 

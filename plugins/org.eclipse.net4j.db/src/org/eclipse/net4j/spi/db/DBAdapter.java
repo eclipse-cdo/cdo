@@ -1551,8 +1551,7 @@ public abstract class DBAdapter implements IDBAdapter
   @Override
   public boolean isDuplicateKeyException(SQLException ex)
   {
-    String sqlState = ex.getSQLState();
-    return "23001".equals(sqlState);
+    return "23505".equals(ex.getSQLState());
   }
 
   @Override

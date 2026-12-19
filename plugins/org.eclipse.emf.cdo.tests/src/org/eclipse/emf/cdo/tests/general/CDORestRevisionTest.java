@@ -435,8 +435,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
-  // A pre-existing native H2 DBStore race can reject concurrent persistence of the same previously unknown LOB digest.
-  @Skips("H2")
   public void testConcurrentLargeObjectCommitsSurviveStageExpiration() throws Exception
   {
     byte[] content = "rest-concurrent-expiring-lob".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$

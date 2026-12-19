@@ -224,6 +224,7 @@ import java.io.OutputStream;
 import java.text.MessageFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -6391,7 +6392,9 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
     @Override
     public Collection<CDOLob<?>> getLobs()
     {
-      return lobs.values();
+      List<CDOLob<?>> sortedLobs = new ArrayList<>(lobs.values());
+      sortedLobs.sort((first, second) -> Arrays.compareUnsigned(first.getID(), second.getID()));
+      return sortedLobs;
     }
 
     @Override

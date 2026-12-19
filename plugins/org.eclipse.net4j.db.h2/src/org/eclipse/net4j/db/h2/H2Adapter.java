@@ -115,8 +115,7 @@ public class H2Adapter extends DBAdapter
   @Override
   public boolean isDuplicateKeyException(SQLException ex)
   {
-    String sqlState = ex.getSQLState();
-    return "23001".equals(sqlState) || "23505".equals(sqlState);
+    return ex.getErrorCode() == ErrorCode.DUPLICATE_KEY_1 || "23505".equals(ex.getSQLState());
   }
 
   @Override

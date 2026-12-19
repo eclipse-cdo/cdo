@@ -165,14 +165,13 @@ public class MYSQLAdapter extends DBAdapter
   @Override
   public boolean isDuplicateKeyException(SQLException ex)
   {
-    return "23000".equals(ex.getSQLState());
+    return ex.getErrorCode() == 1062;
   }
 
   /**
    * Returns MySQL's backtick identifier delimiter.
    *
    * @return the backtick delimiter
-   *
    * @since 4.5
    */
   @Override

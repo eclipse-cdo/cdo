@@ -43,14 +43,19 @@ import org.eclipse.net4j.util.ConsumerWithException;
 import org.eclipse.net4j.util.HexUtil;
 import org.eclipse.net4j.util.ObjectUtil;
 import org.eclipse.net4j.util.ReflectUtil.ExcludeFromDump;
+import org.eclipse.net4j.util.RunnableWithException;
 import org.eclipse.net4j.util.StringUtil;
 import org.eclipse.net4j.util.collection.Pair;
 import org.eclipse.net4j.util.io.IOUtil;
+import org.eclipse.net4j.util.io.LimitedInputStream;
+import org.eclipse.net4j.util.io.LimitedReader;
 import org.eclipse.net4j.util.lifecycle.Lifecycle;
 import org.eclipse.net4j.util.om.OMPlatform;
 import org.eclipse.net4j.util.om.monitor.OMMonitor;
 import org.eclipse.net4j.util.om.monitor.OMMonitor.Async;
 
+import java.io.FilterInputStream;
+import java.io.FilterReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -61,6 +66,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -1282,46 +1288,36 @@ public class DBStoreTables extends Lifecycle
 
     public void writeBlob(IDBConnection connection, byte[] id, long size, InputStream inputStream) throws IOException
     {
-      IDBPreparedStatement stmt = DBUtil.prepare(sqlWriteBlob, connection, ReuseProbability.MEDIUM);
+      LimitedInputStream payload = new LimitedInputStream(inputStream, size, false);
+      InputStream jdbcPayload = new FilterInputStream(payload)
+      {
+        @Override
+        public void close()
+        {
+          // Keep the bounded payload available for post-insert draining.
+        }
+      };
 
-      try
-      {
-        sqlWriteBlob.binder(stmt) //
-            .bind(HexUtil.bytesToHex(id), size) //
-            .bindParameter(inputStream, (statement, index, stream) -> statement.setBinaryStream(index, stream, (int)size));
-
-        DBUtil.update(stmt, true);
-      }
-      catch (SQLException ex)
-      {
-        throw new DBException(ex);
-      }
-      finally
-      {
-        DBUtil.close(stmt);
-      }
+      insertLob(connection, sqlWriteBlob, stmt -> sqlWriteBlob.binder(stmt) //
+          .bind(HexUtil.bytesToHex(id), size) //
+          .bindParameter(jdbcPayload, (statement, index, stream) -> statement.setBinaryStream(index, stream, (int)size)), () -> drain(payload));
     }
 
     public void writeClob(IDBConnection connection, byte[] id, long size, Reader reader) throws IOException
     {
-      IDBPreparedStatement stmt = DBUtil.prepare(sqlWriteClob, connection, ReuseProbability.MEDIUM);
+      LimitedReader payload = new LimitedReader(reader, size, false);
+      Reader jdbcPayload = new FilterReader(payload)
+      {
+        @Override
+        public void close()
+        {
+          // Keep the bounded payload available for post-insert draining.
+        }
+      };
 
-      try
-      {
-        sqlWriteClob.binder(stmt) //
-            .bind(HexUtil.bytesToHex(id), size) //
-            .bindParameter(reader, (statement, index, input) -> statement.setCharacterStream(index, input, (int)size));
-
-        DBUtil.update(stmt, true);
-      }
-      catch (SQLException ex)
-      {
-        throw new DBException(ex);
-      }
-      finally
-      {
-        DBUtil.close(stmt);
-      }
+      insertLob(connection, sqlWriteClob, stmt -> sqlWriteClob.binder(stmt) //
+          .bind(HexUtil.bytesToHex(id), size) //
+          .bindParameter(jdbcPayload, (statement, index, input) -> statement.setCharacterStream(index, input, (int)size)), () -> drain(payload));
     }
 
     public void resetRefs(Connection connection)
@@ -1416,6 +1412,119 @@ public class DBStoreTables extends Lifecycle
       sqlDeleteOrphans = SQL.deleteFrom(table) //
           .where(refs).eq(SQL.ZERO) //
           .compile(adapter());
+    }
+
+    private void insertLob(IDBConnection connection, SQLStatement sql, ConsumerWithException<IDBPreparedStatement, SQLException> binder,
+        RunnableWithException drain) throws IOException
+    {
+      IDBPreparedStatement stmt = DBUtil.prepare(sql, connection, ReuseProbability.MEDIUM);
+      IDBAdapter adapter = store().getDBAdapter();
+      Savepoint savepoint = null;
+
+      try
+      {
+        binder.accept(stmt);
+
+        if (adapter.isDuplicateKeyTransactionAbort())
+        {
+          savepoint = stmt.getConnection().setSavepoint();
+        }
+
+        try
+        {
+          DBUtil.update(stmt, true);
+        }
+        catch (SQLException ex)
+        {
+          if (!adapter.isDuplicateKeyException(ex))
+          {
+            throw ex;
+          }
+
+          if (savepoint != null)
+          {
+            boolean recoveryFailed = recoverSavepoint(stmt.getConnection(), savepoint, ex);
+            savepoint = null;
+
+            if (recoveryFailed)
+            {
+              throw ex;
+            }
+          }
+
+          // The LOB table has only the digest as a unique key, so this is an already-persisted LOB.
+        }
+
+        if (savepoint != null)
+        {
+          stmt.getConnection().releaseSavepoint(savepoint);
+        }
+
+        drain.run();
+      }
+      catch (SQLException ex)
+      {
+        throw new DBException(ex);
+      }
+      catch (IOException ex)
+      {
+        throw ex;
+      }
+      catch (Exception ex)
+      {
+        throw new IOException(ex);
+      }
+      finally
+      {
+        DBUtil.close(stmt);
+      }
+    }
+
+    private static boolean recoverSavepoint(IDBConnection connection, Savepoint savepoint, SQLException originalException)
+    {
+      boolean recoveryFailed = false;
+
+      try
+      {
+        connection.rollback(savepoint);
+      }
+      catch (SQLException recoveryException)
+      {
+        originalException.addSuppressed(recoveryException);
+        recoveryFailed = true;
+      }
+
+      try
+      {
+        connection.releaseSavepoint(savepoint);
+      }
+      catch (SQLException recoveryException)
+      {
+        originalException.addSuppressed(recoveryException);
+        recoveryFailed = true;
+      }
+
+      return recoveryFailed;
+    }
+
+    private static void drain(InputStream inputStream) throws IOException
+    {
+      byte[] buffer = new byte[8192];
+
+      while (inputStream.read(buffer) != -1)
+      {
+        // Drain buffer by buffer.
+      }
+    }
+
+    private static void drain(Reader reader) throws IOException
+    {
+      char[] buffer = new char[8192];
+
+      while (reader.read(buffer) != -1)
+      {
+        // Drain buffer by buffer.
+      }
     }
 
     public static String tableName()

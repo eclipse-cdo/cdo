@@ -125,6 +125,106 @@ public final class RestDispatcher extends Lifecycle
       "openIdConnectUrl", //$NON-NLS-1$
       "mutualTLS"); //$NON-NLS-1$
 
+  private static final Set<String> NO_QUERY_PARAMETERS = Set.of();
+
+  private static final Set<String> CHANGESET_QUERY_PARAMETERS = Set.of( //
+      "originBranchId", //$NON-NLS-1$
+      "originBranchPath", //$NON-NLS-1$
+      "originTimestamp", //$NON-NLS-1$
+      "destinationBranchId", //$NON-NLS-1$
+      "destinationBranchPath", //$NON-NLS-1$
+      "destinationTimestamp"); //$NON-NLS-1$
+
+  private static final Set<String> NAMESPACE_QUERY_PARAMETERS = Set.of( //
+      "nsURI"); //$NON-NLS-1$
+
+  private static final Set<String> QUERY_QUERY_PARAMETERS = Set.of( //
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "timestamp", //$NON-NLS-1$
+      "includeGraph", //$NON-NLS-1$
+      "depth", //$NON-NLS-1$
+      "referenceDepth", //$NON-NLS-1$
+      "collectionLimit", //$NON-NLS-1$
+      "offset", //$NON-NLS-1$
+      "metadata", //$NON-NLS-1$
+      "features"); //$NON-NLS-1$
+
+  private static final Set<String> RESOURCE_QUERY_PARAMETERS = Set.of( //
+      "branch", //$NON-NLS-1$
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "timestamp", //$NON-NLS-1$
+      "path", //$NON-NLS-1$
+      "depth", //$NON-NLS-1$
+      "referenceDepth", //$NON-NLS-1$
+      "collectionLimit", //$NON-NLS-1$
+      "offset", //$NON-NLS-1$
+      "metadata", //$NON-NLS-1$
+      "features"); //$NON-NLS-1$
+
+  private static final Set<String> LOB_QUERY_PARAMETERS = Set.of( //
+      "branch", //$NON-NLS-1$
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "timestamp", //$NON-NLS-1$
+      "version", //$NON-NLS-1$
+      "index"); //$NON-NLS-1$
+
+  private static final Set<String> OBJECT_COMPARISON_QUERY_PARAMETERS = Set.of( //
+      "originBranchId", //$NON-NLS-1$
+      "originBranchPath", //$NON-NLS-1$
+      "originVersion", //$NON-NLS-1$
+      "destinationBranchId", //$NON-NLS-1$
+      "destinationBranchPath", //$NON-NLS-1$
+      "destinationVersion"); //$NON-NLS-1$
+
+  private static final Set<String> OBJECT_HISTORY_QUERY_PARAMETERS = Set.of( //
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "cursor", //$NON-NLS-1$
+      "limit"); //$NON-NLS-1$
+
+  private static final Set<String> BRANCH_LIST_QUERY_PARAMETERS = Set.of( //
+      "fromId", //$NON-NLS-1$
+      "limit"); //$NON-NLS-1$
+
+  private static final Set<String> TAG_LIST_QUERY_PARAMETERS = Set.of( //
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "offset", //$NON-NLS-1$
+      "limit"); //$NON-NLS-1$
+
+  private static final Set<String> COMMIT_LIST_QUERY_PARAMETERS = Set.of( //
+      "branchId", //$NON-NLS-1$
+      "branchPath", //$NON-NLS-1$
+      "from", //$NON-NLS-1$
+      "before", //$NON-NLS-1$
+      "limit"); //$NON-NLS-1$
+
+  private static final Set<String> COMMIT_BATCH_QUERY_PARAMETERS = Set.of( //
+      "branch", //$NON-NLS-1$
+      "branchId", //$NON-NLS-1$
+      "branchPath"); //$NON-NLS-1$
+
+  private static final Set<String> MERGE_CALCULATION_QUERY_PARAMETERS = Set.copyOf(List.of( //
+      "sourceBranchId", //$NON-NLS-1$
+      "sourceBranchPath", //$NON-NLS-1$
+      "sourceTimestamp", //$NON-NLS-1$
+      "targetBranchId", //$NON-NLS-1$
+      "targetBranchPath", //$NON-NLS-1$
+      "targetTimestamp", //$NON-NLS-1$
+      "baseMode", //$NON-NLS-1$
+      "baseBranchId", //$NON-NLS-1$
+      "baseBranchPath", //$NON-NLS-1$
+      "baseTimestamp", //$NON-NLS-1$
+      "targetBaseBranchId", //$NON-NLS-1$
+      "targetBaseBranchPath", //$NON-NLS-1$
+      "targetBaseTimestamp", //$NON-NLS-1$
+      "sourceBaseBranchId", //$NON-NLS-1$
+      "sourceBaseBranchPath", //$NON-NLS-1$
+      "sourceBaseTimestamp")); //$NON-NLS-1$
+
   private final IRepositoryProvider repositoryProvider;
 
   private final CDORestConfiguration configuration;
@@ -182,7 +282,7 @@ public final class RestDispatcher extends Lifecycle
     if ("/".equals(path) || "/.well-known/cdo-rest".equals(path))
     {
       requireMethod(request, "GET");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       writeDiscovery(response);
       return;
     }
@@ -195,7 +295,7 @@ public final class RestDispatcher extends Lifecycle
     if ((API_ROOT + "/openapi.json").equals(path))
     {
       requireMethod(request, "GET");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       writeOpenAPI(response);
       return;
     }
@@ -209,7 +309,7 @@ public final class RestDispatcher extends Lifecycle
     if (route.isEmpty() || "/capabilities".equals(route))
     {
       requireMethod(request, "GET");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       writeCapabilities(response);
       return;
     }
@@ -217,7 +317,7 @@ public final class RestDispatcher extends Lifecycle
     if ("/repositories".equals(route))
     {
       requireMethod(request, "GET");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       writeRepositories(response);
       return;
     }
@@ -295,7 +395,7 @@ public final class RestDispatcher extends Lifecycle
     if (segments.length == 3)
     {
       requireMethod(request, "GET");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
 
       if (!LifecycleUtil.isActive(repository))
       {
@@ -327,7 +427,7 @@ public final class RestDispatcher extends Lifecycle
 
       requireMethod(request, "POST");
       requireJSON(request);
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       serviceMergeRequest(request, response, repository, alias, userID, permissionManager, "apply".equals(action)); //$NON-NLS-1$
       return;
     }
@@ -342,7 +442,7 @@ public final class RestDispatcher extends Lifecycle
     if ("changesets".equals(resourceRoute) && segments.length == 4)
     {
       requireMethod(request, "GET");
-      validateQuery(query, "originBranchId", "originBranchPath", "originTimestamp", "destinationBranchId", "destinationBranchPath", "destinationTimestamp");
+      validateQuery(query, CHANGESET_QUERY_PARAMETERS);
 
       if (!LifecycleUtil.isActive(repository))
       {
@@ -390,7 +490,7 @@ public final class RestDispatcher extends Lifecycle
 
       if (segments.length == 5 && "packages".equals(RestUtil.decodePathSegment(segments[4])))
       {
-        validateQuery(query, "nsURI");
+        validateQuery(query, NAMESPACE_QUERY_PARAMETERS);
         String nsURI = query.get("nsURI");
         if (nsURI == null || nsURI.isEmpty())
         {
@@ -405,7 +505,7 @@ public final class RestDispatcher extends Lifecycle
           && "package-units".equals(RestUtil.decodePathSegment(segments[4])) //
           && "ecore".equals(RestUtil.decodePathSegment(segments[5])))
       {
-        validateQuery(query, "nsURI");
+        validateQuery(query, NAMESPACE_QUERY_PARAMETERS);
         String nsURI = query.get("nsURI");
         if (nsURI == null || nsURI.isEmpty())
         {
@@ -418,7 +518,7 @@ public final class RestDispatcher extends Lifecycle
 
       if (segments.length == 5 && "package-units".equals(RestUtil.decodePathSegment(segments[4])))
       {
-        validateQuery(query);
+        validateQuery(query, NO_QUERY_PARAMETERS);
         SchemaService.writePackages(response, repository, null);
         return;
       }
@@ -429,8 +529,7 @@ public final class RestDispatcher extends Lifecycle
     if ("queries".equals(resourceRoute) && segments.length == 5)
     {
       requireMethod(request, "POST");
-      validateQuery(query, "branchId", "branchPath", "timestamp", "includeGraph", "depth", "referenceDepth", "collectionLimit", "offset", "metadata",
-          "features");
+      validateQuery(query, QUERY_QUERY_PARAMETERS);
 
       if (!LifecycleUtil.isActive(repository))
       {
@@ -456,8 +555,7 @@ public final class RestDispatcher extends Lifecycle
     if ("resources".equals(resourceRoute))
     {
       requireMethod(request, "GET");
-      validateQuery(query, "branch", "branchId", "branchPath", "timestamp", "path", "depth", "referenceDepth", "collectionLimit", "offset", "metadata",
-          "features");
+      validateQuery(query, RESOURCE_QUERY_PARAMETERS);
       String resourcePath = query.get("path");
       String selectedBranch = resolveReadBranchSelector(repository, query, branchName);
 
@@ -492,7 +590,7 @@ public final class RestDispatcher extends Lifecycle
     if ("commits".equals(resourceRoute) && segments.length == 6 && "lobs".equals(RestUtil.decodePathSegment(segments[4])))
     {
       requireMethod(request, "POST");
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
 
       String kind = RestUtil.decodePathSegment(segments[5]);
       boolean binary = "blob".equals(kind);
@@ -535,7 +633,7 @@ public final class RestDispatcher extends Lifecycle
     if ("objects".equals(resourceRoute) && segments.length == 7 && "lobs".equals(RestUtil.decodePathSegment(segments[5]))) //$NON-NLS-1$
     {
       requireMethod(request, "GET"); //$NON-NLS-1$
-      validateQuery(query, "branch", "branchId", "branchPath", "timestamp", "version", "index"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+      validateQuery(query, LOB_QUERY_PARAMETERS);
 
       if (timeStamp != null && query.containsKey("version")) //$NON-NLS-1$
       {
@@ -570,7 +668,7 @@ public final class RestDispatcher extends Lifecycle
     if ("objects".equals(resourceRoute) && segments.length == 6 && "compare".equals(RestUtil.decodePathSegment(segments[5])))
     {
       requireMethod(request, "GET");
-      validateQuery(query, "originBranchId", "originBranchPath", "originVersion", "destinationBranchId", "destinationBranchPath", "destinationVersion");
+      validateQuery(query, OBJECT_COMPARISON_QUERY_PARAMETERS);
 
       if (timeStamp != null)
       {
@@ -628,7 +726,7 @@ public final class RestDispatcher extends Lifecycle
     if ("objects".equals(resourceRoute) && segments.length == 6 && "history".equals(RestUtil.decodePathSegment(segments[5])))
     {
       requireMethod(request, "GET");
-      validateQuery(query, "branchId", "branchPath", "cursor", "limit");
+      validateQuery(query, OBJECT_HISTORY_QUERY_PARAMETERS);
       CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
 
       int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED //
@@ -658,7 +756,7 @@ public final class RestDispatcher extends Lifecycle
     if ("objects".equals(resourceRoute) && segments.length == 5)
     {
       requireMethod(request, "GET");
-      validateQuery(query, "branch", "branchId", "branchPath", "timestamp", "depth", "referenceDepth", "collectionLimit", "offset", "metadata", "features");
+      validateQuery(query, RESOURCE_QUERY_PARAMETERS);
       CDOID id = RestUtil.parseID(RestUtil.decodePathSegment(segments[4]));
       String selectedBranch = resolveReadBranchSelector(repository, query, branchName);
 
@@ -676,7 +774,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("branches".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
     {
-      validateQuery(query, "fromId", "limit");
+      validateQuery(query, BRANCH_LIST_QUERY_PARAMETERS);
 
       int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED //
           ? MAX_HISTORY_LIMIT //
@@ -733,7 +831,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("branches".equals(resourceRoute) && segments.length == 6)
     {
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       String lookup = RestUtil.decodePathSegment(segments[4]);
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
@@ -798,7 +896,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("tags".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
     {
-      validateQuery(query, "branchId", "branchPath", "offset", "limit");
+      validateQuery(query, TAG_LIST_QUERY_PARAMETERS);
 
       int maxLimit = configuration.getMaxCollectionLimit() == CDORestConfiguration.UNLIMITED //
           ? MAX_HISTORY_LIMIT //
@@ -856,7 +954,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("tags".equals(resourceRoute) && segments.length == 5)
     {
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       String tagName = RestUtil.decodePathSegment(segments[4]);
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, null, null, userID, permissionManager))
@@ -901,7 +999,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("commits".equals(resourceRoute) && segments.length == 4 && "GET".equals(request.getMethod()))
     {
-      validateQuery(query, "branchId", "branchPath", "from", "before", "limit");
+      validateQuery(query, COMMIT_LIST_QUERY_PARAMETERS);
       Long from = RestUtil.parseLong(query.get("from"), "from", 400);
       Long before = RestUtil.parseLong(query.get("before"), "before", 400);
 
@@ -929,7 +1027,7 @@ public final class RestDispatcher extends Lifecycle
 
     if ("commits".equals(resourceRoute) && segments.length == 5 && "GET".equals(request.getMethod()))
     {
-      validateQuery(query);
+      validateQuery(query, NO_QUERY_PARAMETERS);
       long commitTime = RestUtil.parseLong(RestUtil.decodePathSegment(segments[4]), "commitTime", 400);
 
       try (RepositoryRequestContext context = openRequestContext(repository, alias, branchName, null, userID, permissionManager))
@@ -947,7 +1045,7 @@ public final class RestDispatcher extends Lifecycle
     if ("commits".equals(resourceRoute) && segments.length == 4)
     {
       requireMethod(request, "POST");
-      validateQuery(query, "branch", "branchId", "branchPath");
+      validateQuery(query, COMMIT_BATCH_QUERY_PARAMETERS);
       requireJSON(request);
 
       if (timeStamp != null)
@@ -1160,9 +1258,7 @@ public final class RestDispatcher extends Lifecycle
   private void serviceMergeCalculation(CDORestRequest request, CDORestResponse response, IRepository repository, String alias, Map<String, String> query,
       String userID, IPermissionManager permissionManager) throws IOException
   {
-    validateQuery(query, "sourceBranchId", "sourceBranchPath", "sourceTimestamp", "targetBranchId", "targetBranchPath", "targetTimestamp", "baseMode",
-        "baseBranchId", "baseBranchPath", "baseTimestamp", "targetBaseBranchId", "targetBaseBranchPath", "targetBaseTimestamp", "sourceBaseBranchId",
-        "sourceBaseBranchPath", "sourceBaseTimestamp"); //$NON-NLS-1$ //$NON-NLS-2$
+    validateQuery(query, MERGE_CALCULATION_QUERY_PARAMETERS);
 
     if (!LifecycleUtil.isActive(repository))
     {
@@ -2424,22 +2520,11 @@ public final class RestDispatcher extends Lifecycle
     }
   }
 
-  private static void validateQuery(Map<String, String> query, String... allowed)
+  private static void validateQuery(Map<String, String> query, Set<String> allowed)
   {
     for (String name : query.keySet())
     {
-      boolean found = false;
-
-      for (String candidate : allowed)
-      {
-        if (candidate.equals(name))
-        {
-          found = true;
-          break;
-        }
-      }
-
-      if (!found)
+      if (!allowed.contains(name))
       {
         throw new CDORestException(400, "unknown-parameter", "The query parameter '" + name + "' is not supported by this endpoint.");
       }

@@ -43,6 +43,7 @@ import org.eclipse.emf.cdo.tests.config.impl.ConfigTest.CleanRepositoriesBefore;
 import org.eclipse.emf.cdo.tests.config.impl.RepositoryConfig;
 import org.eclipse.emf.cdo.tests.model1.Category;
 import org.eclipse.emf.cdo.tests.model1.Product1;
+import org.eclipse.emf.cdo.tests.util.RestJSONTestUtil;
 import org.eclipse.emf.cdo.transaction.CDOTransaction;
 import org.eclipse.emf.cdo.util.CDOUtil;
 
@@ -243,7 +244,7 @@ public class CDORestSecurityIntegrationTest extends AbstractCDOTest
 
         TestResponse firstRESTRead = activeRESTRead.get(10, TimeUnit.SECONDS);
         assertEquals(firstRESTRead.body(), 200, firstRESTRead.status);
-        assertTrue(firstRESTRead.body().contains("\"permission\":\"READ\"")); //$NON-NLS-1$
+        assertEquals("READ", permission(firstRESTRead.body())); //$NON-NLS-1$
       }
       finally
       {
@@ -255,7 +256,7 @@ public class CDORestSecurityIntegrationTest extends AbstractCDOTest
 
       TestResponse retainedRESTRead = readObject(service, productID);
       assertEquals(retainedRESTRead.body(), 200, retainedRESTRead.status);
-      assertTrue(retainedRESTRead.body().contains("\"permission\":\"READ\"")); //$NON-NLS-1$
+      assertEquals("READ", permission(retainedRESTRead.body())); //$NON-NLS-1$
       assertEquals("The REST identity must retain the same permission cache after the CDO session closes", 1, permissionCacheCreator.generations.get());
       assertSame(cache, permissionCacheCreator.cache);
 
@@ -319,6 +320,14 @@ public class CDORestSecurityIntegrationTest extends AbstractCDOTest
     TestResponse response = new TestResponse();
     service.service(request, response);
     return response;
+  }
+
+  private static String permission(String json) throws IOException
+  {
+    Map<String, Object> document = RestJSONTestUtil.readDocument(json);
+    Map<?, ?> object = (Map<?, ?>)((List<?>)document.get("$objects")).get(0); //$NON-NLS-1$
+    Map<?, ?> metadata = (Map<?, ?>)object.get("$meta"); //$NON-NLS-1$
+    return (String)metadata.get("permission"); //$NON-NLS-1$
   }
 
   /**

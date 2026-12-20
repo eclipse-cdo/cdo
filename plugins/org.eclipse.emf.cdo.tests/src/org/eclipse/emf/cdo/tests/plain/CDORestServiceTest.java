@@ -27,6 +27,7 @@ import org.eclipse.emf.cdo.server.spi.rest.ServletPrincipalAuthenticator;
 import org.eclipse.emf.cdo.server.spi.rest.StaticBearerTokenAuthenticator;
 import org.eclipse.emf.cdo.spi.server.RepositoryFactory;
 import org.eclipse.emf.cdo.tests.config.impl.PlainTest;
+import org.eclipse.emf.cdo.tests.util.RestJSONTestUtil;
 
 import org.eclipse.net4j.util.collection.Tree;
 import org.eclipse.net4j.util.container.ContainerUtil;
@@ -187,36 +188,47 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse discovery = invoke(service, "GET", "/.well-known/cdo-rest", null, null);
     assertEquals(200, discovery.status);
-    assertTrue(discovery.body().contains("\"preferredVersion\":\"1.1.0\"")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"effectiveLimits\":\"/api/cdo/v1/capabilities\"")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"authentication\":true")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"authorization\":true")); //$NON-NLS-1$
-    assertTrue(discovery.body().contains("\"historicalRead\":false")); //$NON-NLS-1$
-    assertFalse(discovery.body().contains("\"status\"")); //$NON-NLS-1$
-    assertFalse(discovery.body().contains("\"experimental\"")); //$NON-NLS-1$
+    Map<String, Object> discoveryDocument = RestJSONTestUtil.readDocument(discovery.body());
+    assertEquals("1.1.0", discoveryDocument.get("preferredVersion")); //$NON-NLS-1$
+    Map<?, ?> discoveryCapabilities = (Map<?, ?>)discoveryDocument.get("capabilities"); //$NON-NLS-1$
+    assertEquals("/api/cdo/v1/capabilities", discoveryCapabilities.get("effectiveLimits")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, discoveryCapabilities.get("authentication")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, discoveryCapabilities.get("authorization")); //$NON-NLS-1$
+    assertEquals(Boolean.FALSE, discoveryCapabilities.get("historicalRead")); //$NON-NLS-1$
+    assertFalse(discoveryDocument.containsKey("status")); //$NON-NLS-1$
+    assertFalse(discoveryDocument.containsKey("experimental")); //$NON-NLS-1$
 
     TestResponse openAPI = invoke(service, "GET", "/api/cdo/v1/openapi.json", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(200, openAPI.status);
-    assertFalse(openAPI.body().contains("\"experimental\"")); //$NON-NLS-1$
-    assertFalse(openAPI.body().contains("\"const\": \"experimental\"")); //$NON-NLS-1$
-    assertTrue(openAPI.body().contains("\"type\": [\"boolean\", \"null\"]")); //$NON-NLS-1$
+    Map<String, Object> openAPIDocument = RestJSONTestUtil.readDocument(openAPI.body());
+    assertFalse(RestJSONTestUtil.containsField(openAPIDocument, "experimental")); //$NON-NLS-1$
+    assertFalse(RestJSONTestUtil.containsValue(openAPIDocument, "experimental")); //$NON-NLS-1$
+    Map<?, ?> components = (Map<?, ?>)openAPIDocument.get("components"); //$NON-NLS-1$
+    Map<?, ?> schemas = (Map<?, ?>)components.get("schemas"); //$NON-NLS-1$
+    Map<?, ?> capabilitiesSchema = (Map<?, ?>)schemas.get("Capabilities"); //$NON-NLS-1$
+    Map<?, ?> capabilityProperties = (Map<?, ?>)capabilitiesSchema.get("properties"); //$NON-NLS-1$
+    Map<?, ?> historicalRead = (Map<?, ?>)capabilityProperties.get("historicalRead"); //$NON-NLS-1$
+    assertEquals(List.of("boolean", "null"), historicalRead.get("type")); //$NON-NLS-1$
 
     TestResponse capabilities = invoke(service, "GET", "/api/cdo/v1/capabilities", null, null);
     assertEquals(200, capabilities.status);
-    assertFalse(capabilities.body().contains("\"experimental\"")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"resourceCreation\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"containedSubgraphDeletion\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"authentication\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"authorization\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"limits\":{\"maxRequestBytes\":1048576")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"maxOperations\":1000")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"defaultCollectionLimit\":9")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"maxCollectionLimit\":9")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"repositoryEnumeration\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"largeObjectTransfers\":true")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"queries\":{\"resources\":true,\"instances\":true,\"xrefs\":true}")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"historicalRead\":false")); //$NON-NLS-1$
-    assertFalse(capabilities.body().contains("trustedAccess")); //$NON-NLS-1$
+    Map<String, Object> capabilitiesDocument = RestJSONTestUtil.readDocument(capabilities.body());
+    assertFalse(capabilitiesDocument.containsKey("experimental")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("resourceCreation")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("containedSubgraphDeletion")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("authentication")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("authorization")); //$NON-NLS-1$
+    Map<?, ?> limits = (Map<?, ?>)capabilitiesDocument.get("limits"); //$NON-NLS-1$
+    assertEquals(1_048_576, limits.get("maxRequestBytes")); //$NON-NLS-1$
+    assertEquals(1_000, limits.get("maxOperations")); //$NON-NLS-1$
+    assertEquals(9, limits.get("defaultCollectionLimit")); //$NON-NLS-1$
+    assertEquals(9, limits.get("maxCollectionLimit")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("repositoryEnumeration")); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, capabilitiesDocument.get("largeObjectTransfers")); //$NON-NLS-1$
+    Map<?, ?> queries = (Map<?, ?>)capabilitiesDocument.get("queries"); //$NON-NLS-1$
+    assertEquals(Map.of("resources", true, "instances", true, "xrefs", true), queries); //$NON-NLS-1$
+    assertEquals(Boolean.FALSE, capabilitiesDocument.get("historicalRead")); //$NON-NLS-1$
+    assertFalse(capabilitiesDocument.containsKey("trustedAccess")); //$NON-NLS-1$
   }
 
   public void testConfigurationOverridesAndHeaderMetadata() throws Exception
@@ -236,14 +248,17 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse capabilities = invoke(service, "GET", "/api/cdo/v1/capabilities", null, null);
     assertEquals(200, capabilities.status);
-    assertTrue(capabilities.body().contains("\"limits\":{")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"maxOperations\":7")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"maxPathLength\":-1")); //$NON-NLS-1$
-    assertTrue(capabilities.body().contains("\"maxGraphObjects\":-1")); //$NON-NLS-1$
+    Map<String, Object> capabilitiesDocument = RestJSONTestUtil.readDocument(capabilities.body());
+    Map<?, ?> limits = (Map<?, ?>)capabilitiesDocument.get("limits"); //$NON-NLS-1$
+    assertEquals(7, limits.get("maxOperations")); //$NON-NLS-1$
+    assertEquals(-1, limits.get("maxPathLength")); //$NON-NLS-1$
+    assertEquals(-1, limits.get("maxGraphObjects")); //$NON-NLS-1$
 
     TestResponse otherCapabilities = invoke(otherService, "GET", "/api/cdo/v1/capabilities", null, null);
     assertEquals(200, otherCapabilities.status);
-    assertTrue(otherCapabilities.body().contains("\"maxOperations\":3")); //$NON-NLS-1$
+    Map<String, Object> otherCapabilitiesDocument = RestJSONTestUtil.readDocument(otherCapabilities.body());
+    Map<?, ?> otherLimits = (Map<?, ?>)otherCapabilitiesDocument.get("limits"); //$NON-NLS-1$
+    assertEquals(3, otherLimits.get("maxOperations")); //$NON-NLS-1$
 
     TestResponse unlimitedPath = invoke(service, "GET", "/" + "x".repeat(8192), null, null);
     assertEquals(404, unlimitedPath.status);
@@ -254,6 +269,7 @@ public class CDORestServiceTest extends PlainTest
 
     CDORestRequest request = new CDORestRequest("GET", "/", null, null, null, Map.of("X-Token", List.of("one", "two")));
     assertEquals(List.of("one", "two"), request.getHeaderValues("x-token")); //$NON-NLS-1$
+
     try
     {
       request.getHeaders().get("X-Token").add("three"); //$NON-NLS-1$
@@ -324,7 +340,7 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse repositories = invoke(service, "GET", "/api/cdo/v1/repositories", null, null);
     assertEquals(200, repositories.status);
-    assertTrue(repositories.body().contains("\"repositories\":[]")); //$NON-NLS-1$
+    assertEquals(List.of(), RestJSONTestUtil.readDocument(repositories.body()).get("repositories")); //$NON-NLS-1$
   }
 
   public void testUnknownRepositoryAndInvalidQuery() throws Exception
@@ -357,11 +373,12 @@ public class CDORestServiceTest extends PlainTest
 
     assertEquals(200, response.status);
     assertTrue(response.headers.get("Content-Type").startsWith("application/vnd.oai.openapi+json")); //$NON-NLS-1$
-    assertTrue(response.body().matches("(?s).*\"openapi\"\\s*:\\s*\"3\\.1\\.0\".*")); //$NON-NLS-1$
-    assertTrue(response.body().contains("/api/cdo/v1/repositories/{repository}/objects/{objectId}")); //$NON-NLS-1$
-    assertTrue(response.body().contains("x-cdo-repository-authentication")); //$NON-NLS-1$
-    assertTrue(response.body().contains("securitySchemes")); //$NON-NLS-1$
-    assertFalse(response.body().contains("\"security\":[")); //$NON-NLS-1$
+    Map<String, Object> openAPIDocument = RestJSONTestUtil.readDocument(response.body());
+    assertEquals("3.1.0", openAPIDocument.get("openapi")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(((Map<?, ?>)openAPIDocument.get("paths")).containsKey("/api/cdo/v1/repositories/{repository}/objects/{objectId}")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(openAPIDocument.containsKey("x-cdo-repository-authentication")); //$NON-NLS-1$
+    assertTrue(((Map<?, ?>)openAPIDocument.get("components")).containsKey("securitySchemes")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertFalse(openAPIDocument.containsKey("security")); //$NON-NLS-1$
   }
 
   public void testRepositoryAuthenticationIsPerRequestAndDoesNotProtectDiscovery() throws Exception
@@ -429,7 +446,7 @@ public class CDORestServiceTest extends PlainTest
 
     TestResponse repositoryInfo = invoke(service, "GET", "/api/cdo/v1/repositories/test", null, null, Map.of("Authorization", List.of("Bearer accept")));
     assertEquals(503, repositoryInfo.status);
-    assertTrue(repositoryInfo.body().contains("\"code\":\"repository-unavailable\"")); //$NON-NLS-1$
+    assertEquals("repository-unavailable", RestJSONTestUtil.readDocument(repositoryInfo.body()).get("code")); //$NON-NLS-1$
     assertEquals(3, authenticationCalls.get());
 
     TestResponse systemIdentity = invoke(service, "GET", "/api/cdo/v1/repositories/test/unknown", null, null,
@@ -446,11 +463,14 @@ public class CDORestServiceTest extends PlainTest
     TestResponse openAPI = invoke(service, "GET", "/api/cdo/v1/openapi.json", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(200, openAPI.status);
     assertEquals(6, authenticationCalls.get());
-    assertTrue(openAPI.body().contains("\"test\":{\"authenticationConfigured\":true")); //$NON-NLS-1$
-    assertTrue(openAPI.body().contains("\"securitySchemeName\":\"TestBearer\"")); //$NON-NLS-1$
-    assertTrue(openAPI.body().contains("\"scheme\":\"bearer\"")); //$NON-NLS-1$
-    assertFalse(openAPI.body().contains("\"flows\"")); //$NON-NLS-1$
-    assertFalse(openAPI.body().contains("never-disclose-rest-secret")); //$NON-NLS-1$
+    Map<String, Object> openAPIDocument = RestJSONTestUtil.readDocument(openAPI.body());
+    Map<?, ?> repositoryAuthentication = (Map<?, ?>)openAPIDocument.get("x-cdo-repository-authentication"); //$NON-NLS-1$
+    Map<?, ?> testAuthentication = (Map<?, ?>)repositoryAuthentication.get("test"); //$NON-NLS-1$
+    assertEquals(Boolean.TRUE, testAuthentication.get("authenticationConfigured")); //$NON-NLS-1$
+    assertEquals("TestBearer", testAuthentication.get("securitySchemeName")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals("bearer", ((Map<?, ?>)testAuthentication.get("securityScheme")).get("scheme")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertFalse(testAuthentication.containsKey("flows")); //$NON-NLS-1$
+    assertFalse(RestJSONTestUtil.containsValue(openAPIDocument, "never-disclose-rest-secret")); //$NON-NLS-1$
   }
 
   public void testBuiltInBearerAndServletPrincipalAuthenticators() throws Exception

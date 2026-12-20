@@ -36,6 +36,7 @@ import org.eclipse.emf.cdo.spi.server.PooledViews;
 import org.eclipse.emf.cdo.spi.server.RepositoryConfigurator;
 import org.eclipse.emf.cdo.spi.server.RepositoryFactory;
 import org.eclipse.emf.cdo.tests.config.impl.PlainTest;
+import org.eclipse.emf.cdo.tests.util.RestJSONTestUtil;
 
 import org.eclipse.net4j.util.container.ContainerEventAdapter;
 import org.eclipse.net4j.util.container.ContainerUtil;
@@ -73,6 +74,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * Exercises repository-provider enumeration and shared REST service provisioning through plain Java configuration.
@@ -598,9 +600,9 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> listing = get(port, "/shared/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, listing.statusCode());
-      assertTrue(listing.body().contains("\"name\":\"alpha\"")); //$NON-NLS-1$
-      assertTrue(listing.body().contains("\"name\":\"beta\"")); //$NON-NLS-1$
-      assertFalse(listing.body().contains("\"name\":\"ordinary\"")); //$NON-NLS-1$
+      List<?> repositories = (List<?>)RestJSONTestUtil.readDocument(listing.body()).get("repositories"); //$NON-NLS-1$
+      Set<String> repositoryNames = repositories.stream().map(entry -> (String)((Map<?, ?>)entry).get("name")).collect(Collectors.toSet()); //$NON-NLS-1$
+      assertEquals(Set.of("alpha", "beta"), repositoryNames); //$NON-NLS-1$
 
       HttpResponse<String> alphaRoot = get(port, "/shared/api/cdo/v1/repositories/alpha/resources?path=/"); //$NON-NLS-1$
       HttpResponse<String> betaRoot = get(port, "/shared/api/cdo/v1/repositories/beta/resources?path=/"); //$NON-NLS-1$
@@ -631,7 +633,7 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> emptyListing = get(port, "/shared/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, emptyListing.statusCode());
-      assertTrue(emptyListing.body().contains("\"repositories\":[]")); //$NON-NLS-1$
+      assertEquals(List.of(), RestJSONTestUtil.readDocument(emptyListing.body()).get("repositories")); //$NON-NLS-1$
     }
     finally
     {
@@ -668,9 +670,9 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> listing = get(port, "/duplicate/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, listing.statusCode());
-      String aliasName = "\"name\":\"shared-alias\""; //$NON-NLS-1$
-      assertTrue(listing.body().contains(aliasName));
-      assertEquals(listing.body().indexOf(aliasName), listing.body().lastIndexOf(aliasName));
+      List<?> repositories = (List<?>)RestJSONTestUtil.readDocument(listing.body()).get("repositories"); //$NON-NLS-1$
+      assertEquals(1, repositories.size());
+      assertEquals("shared-alias", ((Map<?, ?>)repositories.get(0)).get("name")); //$NON-NLS-1$
     }
     finally
     {
@@ -738,7 +740,7 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> listing = get(port, "/concurrent/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, listing.statusCode());
-      assertTrue(listing.body().contains("\"repositories\":[]")); //$NON-NLS-1$
+      assertEquals(List.of(), RestJSONTestUtil.readDocument(listing.body()).get("repositories")); //$NON-NLS-1$
       HttpResponse<String> removed = get(port, "/concurrent/api/cdo/v1/repositories/first/resources?path=/"); //$NON-NLS-1$
       assertEquals(404, removed.statusCode());
     }
@@ -787,8 +789,8 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> listing = get(port, "/conflict/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, listing.statusCode());
-      assertTrue(listing.body().contains("\"name\":\"first\"")); //$NON-NLS-1$
-      assertFalse(listing.body().contains("\"name\":\"second\"")); //$NON-NLS-1$
+      List<?> repositories = (List<?>)RestJSONTestUtil.readDocument(listing.body()).get("repositories"); //$NON-NLS-1$
+      assertEquals(List.of("first"), repositories.stream().map(repository -> ((Map<?, ?>)repository).get("name")).collect(Collectors.toList())); //$NON-NLS-1$
     }
     finally
     {
@@ -815,18 +817,20 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> listing = get(port, "/single/api/cdo/v1/repositories"); //$NON-NLS-1$
       assertEquals(200, listing.statusCode());
-      assertTrue(listing.body().contains("\"name\":\"single\"")); //$NON-NLS-1$
+      List<?> repositories = (List<?>)RestJSONTestUtil.readDocument(listing.body()).get("repositories"); //$NON-NLS-1$
+      assertEquals("single", ((Map<?, ?>)repositories.get(0)).get("name")); //$NON-NLS-1$
 
       HttpResponse<String> root = get(port, "/single/api/cdo/v1/repositories/single/resources?path=/"); //$NON-NLS-1$
       assertEquals(200, root.statusCode());
-      assertFalse(root.body().contains("\"nextOffset\"")); //$NON-NLS-1$
+      assertFalse(RestJSONTestUtil.readDocument(root.body()).containsKey("nextOffset")); //$NON-NLS-1$
 
       HttpResponse<String> capabilities = get(port, "/single/api/cdo/v1/capabilities"); //$NON-NLS-1$
       assertEquals(200, capabilities.statusCode());
-      assertTrue(capabilities.body().contains("\"limits\":{")); //$NON-NLS-1$
-      assertTrue(capabilities.body().contains("\"maxOperations\":7")); //$NON-NLS-1$
-      assertTrue(capabilities.body().contains("\"defaultCollectionLimit\":-1")); //$NON-NLS-1$
-      assertTrue(capabilities.body().contains("\"maxCollectionLimit\":-1")); //$NON-NLS-1$
+      Map<String, Object> capabilitiesDocument = RestJSONTestUtil.readDocument(capabilities.body());
+      Map<?, ?> limits = (Map<?, ?>)capabilitiesDocument.get("limits"); //$NON-NLS-1$
+      assertEquals(7, limits.get("maxOperations")); //$NON-NLS-1$
+      assertEquals(-1, limits.get("defaultCollectionLimit")); //$NON-NLS-1$
+      assertEquals(-1, limits.get("maxCollectionLimit")); //$NON-NLS-1$
     }
     finally
     {
@@ -862,8 +866,10 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> openAPI = get(port, "/bearer/api/cdo/v1/openapi.json"); //$NON-NLS-1$
       assertEquals(200, openAPI.statusCode());
-      assertTrue(openAPI.body().contains("\"protected-alias\":{\"authenticationConfigured\":true")); //$NON-NLS-1$
-      assertFalse(openAPI.body().contains("configured-token")); //$NON-NLS-1$
+      Map<?, ?> authentication = (Map<?, ?>)RestJSONTestUtil.readDocument(openAPI.body()).get("x-cdo-repository-authentication"); //$NON-NLS-1$
+      Map<?, ?> protectedAlias = (Map<?, ?>)authentication.get("protected-alias"); //$NON-NLS-1$
+      assertEquals(Boolean.TRUE, protectedAlias.get("authenticationConfigured")); //$NON-NLS-1$
+      assertFalse(RestJSONTestUtil.containsValue(authentication, "configured-token")); //$NON-NLS-1$
     }
     finally
     {
@@ -940,12 +946,13 @@ public class CDORestProvisioningTest extends PlainTest
 
       TestResponse discovery = invoke(service, "GET", "/.well-known/cdo-rest", null, null); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(200, discovery.status);
-      assertTrue(discovery.body().contains("\"historicalRead\":null")); //$NON-NLS-1$
+      assertNull(RestJSONTestUtil.readDocument(discovery.body()).get("historicalRead")); //$NON-NLS-1$
 
       TestResponse capabilities = invoke(service, "GET", "/api/cdo/v1/capabilities", null, null); //$NON-NLS-1$
       assertEquals(200, capabilities.status);
-      assertTrue(capabilities.body().contains("\"repositoryEnumeration\":false")); //$NON-NLS-1$
-      assertTrue(capabilities.body().contains("\"historicalRead\":null")); //$NON-NLS-1$
+      Map<String, Object> capabilitiesDocument = RestJSONTestUtil.readDocument(capabilities.body());
+      assertEquals(Boolean.FALSE, capabilitiesDocument.get("repositoryEnumeration")); //$NON-NLS-1$
+      assertNull(capabilitiesDocument.get("historicalRead")); //$NON-NLS-1$
 
       TestResponse listing = invoke(service, "GET", "/api/cdo/v1/repositories", null, null); //$NON-NLS-1$
       assertEquals(501, listing.status);
@@ -999,11 +1006,13 @@ public class CDORestProvisioningTest extends PlainTest
 
       HttpResponse<String> discovery = get(port, "/historical-capability/.well-known/cdo-rest"); //$NON-NLS-1$
       assertEquals(200, discovery.statusCode());
-      assertTrue(discovery.body().contains("\"historicalRead\":true")); //$NON-NLS-1$
+      Map<String, Object> discoveryDocument = RestJSONTestUtil.readDocument(discovery.body());
+      Map<?, ?> discoveryCapabilities = (Map<?, ?>)discoveryDocument.get("capabilities"); //$NON-NLS-1$
+      assertEquals(Boolean.TRUE, discoveryCapabilities.get("historicalRead")); //$NON-NLS-1$
 
       HttpResponse<String> capabilities = get(port, "/historical-capability/api/cdo/v1/capabilities"); //$NON-NLS-1$
       assertEquals(200, capabilities.statusCode());
-      assertTrue(capabilities.body().contains("\"historicalRead\":true")); //$NON-NLS-1$
+      assertEquals(Boolean.TRUE, RestJSONTestUtil.readDocument(capabilities.body()).get("historicalRead")); //$NON-NLS-1$
     }
     finally
     {
@@ -1181,7 +1190,7 @@ public class CDORestProvisioningTest extends PlainTest
       activeRepository.set(null);
       TestResponse noAliases = invoke(service, "GET", "/api/cdo/v1/repositories", null, null); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(200, noAliases.status);
-      assertTrue(noAliases.body().contains("\"repositories\":[]")); //$NON-NLS-1$
+      assertEquals(List.of(), RestJSONTestUtil.readDocument(noAliases.body()).get("repositories")); //$NON-NLS-1$
 
       TestResponse unknownAlias = invoke(service, "GET", "/api/cdo/v1/repositories/shutdown/resources", "path=/", null); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(404, unknownAlias.status);

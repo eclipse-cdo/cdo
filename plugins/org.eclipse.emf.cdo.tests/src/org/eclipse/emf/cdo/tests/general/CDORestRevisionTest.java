@@ -875,18 +875,20 @@ public class CDORestRevisionTest extends AbstractCDOTest
   {
     TestResponse branches = invoke(service(), "GET", "/api/cdo/v1/repositories/test/branches", null, null); //$NON-NLS-1$
     assertEquals(branches.body(), 200, branches.status);
-    assertTrue(branches.body().contains("\"branches\"")); //$NON-NLS-1$
-    assertTrue(branches.body().contains("\"path\":\"MAIN\"")); //$NON-NLS-1$
+    Map<String, Object> branchesDocument = readJSONDocument(branches.body());
+    assertTrue(branchesDocument.containsKey("branches")); //$NON-NLS-1$
+    List<?> branchEntries = (List<?>)branchesDocument.get("branches"); //$NON-NLS-1$
+    assertEquals("MAIN", ((Map<?, ?>)branchEntries.get(0)).get("path")); //$NON-NLS-1$
 
     TestResponse mainBranch = invoke(service(), "GET", "/api/cdo/v1/repositories/test/branches/by-id/0", null, null); //$NON-NLS-1$
     assertEquals(mainBranch.body(), 200, mainBranch.status);
-    assertTrue(mainBranch.body().contains("\"main\":true")); //$NON-NLS-1$
-    assertTrue(mainBranch.body().contains("\"head\":\"HEAD\"")); //$NON-NLS-1$
-    assertFalse(mainBranch.body().contains("\"head\":-1")); //$NON-NLS-1$
+    Map<String, Object> mainBranchDocument = readJSONDocument(mainBranch.body());
+    assertEquals(Boolean.TRUE, mainBranchDocument.get("main")); //$NON-NLS-1$
+    assertEquals("HEAD", mainBranchDocument.get("head")); //$NON-NLS-1$
 
     TestResponse tags = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/tags", "branchPath=MAIN&limit=5", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(tags.body(), 200, tags.status);
-    assertTrue(tags.body().contains("\"tags\"")); //$NON-NLS-1$
+    assertTrue(readJSONDocument(tags.body()).containsKey("tags")); //$NON-NLS-1$
 
     TestResponse adminOperation = invoke(service(), "POST", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
         "{\"name\":\"rest-branch\",\"baseBranch\":\"MAIN\",\"baseTimestamp\":0}", "application/json"); //$NON-NLS-1$
@@ -928,8 +930,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
       TestResponse emptyPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
           "fromId=" + deletedFirst.getID() + "&limit=2", null, null); //$NON-NLS-1$
       assertEquals(emptyPage.body(), 200, emptyPage.status);
-      assertTrue(emptyPage.body().contains("\"branches\":[]")); //$NON-NLS-1$
-      assertTrue(emptyPage.body().contains("\"nextFromId\":" + live.getID())); //$NON-NLS-1$
+      Map<String, Object> emptyPageDocument = readJSONDocument(emptyPage.body());
+      assertEquals(List.of(), emptyPageDocument.get("branches")); //$NON-NLS-1$
+      assertEquals(live.getID(), ((Number)emptyPageDocument.get("nextFromId")).longValue()); //$NON-NLS-1$
 
       Set<Integer> actualIDs = new HashSet<>();
       int fromID = 0;

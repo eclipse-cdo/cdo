@@ -85,7 +85,7 @@ public final class BranchService
 
     if (nextFromID != null)
     {
-      json.writeNumberField("nextFromID", nextFromID.longValue()); //$NON-NLS-1$
+      json.writeNumberField("nextFromId", nextFromID.longValue()); //$NON-NLS-1$
     }
 
     json.writeEndObject();
@@ -147,6 +147,50 @@ public final class BranchService
   }
 
   /**
+   * Writes the canonical branch identity shared by API 1.1 response DTOs.
+   *
+   * @param json the JSON generator
+   * @param branch the branch to serialize
+   * @throws IOException if the response cannot be written
+   */
+  public static void writeBranchIdentity(JsonGenerator json, CDOBranch branch) throws IOException
+  {
+    writeBranchValue(json, "branch", branch); //$NON-NLS-1$
+  }
+
+  /**
+   * Writes a canonical branch identity under the supplied property name.
+   *
+   * @param json the JSON generator
+   * @param fieldName the property name
+   * @param branch the branch to serialize
+   * @throws IOException if the response cannot be written
+   */
+  public static void writeBranchValue(JsonGenerator json, String fieldName, CDOBranch branch) throws IOException
+  {
+    json.writeObjectFieldStart(fieldName);
+    json.writeNumberField("id", branch.getID()); //$NON-NLS-1$
+    json.writeStringField("name", branch.getName()); //$NON-NLS-1$
+    json.writeStringField("path", branch.getPathName()); //$NON-NLS-1$
+    json.writeEndObject();
+  }
+
+  /**
+   * Writes the canonical branch-point DTO used by API 1.1 identities and results.
+   *
+   * @param json the JSON generator
+   * @param branchPoint the branch point to serialize
+   * @throws IOException if the response cannot be written
+   */
+  public static void writeBranchPoint(JsonGenerator json, CDOBranchPoint branchPoint) throws IOException
+  {
+    json.writeStartObject();
+    writeBranchIdentity(json, branchPoint.getBranch());
+    json.writeNumberField("timestamp", branchPoint.getTimeStamp()); //$NON-NLS-1$
+    json.writeEndObject();
+  }
+
+  /**
    * Requires a branch lookup to resolve to a live branch.
    *
    * @param branch the branch lookup result
@@ -200,7 +244,7 @@ public final class BranchService
     json.writeBooleanField("main", branch.isMainBranch()); //$NON-NLS-1$
     json.writeBooleanField("local", branch.isLocal()); //$NON-NLS-1$
     json.writeStringField("head", "HEAD"); //$NON-NLS-1$
-  
+
     if (repository.isSupportingAudits())
     {
       long headTimestamp = repository.getCommitInfoManager().getLastCommitOfBranch(branch, true);
@@ -217,13 +261,16 @@ public final class BranchService
     {
       json.writeNullField("headTimestamp"); //$NON-NLS-1$
     }
-  
+
     if (!branch.isMainBranch())
     {
       CDOBranchPoint base = branch.getBase();
       json.writeObjectFieldStart("base"); //$NON-NLS-1$
-      json.writeNumberField("branchID", base.getBranch().getID()); //$NON-NLS-1$
-      json.writeStringField("branch", base.getBranch().getPathName()); //$NON-NLS-1$
+      json.writeObjectFieldStart("branch"); //$NON-NLS-1$
+      json.writeNumberField("id", base.getBranch().getID()); //$NON-NLS-1$
+      json.writeStringField("name", base.getBranch().getName()); //$NON-NLS-1$
+      json.writeStringField("path", base.getBranch().getPathName()); //$NON-NLS-1$
+      json.writeEndObject();
       json.writeNumberField("timestamp", base.getTimeStamp()); //$NON-NLS-1$
       json.writeEndObject();
     }

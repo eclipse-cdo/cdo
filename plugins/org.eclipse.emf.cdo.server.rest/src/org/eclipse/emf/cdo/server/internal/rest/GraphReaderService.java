@@ -58,8 +58,6 @@ public final class GraphReaderService
 
   private final GraphOptions options;
 
-  private InternalCDORevision rootRevision;
-
   private final Set<CDOID> queued = new HashSet<>();
 
   private final Map<CDOID, GraphNode> graphNodes = new HashMap<>();
@@ -102,20 +100,6 @@ public final class GraphReaderService
     writeGraph(response, rootID, options.getContainmentDepth(), options.getReferenceDepth());
   }
 
-  /**
-   * Writes a graph rooted at a specifically selected object revision. Related objects are resolved at the request
-   * context's branch point, which the caller establishes from the selected revision timestamp.
-   *
-   * @param response the response to write
-   * @param revision the selected persistent object revision
-   * @throws IOException if the response cannot be written
-   */
-  public void writeRevision(CDORestResponse response, InternalCDORevision revision) throws IOException
-  {
-    rootRevision = revision;
-    writeGraph(response, revision.getID(), options.getContainmentDepth(), options.getReferenceDepth());
-  }
-
   void writeQueryGraph(JsonGenerator json, List<CDOID> rootIDs) throws IOException
   {
     List<GraphNode> graph = new ArrayList<>();
@@ -136,11 +120,7 @@ public final class GraphReaderService
     }
 
     json.writeEndArray();
-    json.writeObjectFieldStart("$snapshot"); //$NON-NLS-1$
-    json.writeStringField("branch", context.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", context.getBranchPoint().getTimeStamp()); //$NON-NLS-1$
-    json.writeBooleanField("auditing", context.getRepository().isSupportingAudits()); //$NON-NLS-1$
-    json.writeEndObject();
+    writeSnapshot(json);
     json.writeArrayFieldStart("$objects"); //$NON-NLS-1$
 
     for (GraphNode graphNode : graph)
@@ -216,11 +196,7 @@ public final class GraphReaderService
     json.writeObjectFieldStart("$root");
     json.writeStringField("$ref", JsonUtil.idString(rootID));
     json.writeEndObject();
-    json.writeObjectFieldStart("$snapshot");
-    json.writeStringField("branch", context.getBranch().getPathName());
-    json.writeNumberField("timestamp", context.getBranchPoint().getTimeStamp());
-    json.writeBooleanField("auditing", context.getRepository().isSupportingAudits());
-    json.writeEndObject();
+    writeSnapshot(json);
     json.writeArrayFieldStart("$objects");
 
     for (GraphNode graphNode : graph)
@@ -230,7 +206,7 @@ public final class GraphReaderService
         throw new IOException("REST graph serialization was interrupted");
       }
 
-      InternalCDORevision revision = rootRevision != null && rootRevision.getID().equals(graphNode.id) ? rootRevision : context.getRevision(graphNode.id);
+      InternalCDORevision revision = context.getRevision(graphNode.id);
       if (revision != null)
       {
         writeRevision(json, revision, graphNode.containmentDepth, graphNode.referenceDepth);
@@ -278,7 +254,7 @@ public final class GraphReaderService
         continue;
       }
 
-      InternalCDORevision revision = rootRevision != null && rootRevision.getID().equals(node.id) ? rootRevision : context.getRevision(node.id);
+      InternalCDORevision revision = context.getRevision(node.id);
       if (revision == null)
       {
         continue;
@@ -446,9 +422,30 @@ public final class GraphReaderService
     json.writeEndObject();
   }
 
+  private void writeSnapshot(JsonGenerator json) throws IOException
+  {
+    json.writeObjectFieldStart("$snapshot"); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, context.getBranchPoint());
+    json.writeStringField("branch", context.getBranch().getPathName()); //$NON-NLS-1$
+    json.writeNumberField("timestamp", context.getBranchPoint().getTimeStamp()); //$NON-NLS-1$
+    json.writeBooleanField("auditing", context.getRepository().isSupportingAudits()); //$NON-NLS-1$
+    json.writeEndObject();
+  }
+
   private void writeMetadata(JsonGenerator json, InternalCDORevision revision, CDOPermission permission) throws IOException
   {
     json.writeObjectFieldStart("$meta");
+
+    if (options.includesMetadata("identity"))
+    {
+      json.writeObjectFieldStart("identity"); //$NON-NLS-1$
+      json.writeStringField("objectId", JsonUtil.idString(revision.getID())); //$NON-NLS-1$
+      json.writeFieldName("branchPoint"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, revision.getBranch().getPoint(revision.getTimeStamp()));
+      json.writeNumberField("version", revision.getVersion()); //$NON-NLS-1$
+      json.writeEndObject();
+    }
 
     if (options.includesMetadata("version"))
     {

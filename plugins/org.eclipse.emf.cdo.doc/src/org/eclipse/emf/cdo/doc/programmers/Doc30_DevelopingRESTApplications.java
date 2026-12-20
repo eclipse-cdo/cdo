@@ -136,10 +136,11 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * A graph response contains a root reference, snapshot description, object table, and truncation flag. Objects use
    * opaque IDs and logical types; references point to IDs in the object table. A representative response is:
+   *
    * <pre>{@code
    * {
    *   "$root": {"$ref": "..."},
-   *   "$snapshot": {"branch": "MAIN", "timestamp": 0},
+   *   "$snapshot": {"branch": "MAIN", "timestamp": 0, "branchPoint": {"branch": {"id": 0, "name": "MAIN", "path": "MAIN"}, "timestamp": 0}, "auditing": false},
    *   "$objects": [{
    *     "$id": "...",
    *     "$type": {"package": "http://www.eclipse.org/emf/CDO/examples/company/1.0.0", "name": "Company"},
@@ -157,8 +158,9 @@ public class Doc30_DevelopingRESTApplications
    *   "$truncated": []
    * }
    * }</pre>
+   *
    * Resolve each {@code $ref} through a map keyed by {@code $id}; do not assume object-table order or use object IDs as
-   * durable application identifiers. Request {@code metadata=version,branch,permission} when the client needs version
+   * durable application identifiers. Request {@code metadata=identity,version,permission} when the client needs canonical revision identity and version
    * preconditions and permission-aware controls. Other supported metadata includes created, revised, resource,
    * container, containerFeature, and permission.
    * <p>
@@ -168,7 +170,8 @@ public class Doc30_DevelopingRESTApplications
    * Upload responses omit {@code source}; uploaded content is instead available to the authenticated identity that
    * uploaded it, for that repository, for 30 minutes or until its first commit attempt.
    * <p>
-   * The graph endpoint accepts {@code branch}, {@code timestamp}, {@code depth}, {@code referenceDepth},
+   * The graph endpoint accepts the retained legacy {@code branch} selector and the preferred {@code branchId} or
+   * {@code branchPath} selector (at most one), as well as {@code timestamp}, {@code depth}, {@code referenceDepth},
    * {@code collectionLimit}, {@code offset}, {@code metadata}, and {@code features}. Use {@code collectionLimit} with
    * {@code offset} to page large collections. Each {@code $truncated} entry identifies an object, feature, total size,
    * absolute offset, and returned count; {@code nextOffset} is present while more values remain. Continue from each
@@ -223,11 +226,13 @@ public class Doc30_DevelopingRESTApplications
    * expected version means that version on the selected commit branch. If the object's actual revision is on another
    * branch, send an object containing that actual {@code branch} path name and {@code version}; both fields are compared. A stale branch or version rejects
    * the whole batch with HTTP 409 and code {@code stale-revision}; no partial operation list is applied. The response
-   * includes the commit branch and timestamp, temporary
-   * to persistent {@code idMappings}, and resulting revisions.
+   * includes canonical {@code branchPoint}, temporary to persistent {@code idMappings}, and revision identities. The
+   * legacy commit {@code branch}, {@code timestamp}, revision {@code id}, and revision {@code branch} fields remain
+   * available for API 1.0 clients; new clients should use the canonical fields.
    * <p>
    * Updating a persistent Product uses its branch and version from the baseline graph. When adding a child to an existing
    * Category, include the Category version because its containment feature changes:
+   *
    * <pre>{@code
    * {
    *   "expectedVersions": {"product-id": {"branch":"MAIN","version":7}, "category-id": 4},
@@ -243,6 +248,7 @@ public class Doc30_DevelopingRESTApplications
    *   ]
    * }
    * }</pre>
+   *
    * The example removes a Product by detaching it. Include that Product's version and the version of its Category
    * containment owner in the precondition map. After success, use the result's {@code idMappings} to relate each
    * temporary ID to its assigned ID, then reload the graph to establish fresh versions. On HTTP 409, keep local edits,

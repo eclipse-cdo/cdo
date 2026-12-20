@@ -48,14 +48,14 @@ public final class RepositoryService
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("lookupName", alias); //$NON-NLS-1$
-    json.writeStringField("name", repository.getName()); //$NON-NLS-1$
+    json.writeStringField("repositoryName", repository.getName()); //$NON-NLS-1$
     json.writeStringField("uuid", repository.getUUID()); //$NON-NLS-1$
     json.writeStringField("mode", repository.getMode().name()); //$NON-NLS-1$
     json.writeStringField("type", repository.getType().name()); //$NON-NLS-1$
     json.writeStringField("state", repository.getState().name()); //$NON-NLS-1$
-    json.writeNumberField("creationTime", repository.getCreationTime()); //$NON-NLS-1$
+    json.writeNumberField("creationTimestamp", repository.getCreationTime()); //$NON-NLS-1$
     json.writeStringField("storeType", repository.getStoreType()); //$NON-NLS-1$
-    json.writeArrayFieldStart("objectIDTypes"); //$NON-NLS-1$
+    json.writeArrayFieldStart("objectIdTypes"); //$NON-NLS-1$
 
     for (CDOID.ObjectType objectIDType : repository.getObjectIDTypes())
     {

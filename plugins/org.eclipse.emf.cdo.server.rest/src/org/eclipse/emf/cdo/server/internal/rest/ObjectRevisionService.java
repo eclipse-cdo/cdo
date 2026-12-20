@@ -128,7 +128,7 @@ public final class ObjectRevisionService
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeStringField("object", JsonUtil.idString(id)); //$NON-NLS-1$
-    json.writeStringField("branch", branch.getPathName()); //$NON-NLS-1$
+    BranchService.writeBranchValue(json, "branch", branch); //$NON-NLS-1$
     json.writeNumberField("limit", limit); //$NON-NLS-1$
     json.writeBooleanField("hasMore", hasMore); //$NON-NLS-1$
 
@@ -323,11 +323,16 @@ public final class ObjectRevisionService
   private static void writeRevisionSummary(JsonGenerator json, InternalCDORevision revision, CDOBranch selectedBranch, boolean detached) throws IOException
   {
     json.writeStartObject();
+    json.writeObjectFieldStart("identity"); //$NON-NLS-1$
+    json.writeStringField("objectId", JsonUtil.idString(revision.getID())); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, revision.getBranch().getPoint(revision.getTimeStamp()));
     json.writeNumberField("version", revision.getVersion()); //$NON-NLS-1$
-    json.writeStringField("branch", revision.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", revision.getTimeStamp()); //$NON-NLS-1$
+    json.writeEndObject();
     json.writeBooleanField("inherited", revision.getBranch().getID() != selectedBranch.getID()); //$NON-NLS-1$
     json.writeBooleanField("detached", detached); //$NON-NLS-1$
+
+    BranchService.writeBranchValue(json, "selectedBranch", selectedBranch); //$NON-NLS-1$
 
     if (revision.getRevised() != CDORevision.UNSPECIFIED_DATE)
     {

@@ -179,15 +179,63 @@ public final class GraphWriterService
   public void commitAuthoritativeMerge(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget)
       throws IOException
   {
-    if (mergeSource == null || expectedTarget == null || !expectedTarget.equals(context.getBranchPoint()))
+    commitAuthoritativeMerge(input, response, mergeSource, expectedTarget, null);
+  }
+
+  /**
+   * Commits a fully calculated merge with native source metadata and an optional caller comment.
+   *
+   * @param input the executable merge document
+   * @param response the response receiving commit results
+   * @param mergeSource the exact merge source branch point to record
+   * @param expectedTarget the selected target branch point used by this writer
+   * @param comment the optional commit comment
+   * @throws IOException if reading the document or writing the response fails
+   */
+  public void commitAuthoritativeMerge(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment)
+      throws IOException
+  {
+    commitAuthoritativeMerge(input, response, mergeSource, expectedTarget, comment, null, null, null, null, null);
+  }
+
+  /**
+   * Commits a native merge and writes its complete API 1.1 application result.
+   *
+   * @param input the executable merge document
+   * @param response the response receiving the application result
+   * @param mergeSource the selected source branch point
+   * @param expectedTarget the selected target branch point
+   * @param comment the optional commit comment
+   * @param baseMode the selected native base mode
+   * @param base the common ancestor branch point
+   * @param targetBase the effective target-side base
+   * @param sourceBase the effective source-side base
+   * @param resultBase the native merge result base
+   * @throws IOException if reading the document or writing the response fails
+   */
+  public void commitAuthoritativeMerge(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment,
+      String baseMode, CDOBranchPoint base, CDOBranchPoint targetBase, CDOBranchPoint sourceBase, CDOBranchPoint resultBase) throws IOException
+  {
+    if (mergeSource == null || expectedTarget == null || !expectedTarget.getBranch().equals(context.getBranch()))
     {
-      throw new IllegalArgumentException("An authoritative merge requires its exact source and target branch points."); //$NON-NLS-1$
+      throw new IllegalArgumentException("An authoritative merge requires source and target points on the selected branches."); //$NON-NLS-1$
     }
 
-    commit(input, response, mergeSource, expectedTarget);
+    commit(input, response, mergeSource, expectedTarget, comment, baseMode, base, targetBase, sourceBase, resultBase);
   }
 
   private void commit(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget) throws IOException
+  {
+    commit(input, response, mergeSource, expectedTarget, null);
+  }
+
+  private void commit(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment) throws IOException
+  {
+    commit(input, response, mergeSource, expectedTarget, comment, null, null, null, null, null);
+  }
+
+  private void commit(InputStream input, CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment, String baseMode,
+      CDOBranchPoint base, CDOBranchPoint targetBase, CDOBranchPoint sourceBase, CDOBranchPoint resultBase) throws IOException
   {
     try (LobService.StageLease stageLease = lobService.retainStage(repository, context.getSession().getUserID()))
     {
@@ -235,7 +283,7 @@ public final class GraphWriterService
           }
         }
 
-        commitChanges(response, mergeSource, expectedTarget);
+        commitChanges(response, mergeSource, expectedTarget, comment, baseMode, base, targetBase, sourceBase, resultBase);
       }
       finally
       {
@@ -1903,7 +1951,8 @@ public final class GraphWriterService
     }
   }
 
-  private void commitChanges(CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget) throws IOException
+  private void commitChanges(CDORestResponse response, CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment, String baseMode,
+      CDOBranchPoint base, CDOBranchPoint targetBase, CDOBranchPoint sourceBase, CDOBranchPoint resultBase) throws IOException
   {
     prepareDetachedObjects();
     validateTouchedFeatures();
@@ -1982,7 +2031,7 @@ public final class GraphWriterService
       commit.setUsingEcore(false);
       commit.setUsingEtypes(false);
       commit.setClearResourcePathCache(resourceNamespaceChanged);
-      commit.setCommitComment("CDO REST API " + RestUtil.API_VERSION);
+      commit.setCommitComment(comment == null ? "CDO REST API " + RestUtil.API_VERSION : comment);
 
       if (mergeSource != null)
       {
@@ -2053,7 +2102,9 @@ public final class GraphWriterService
     }
 
     context.closeTransaction();
-    writeCommitResult(response, commitBranchPoint, commitTimeStamp, idMappings);
+
+    writeCommitResult(response, commitBranchPoint, commitTimeStamp, idMappings, mergeSource, expectedTarget, comment, baseMode, base, targetBase, sourceBase,
+        resultBase);
   }
 
   private void throwNamespaceFailure(Throwable failure)
@@ -2105,15 +2156,46 @@ public final class GraphWriterService
     return result;
   }
 
-  private void writeCommitResult(CDORestResponse response, CDOBranchPoint branchPoint, long commitTimeStamp, Map<CDOID, CDOID> mappings) throws IOException
+  private void writeCommitResult(CDORestResponse response, CDOBranchPoint branchPoint, long commitTimeStamp, Map<CDOID, CDOID> mappings,
+      CDOBranchPoint mergeSource, CDOBranchPoint expectedTarget, String comment, String baseMode, CDOBranchPoint base, CDOBranchPoint targetBase,
+      CDOBranchPoint sourceBase, CDOBranchPoint resultBase) throws IOException
   {
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8");
 
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
-    json.writeStringField("branch", branchPoint.getBranch().getPathName());
-    json.writeNumberField("timestamp", commitTimeStamp);
+
+    if (mergeSource != null)
+    {
+      json.writeStringField("status", "applied"); //$NON-NLS-1$
+      json.writeFieldName("source"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, mergeSource);
+      json.writeFieldName("target"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, expectedTarget);
+      json.writeStringField("baseMode", baseMode); //$NON-NLS-1$
+
+      if (comment != null)
+      {
+        json.writeStringField("comment", comment); //$NON-NLS-1$
+      }
+
+      writeMergePoint(json, "base", base); //$NON-NLS-1$
+      writeMergePoint(json, "targetBase", targetBase); //$NON-NLS-1$
+      writeMergePoint(json, "sourceBase", sourceBase); //$NON-NLS-1$
+      writeMergePoint(json, "resultBase", resultBase); //$NON-NLS-1$
+      json.writeObjectFieldStart("commit"); //$NON-NLS-1$
+      json.writeFieldName("branchPoint"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, branchPoint.getBranch().getPoint(commitTimeStamp));
+    }
+    else
+    {
+      json.writeStringField("branch", branchPoint.getBranch().getPathName()); //$NON-NLS-1$
+      json.writeNumberField("timestamp", commitTimeStamp); //$NON-NLS-1$
+      json.writeFieldName("branchPoint"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, branchPoint.getBranch().getPoint(commitTimeStamp));
+    }
+
     json.writeObjectFieldStart("idMappings");
 
     if (mappings != null)
@@ -2141,9 +2223,15 @@ public final class GraphWriterService
       if (revision != null)
       {
         json.writeStartObject();
-        json.writeStringField("id", JsonUtil.idString(permanentID));
-        json.writeNumberField("version", revision.getVersion());
-        json.writeStringField("branch", revision.getBranch().getPathName());
+
+        if (mergeSource == null)
+        {
+          json.writeStringField("id", JsonUtil.idString(permanentID));
+          json.writeNumberField("version", revision.getVersion());
+          json.writeStringField("branch", revision.getBranch().getPathName());
+        }
+
+        writeRevisionIdentity(json, permanentID, revision, mergeSource != null);
         json.writeEndObject();
       }
     }
@@ -2154,14 +2242,26 @@ public final class GraphWriterService
       if (revision != null)
       {
         json.writeStartObject();
-        json.writeStringField("id", JsonUtil.idString(entry.getValue()));
-        json.writeNumberField("version", revision.getVersion());
-        json.writeStringField("branch", revision.getBranch().getPathName());
+
+        if (mergeSource == null)
+        {
+          json.writeStringField("id", JsonUtil.idString(entry.getValue()));
+          json.writeNumberField("version", revision.getVersion());
+          json.writeStringField("branch", revision.getBranch().getPathName());
+        }
+
+        writeRevisionIdentity(json, entry.getValue(), revision, mergeSource != null);
         json.writeEndObject();
       }
     }
 
     json.writeEndArray();
+
+    if (mergeSource != null)
+    {
+      json.writeEndObject();
+    }
+
     json.writeEndObject();
     JsonUtil.finish(json);
   }
@@ -2369,13 +2469,34 @@ public final class GraphWriterService
     touchedFeatures.computeIfAbsent(revision.getID(), key -> new HashSet<>()).add(feature);
   }
 
+  private static void writeRevisionIdentity(JsonGenerator json, CDOID objectID, CDORevision revision, boolean includeVersion) throws IOException
+  {
+    json.writeStringField("objectId", JsonUtil.idString(objectID)); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, revision.getBranch().getPoint(revision.getTimeStamp()));
+  
+    if (includeVersion)
+    {
+      json.writeNumberField("version", revision.getVersion()); //$NON-NLS-1$
+    }
+  }
+
+  private static void writeMergePoint(JsonGenerator json, String name, CDOBranchPoint point) throws IOException
+  {
+    if (point != null)
+    {
+      json.writeFieldName(name);
+      BranchService.writeBranchPoint(json, point);
+    }
+  }
+
   private static boolean isLobFeature(EStructuralFeature feature)
   {
     if (!(feature instanceof EAttribute))
     {
       return false;
     }
-  
+
     Class<?> instanceClass = ((EAttribute)feature).getEAttributeType().getInstanceClass();
     return instanceClass == CDOBlob.class || instanceClass == CDOClob.class;
   }
@@ -2389,12 +2510,12 @@ public final class GraphWriterService
       {
         result.add((CDOLob<?>)value);
       }
-  
+
       return;
     }
-  
+
     CDOList values = revision.getListOrNull(feature);
-  
+
     for (int i = 0; values != null && i < revision.size(feature); i++)
     {
       if (values.isLoadedAt(i) && values.get(i, false) instanceof CDOLob)

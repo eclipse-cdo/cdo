@@ -61,6 +61,12 @@ import java.util.concurrent.TimeUnit;
  */
 public final class QueryService
 {
+  private static final Set<String> RESOURCE_QUERY_FIELDS = Set.of("name", "folder", "exactMatch"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+  private static final Set<String> INSTANCE_QUERY_FIELDS = Set.of("namespaceURI", "classifier", "exact"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+
+  private static final Set<String> XREF_QUERY_FIELDS = Set.of("targets", "sourceReferences"); //$NON-NLS-1$ //$NON-NLS-2$
+
   private QueryService()
   {
   }
@@ -79,14 +85,9 @@ public final class QueryService
   public static void execute(CDORestRequest request, CDORestResponse response, RepositoryRequestContext context, String language, GraphOptions options,
       boolean includeGraph) throws IOException
   {
-    Map<String, Object> body = readBody(request.getBody(), context.getConfiguration().getMaxRequestBytes());
+    Map<String, Object> body = readBody(request.getBody(), context.getConfiguration().getMaxRequestBytes(), context.getConfiguration().getMaxJsonDepth());
 
-    if (!language.equals(body.get("language"))) //$NON-NLS-1$
-    {
-      throw new CDORestException(400, "query-language-mismatch", "The body query language must match the endpoint language."); //$NON-NLS-1$
-    }
-
-    Query query = createQuery(body, context);
+    Query query = createQuery(body, context, language);
     int configuredCandidates = context.getConfiguration().getMaxQueryCandidates();
     int candidateLimit = configuredCandidates == CDORestConfiguration.UNLIMITED || configuredCandidates == Integer.MAX_VALUE ? Integer.MAX_VALUE - 1
         : configuredCandidates;
@@ -230,23 +231,22 @@ public final class QueryService
     }
   }
 
-  private static Query createQuery(Map<String, Object> body, RepositoryRequestContext context)
+  private static Query createQuery(Map<String, Object> body, RepositoryRequestContext context, String language)
   {
     InternalRepository repository = context.getRepository();
-    String language = string(body, "language", true);
     Set<String> allowedFields;
 
     if (CDOProtocolConstants.QUERY_LANGUAGE_RESOURCES.equals(language))
     {
-      allowedFields = Set.of("language", "name", "folder", "exactMatch"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+      allowedFields = RESOURCE_QUERY_FIELDS;
     }
     else if (CDOProtocolConstants.QUERY_LANGUAGE_INSTANCES.equals(language))
     {
-      allowedFields = Set.of("language", "namespaceURI", "classifier", "exact"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
+      allowedFields = INSTANCE_QUERY_FIELDS;
     }
     else if (CDOProtocolConstants.QUERY_LANGUAGE_XREFS.equals(language))
     {
-      allowedFields = Set.of("language", "targets", "sourceReferences"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+      allowedFields = XREF_QUERY_FIELDS;
     }
     else
     {
@@ -342,9 +342,10 @@ public final class QueryService
         for (Object rawReference : (List<?>)rawReferences)
         {
           Map<String, Object> reference = asMap(rawReference, "sourceReferences"); //$NON-NLS-1$
-          String nsURI = string(reference, "namespaceURI", true);
-          String classifier = string(reference, "classifier", true);
-          String feature = string(reference, "feature", true);
+          Map<String, Object> declaredBy = asMap(reference.get("declaredBy"), "declaredBy"); //$NON-NLS-1$
+          String nsURI = string(declaredBy, "package", true);
+          String classifier = string(declaredBy, "name", true);
+          String feature = string(reference, "name", true);
           rejectClassifierDelimiter(nsURI);
           rejectClassifierDelimiter(classifier);
           rejectClassifierDelimiter(feature);
@@ -397,8 +398,8 @@ public final class QueryService
     JsonGenerator json = JsonUtil.createGenerator(output);
     json.writeStartObject();
     json.writeStringField("language", language); //$NON-NLS-1$
-    json.writeStringField("branch", branchPoint.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", branchPoint.getTimeStamp()); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, branchPoint);
     json.writeArrayFieldStart("results"); //$NON-NLS-1$
 
     for (Object value : results)
@@ -414,9 +415,11 @@ public final class QueryService
         writeID(json, reference.getSourceObject());
         json.writeEndObject();
         json.writeObjectFieldStart("sourceReference"); //$NON-NLS-1$
-        json.writeStringField("namespaceURI", reference.getSourceReference().getEContainingClass().getEPackage().getNsURI()); //$NON-NLS-1$
-        json.writeStringField("classifier", reference.getSourceReference().getEContainingClass().getName()); //$NON-NLS-1$
-        json.writeStringField("feature", reference.getSourceReference().getName()); //$NON-NLS-1$
+        json.writeObjectFieldStart("declaredBy"); //$NON-NLS-1$
+        json.writeStringField("package", reference.getSourceReference().getEContainingClass().getEPackage().getNsURI()); //$NON-NLS-1$
+        json.writeStringField("name", reference.getSourceReference().getEContainingClass().getName()); //$NON-NLS-1$
+        json.writeEndObject();
+        json.writeStringField("name", reference.getSourceReference().getName()); //$NON-NLS-1$
 
         if (reference.getSourceIndex() >= 0)
         {
@@ -504,14 +507,15 @@ public final class QueryService
     return new CDOClassifierRef(nsURI, classifier).getURI();
   }
 
-  private static Map<String, Object> readBody(InputStream input, long maximum) throws IOException
+  private static Map<String, Object> readBody(InputStream input, long maximum, int maxJsonDepth) throws IOException
   {
     if (input == null)
     {
       throw new CDORestException(400, "missing-query-body", "A query request requires a JSON body."); //$NON-NLS-1$
     }
 
-    try (JsonParser parser = JsonUtil.createParser(new LimitedBodyInputStream(input, maximum)))
+    try (JsonParser parser = JsonUtil.createParser(new LimitedBodyInputStream(input, maximum), maxJsonDepth,
+        maximum >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int)maximum))
     {
       if (parser.nextToken() != JsonToken.START_OBJECT)
       {

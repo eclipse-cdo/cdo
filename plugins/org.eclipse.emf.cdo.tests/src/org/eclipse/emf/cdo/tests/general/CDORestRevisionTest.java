@@ -127,6 +127,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -135,6 +136,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -182,7 +184,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       view.commit();
 
       List<CDOResourceNode> resources = view.queryResources(null, null, false);
-      String resourceQuery = "{\"language\":\"resources\",\"name\":null,\"exactMatch\":false}"; //$NON-NLS-1$
+      String resourceQuery = "{\"name\":null,\"exactMatch\":false}"; //$NON-NLS-1$
       TestResponse resourceResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/resources", resourceQuery, "application/json"); //$NON-NLS-1$
       assertEquals(resourceResponse.body(), 200, resourceResponse.status);
       List<String> resourceIDs = readQueryResultIDs(resourceResponse.body());
@@ -197,13 +199,36 @@ public class CDORestRevisionTest extends AbstractCDOTest
       EClass supplierType = supplier.eClass();
       List<? extends EObject> objects = view.queryInstances(supplierType);
       assertNotNull(objects);
-      String instanceQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+      String instanceQuery = "{\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
           + "\",\"classifier\":\"" + supplierType.getName() + "\"}"; //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse instanceResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", instanceQuery, "application/json"); //$NON-NLS-1$
       assertEquals(instanceResponse.body(), 200, instanceResponse.status);
       List<String> instanceIDs = readQueryResultIDs(instanceResponse.body());
       assertEquals(instanceResponse.body(), objects.size(), instanceIDs.size());
       assertTrue(instanceIDs.contains(idString(CDOUtil.getCDOObject(supplier).cdoID())));
+
+      TestResponse graphInstanceResponse = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", //$NON-NLS-1$
+          "includeGraph=true&metadata=identity", instanceQuery, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(graphInstanceResponse.body(), 200, graphInstanceResponse.status);
+      Map<String, Object> queryDocument = readJSONDocument(graphInstanceResponse.body());
+      Map<?, ?> queryGraph = (Map<?, ?>)queryDocument.get("graph"); //$NON-NLS-1$
+      Map<String, Object> regularDocument = readJSONDocument(invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/objects/" //$NON-NLS-1$
+          + idString(CDOUtil.getCDOObject(supplier).cdoID()), "metadata=identity", null, null).body()); //$NON-NLS-1$
+      Map<?, ?> queryObject = null;
+      for (Object value : (List<?>)queryGraph.get("$objects")) //$NON-NLS-1$
+      {
+        if (value instanceof Map<?, ?> && idString(CDOUtil.getCDOObject(supplier).cdoID()).equals(((Map<?, ?>)value).get("$id"))) //$NON-NLS-1$
+        {
+          queryObject = (Map<?, ?>)value;
+          break;
+        }
+      }
+
+      assertNotNull(queryObject);
+      Map<?, ?> regularObject = (Map<?, ?>)((List<?>)regularDocument.get("$objects")).get(0); //$NON-NLS-1$
+      assertEquals(regularObject.get("$type"), queryObject.get("$type")); //$NON-NLS-1$
+      assertEquals(regularObject.get("$meta"), queryObject.get("$meta")); //$NON-NLS-1$
+      assertEquals(regularObject.get("$features"), queryObject.get("$features")); //$NON-NLS-1$
 
       EClass addressType = getModel1Package().getAddress();
       List<? extends EObject> nativeAddressInstances = view.queryInstances(addressType);
@@ -221,13 +246,13 @@ public class CDORestRevisionTest extends AbstractCDOTest
       }
 
       assertTrue(nativeAddressIDs.size() > nativeExactAddressIDs.size());
-      String subtypeQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+      String subtypeQuery = "{\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
           + "\",\"classifier\":\"Address\",\"exact\":false}"; //$NON-NLS-1$
       TestResponse subtypeResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", subtypeQuery, "application/json"); //$NON-NLS-1$
       assertEquals(subtypeResponse.body(), 200, subtypeResponse.status);
       assertEquals(nativeAddressIDs, new HashSet<>(readQueryResultIDs(subtypeResponse.body())));
 
-      String exactQuery = "{\"language\":\"instances\",\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
+      String exactQuery = "{\"namespaceURI\":\"" + modelPackage.getNsURI() //$NON-NLS-1$
           + "\",\"classifier\":\"Address\",\"exact\":true}"; //$NON-NLS-1$
       TestResponse exactResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/instances", exactQuery, "application/json"); //$NON-NLS-1$
       assertEquals(exactResponse.body(), 200, exactResponse.status);
@@ -237,16 +262,16 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(1, nativeReferences.size());
       EClass sourceType = nativeReferences.get(0).getSourceReference().getEContainingClass();
       String sourceFeature = nativeReferences.get(0).getSourceReference().getName();
-      String xrefsQuery = "{\"language\":\"xrefs\",\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
-          + "\"}],\"sourceReferences\":[{\"namespaceURI\":\"" + sourceType.getEPackage().getNsURI() + "\",\"classifier\":\"" //$NON-NLS-1$ //$NON-NLS-2$
-          + sourceType.getName() + "\",\"feature\":\"" + sourceFeature + "\"}]}"; //$NON-NLS-1$ //$NON-NLS-2$
+      String xrefsQuery = "{\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
+          + "\"}],\"sourceReferences\":[{\"declaredBy\":{\"package\":\"" + sourceType.getEPackage().getNsURI() + "\",\"name\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+          + sourceType.getName() + "\"},\"name\":\"" + sourceFeature + "\"}]}"; //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse xrefsResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", xrefsQuery, "application/json"); //$NON-NLS-1$
       assertEquals(xrefsResponse.body(), 200, xrefsResponse.status);
       List<String> sourceIDs = readXRefSourceIDs(xrefsResponse.body());
       assertEquals(nativeReferences.size(), sourceIDs.size());
       assertEquals(idString(nativeReferences.get(0).getSourceObject().cdoID()), sourceIDs.get(0));
 
-      String mismatchedTargetQuery = "{\"language\":\"xrefs\",\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
+      String mismatchedTargetQuery = "{\"targets\":[{\"$ref\":\"" + idString(CDOUtil.getCDOObject(supplier).cdoID()) //$NON-NLS-1$
           + "\",\"namespaceURI\":\"" + modelPackage.getNsURI() + "\",\"classifier\":\"PurchaseOrder\"}]}"; //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse mismatchResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", mismatchedTargetQuery, //$NON-NLS-1$
           "application/json"); //$NON-NLS-1$
@@ -302,7 +327,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String body = "{\"language\":\"instances\",\"namespaceURI\":\"" + getModel1Package().getNsURI() + "\",\"classifier\":\"Supplier\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+    String body = "{\"namespaceURI\":\"" + getModel1Package().getNsURI() + "\",\"classifier\":\"Supplier\"}"; //$NON-NLS-1$ //$NON-NLS-2$
     CDORestConfiguration candidateConfiguration = new CDORestConfiguration();
     candidateConfiguration.setMaxQueryCandidates(1);
     candidateConfiguration.setMaxQueryResults(10);
@@ -472,7 +497,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      TestResponse upload = invokeBytes(concurrentService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", content, "application/octet-stream"); //$NON-NLS-1$ //$NON-NLS-2$
+      TestResponse upload = invokeBytes(concurrentService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", content, "application/octet-stream"); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(upload.body(), 201, upload.status);
       String lob = upload.body();
       String firstBody = batch(List.of(setRawOperation(idString(firstImageID), "data", lob))); //$NON-NLS-1$
@@ -491,7 +516,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(firstResult.body(), 200, firstResult.status);
       assertEquals(secondResult.body(), 200, secondResult.status);
 
-      String lobID = readStringField(lob, "id"); //$NON-NLS-1$
+      String lobID = readLOBID(lob);
       CDOSession verificationSession = openSession();
 
       try
@@ -509,6 +534,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       {
         closeSession(verificationSession);
       }
+
     }
     finally
     {
@@ -659,121 +685,190 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
-  private static TestResponse invokeBlockingCommit(CDORestService service, InputStream input) throws IOException
-  {
-    CDORestRequest request = new CDORestRequest("POST", "/api/cdo/v1/repositories/test/commits", null, "application/json", input); //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse response = new TestResponse();
-    service.service(request, response);
-    return response;
-  }
-
-  private static List<String> readQueryResultIDs(String json) throws IOException
-  {
-    List<String> ids = new ArrayList<>();
-
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
-        {
-          parser.nextToken();
-
-          while (parser.nextToken() != JsonToken.END_ARRAY)
-          {
-            if (parser.currentToken() != JsonToken.START_OBJECT)
-            {
-              parser.skipChildren();
-              continue;
-            }
-
-            while (parser.nextToken() != JsonToken.END_OBJECT)
-            {
-              if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
-              {
-                parser.nextToken();
-                ids.add(parser.getValueAsString());
-              }
-              else if (parser.currentToken() == JsonToken.FIELD_NAME)
-              {
-                parser.nextToken();
-                parser.skipChildren();
-              }
-            }
-          }
-
-          return ids;
-        }
-      }
-    }
-
-    throw new IOException("Query response omitted results"); //$NON-NLS-1$
-  }
-
-  private static List<String> readXRefSourceIDs(String json) throws IOException
-  {
-    List<String> ids = new ArrayList<>();
-
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
-        {
-          parser.nextToken();
-
-          while (parser.nextToken() != JsonToken.END_ARRAY)
-          {
-            if (parser.currentToken() != JsonToken.START_OBJECT)
-            {
-              parser.skipChildren();
-              continue;
-            }
-
-            while (parser.nextToken() != JsonToken.END_OBJECT)
-            {
-              if (parser.currentToken() == JsonToken.FIELD_NAME && "source".equals(parser.currentName())) //$NON-NLS-1$
-              {
-                parser.nextToken();
-
-                while (parser.nextToken() != JsonToken.END_OBJECT)
-                {
-                  if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
-                  {
-                    parser.nextToken();
-                    ids.add(parser.getValueAsString());
-                  }
-                  else if (parser.currentToken() == JsonToken.FIELD_NAME)
-                  {
-                    parser.nextToken();
-                    parser.skipChildren();
-                  }
-                }
-              }
-              else if (parser.currentToken() == JsonToken.FIELD_NAME)
-              {
-                parser.nextToken();
-                parser.skipChildren();
-              }
-            }
-          }
-
-          return ids;
-        }
-      }
-    }
-
-    throw new IOException("Query response omitted results"); //$NON-NLS-1$
-  }
-
   public void testRepositoryInformation() throws Exception
   {
     TestResponse response = invoke(service(), "GET", "/api/cdo/v1/repositories/test", null, null); //$NON-NLS-1$
     assertEquals(response.body(), 200, response.status);
-    assertTrue(response.body().contains("\"lookupName\":\"test\"")); //$NON-NLS-1$
-    assertTrue(response.body().contains("\"uuid\":")); //$NON-NLS-1$
-    assertTrue(response.body().contains("\"storeType\":")); //$NON-NLS-1$
-    assertTrue(response.body().contains("\"nativeAuthentication\":")); //$NON-NLS-1$
+    Map<String, Object> repositoryInfo = readJSONDocument(response.body());
+    assertEquals("test", repositoryInfo.get("lookupName")); //$NON-NLS-1$
+    assertTrue(repositoryInfo.get("uuid") instanceof String);
+    assertEquals(getRepository().getName(), repositoryInfo.get("repositoryName")); //$NON-NLS-1$
+    assertTrue(repositoryInfo.get("creationTimestamp") instanceof Number);
+    assertTrue(repositoryInfo.get("objectIdTypes") instanceof List<?>);
+    assertTrue(repositoryInfo.get("storeType") instanceof String);
+    assertTrue(repositoryInfo.get("nativeAuthentication") instanceof Boolean);
+    assertTrue(repositoryInfo.get("auditing") instanceof Boolean);
+    assertTrue(repositoryInfo.get("branching") instanceof Boolean);
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testRestConsolidatedSelectorsMetadataAndCommitIdentities() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    long headTimestamp;
+    int featureBranchID;
+    String featureBranchPath;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-consolidated-identities")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("consolidation"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      CDOCommitInfo commit = transaction.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      headTimestamp = commit.getTimeStamp();
+      transaction.close();
+
+      CDOBranch featureBranch = session.getBranchManager().getMainBranch().createBranch(getBranchName("rest-consolidated-feature"), headTimestamp); //$NON-NLS-1$
+      featureBranchID = featureBranch.getID();
+      featureBranchPath = featureBranch.getPathName();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
+    TestResponse legacyGraph = invokeWithQuery(service(), "GET", objectPath, "branch=MAIN&metadata=identity", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse idGraph = invokeWithQuery(service(), "GET", objectPath, "branchId=0&metadata=identity", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse pathGraph = invokeWithQuery(service(), "GET", objectPath, "branchPath=MAIN&metadata=identity", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(legacyGraph.body(), 200, legacyGraph.status);
+    assertEquals(idGraph.body(), 200, idGraph.status);
+    assertEquals(pathGraph.body(), 200, pathGraph.status);
+
+    Map<String, Object> legacyDocument = readJSONDocument(legacyGraph.body());
+    Map<String, Object> idDocument = readJSONDocument(idGraph.body());
+    Map<String, Object> pathDocument = readJSONDocument(pathGraph.body());
+    assertEquals(((Map<?, ?>)legacyDocument.get("$snapshot")).get("branchPoint"), ((Map<?, ?>)idDocument.get("$snapshot")).get("branchPoint")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(((Map<?, ?>)legacyDocument.get("$snapshot")).get("branchPoint"), ((Map<?, ?>)pathDocument.get("$snapshot")).get("branchPoint")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> legacyObject = (Map<String, Object>)((List<?>)legacyDocument.get("$objects")).get(0); //$NON-NLS-1$
+    @SuppressWarnings("unchecked")
+    Map<String, Object> identity = (Map<String, Object>)((Map<?, ?>)legacyObject.get("$meta")).get("identity"); //$NON-NLS-1$
+    assertEquals(idString(customerID), identity.get("objectId")); //$NON-NLS-1$
+    assertEquals(headTimestamp, ((Number)((Map<?, ?>)identity.get("branchPoint")).get("timestamp")).longValue()); //$NON-NLS-1$
+
+    Map<String, Object> defaultDocument = readJSONDocument(invoke(service(), "GET", objectPath, null, null).body()); //$NON-NLS-1$
+    Map<?, ?> defaultMeta = (Map<?, ?>)((Map<?, ?>)((List<?>)defaultDocument.get("$objects")).get(0)).get("$meta"); //$NON-NLS-1$
+    assertTrue(defaultMeta.containsKey("version")); //$NON-NLS-1$
+    assertFalse(defaultMeta.containsKey("identity")); //$NON-NLS-1$
+
+    Map<String, Object> noneDocument = readJSONDocument(invokeWithQuery(service(), "GET", objectPath, "metadata=none", null, null).body()); //$NON-NLS-1$ //$NON-NLS-2$
+    assertFalse(((Map<?, ?>)((List<?>)noneDocument.get("$objects")).get(0)).containsKey("$meta")); //$NON-NLS-1$
+
+    Map<String, Object> allDocument = readJSONDocument(invokeWithQuery(service(), "GET", objectPath, "metadata=all", null, null).body()); //$NON-NLS-1$ //$NON-NLS-2$
+    Map<?, ?> allMeta = (Map<?, ?>)((Map<?, ?>)((List<?>)allDocument.get("$objects")).get(0)).get("$meta"); //$NON-NLS-1$
+    assertTrue(allMeta.containsKey("identity")); //$NON-NLS-1$
+    assertTrue(allMeta.containsKey("permission")); //$NON-NLS-1$
+
+    TestResponse historicalHead = invokeWithQuery(service(), "GET", objectPath, "branchPath=MAIN&timestamp=" + headTimestamp, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(historicalHead.body(), 200, historicalHead.status);
+
+    TestResponse ambiguous = invokeWithQuery(service(), "GET", objectPath, "branch=MAIN&branchId=0", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(ambiguous.body(), 400, ambiguous.status);
+    assertEquals("ambiguous-branch-selector", readStringField(ambiguous.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+
+    String operation = setOperation(idString(customerID), "name", "canonical commit by id"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse branchIDCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", "branchId=" + featureBranchID, //$NON-NLS-1$ //$NON-NLS-2$
+        batch(List.of(operation)), "application/json"); //$NON-NLS-1$
+    assertEquals(branchIDCommit.body(), 200, branchIDCommit.status);
+    Map<String, Object> branchIDDocument = readJSONDocument(branchIDCommit.body());
+    Map<?, ?> branchIDPoint = (Map<?, ?>)branchIDDocument.get("branchPoint"); //$NON-NLS-1$
+    Map<?, ?> branchID = (Map<?, ?>)branchIDPoint.get("branch"); //$NON-NLS-1$
+    assertEquals(featureBranchID, ((Number)branchID.get("id")).intValue()); //$NON-NLS-1$
+    assertEquals(featureBranchPath, branchID.get("path")); //$NON-NLS-1$
+    assertEquals(branchIDDocument.get("branch"), branchID.get("path")); //$NON-NLS-1$
+    assertEquals(branchIDDocument.get("timestamp"), branchIDPoint.get("timestamp")); //$NON-NLS-1$
+    Map<?, ?> branchIDRevision = (Map<?, ?>)((List<?>)branchIDDocument.get("revisions")).get(0); //$NON-NLS-1$
+    assertEquals(branchIDRevision.get("id"), branchIDRevision.get("objectId")); //$NON-NLS-1$
+    assertEquals(branchIDRevision.get("branch"), ((Map<?, ?>)((Map<?, ?>)branchIDRevision.get("branchPoint")).get("branch")).get("path")); //$NON-NLS-1$
+
+    operation = setOperation(idString(customerID), "name", "canonical commit by path"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse branchPathCommit = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/commits", "branchPath=" + encode(featureBranchPath), //$NON-NLS-1$ //$NON-NLS-2$
+        batch(List.of(operation)), "application/json"); //$NON-NLS-1$
+    assertEquals(branchPathCommit.body(), 200, branchPathCommit.status);
+    Map<String, Object> branchPathDocument = readJSONDocument(branchPathCommit.body());
+    Map<?, ?> branchPathPoint = (Map<?, ?>)branchPathDocument.get("branchPoint"); //$NON-NLS-1$
+    Map<?, ?> branchPathBranch = (Map<?, ?>)branchPathPoint.get("branch"); //$NON-NLS-1$
+    assertEquals(featureBranchID, ((Number)branchPathBranch.get("id")).intValue()); //$NON-NLS-1$
+    assertEquals(featureBranchPath, branchPathBranch.get("path")); //$NON-NLS-1$
+    assertEquals(branchPathDocument.get("branch"), branchPathBranch.get("path")); //$NON-NLS-1$
+    assertEquals(branchPathDocument.get("timestamp"), branchPathPoint.get("timestamp")); //$NON-NLS-1$
+
+    TestResponse repositoryList = invoke(service(), "GET", "/api/cdo/v1/repositories", null, null); //$NON-NLS-1$
+    assertEquals(repositoryList.body(), 200, repositoryList.status);
+    Map<?, ?> repositoryEntry = null;
+    for (Object entry : (List<?>)readJSONDocument(repositoryList.body()).get("repositories")) //$NON-NLS-1$
+    {
+      if (entry instanceof Map<?, ?> && "test".equals(((Map<?, ?>)entry).get("lookupName"))) //$NON-NLS-1$ //$NON-NLS-2$
+      {
+        repositoryEntry = (Map<?, ?>)entry;
+        break;
+      }
+    }
+
+    assertNotNull(repositoryEntry);
+    assertEquals(repositoryEntry.get("lookupName"), repositoryEntry.get("name")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(repositoryEntry.get("repositoryName"), repositoryEntry.get("repository")); //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
+  public void testRestHistoricalTimestampAtHead() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    long headTimestamp;
+
+    try
+    {
+      CDOTransaction transaction = session.openTransaction();
+      CDOResource resource = transaction.createResource(getResourcePath("/rest-historical-head")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("historical-head"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      CDOCommitInfo commit = transaction.commit();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      headTimestamp = commit.getTimeStamp();
+      transaction.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
+    TestResponse historicalHead = invokeWithQuery(service(), "GET", objectPath, "branchPath=MAIN&timestamp=" + headTimestamp, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    if (getRepositoryConfig().supportingAudits())
+    {
+      assertEquals(historicalHead.body(), 200, historicalHead.status);
+    }
+    else
+    {
+      assertEquals(historicalHead.body(), 501, historicalHead.status);
+      assertEquals("auditing-unavailable", readStringField(historicalHead.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
+    }
+  }
+
+  public void testMergeRequestRejectsInvalidExplicitValues() throws Exception
+  {
+    String mergePath = "/api/cdo/v1/repositories/test/merges/resolve"; //$NON-NLS-1$
+    String coordinates = "\"source\":{\"branch\":{\"path\":\"MAIN\"},\"timestamp\":0}," //$NON-NLS-1$
+        + "\"target\":{\"branch\":{\"path\":\"MAIN\"},\"timestamp\":0}"; //$NON-NLS-1$
+
+    TestResponse nonStringBaseMode = invoke(service(), "POST", mergePath, "{" + coordinates + ",\"baseMode\":1}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(nonStringBaseMode.body(), 400, nonStringBaseMode.status);
+    assertEquals("invalid-merge-base-mode", readStringField(nonStringBaseMode.body(), "code")); //$NON-NLS-1$
+
+    TestResponse nullBaseMode = invoke(service(), "POST", mergePath, "{" + coordinates + ",\"baseMode\":null}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(nullBaseMode.body(), 400, nullBaseMode.status);
+    assertEquals("invalid-merge-base-mode", readStringField(nullBaseMode.body(), "code")); //$NON-NLS-1$
+
+    TestResponse unknownProperty = invoke(service(), "POST", mergePath, "{" + coordinates + ",\"unexpected\":true}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(unknownProperty.body(), 400, unknownProperty.status);
+    assertEquals("invalid-merge-request", readStringField(unknownProperty.body(), "code")); //$NON-NLS-1$
   }
 
   public void testBranchDiscovery() throws Exception
@@ -789,13 +884,23 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(mainBranch.body().contains("\"head\":\"HEAD\"")); //$NON-NLS-1$
     assertFalse(mainBranch.body().contains("\"head\":-1")); //$NON-NLS-1$
 
-    TestResponse tags = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/tags", "branch=MAIN&limit=5", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse tags = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/tags", "branchPath=MAIN&limit=5", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(tags.body(), 200, tags.status);
     assertTrue(tags.body().contains("\"tags\"")); //$NON-NLS-1$
 
     TestResponse adminOperation = invoke(service(), "POST", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
         "{\"name\":\"rest-branch\",\"baseBranch\":\"MAIN\",\"baseTimestamp\":0}", "application/json"); //$NON-NLS-1$
     assertEquals(adminOperation.body(), 403, adminOperation.status);
+  }
+
+  @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
+  public void testTagListUsesStructuredResponse() throws Exception
+  {
+    TestResponse response = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/tags", "branchPath=MAIN&limit=100", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    assertEquals(response.body(), 200, response.status);
+    Map<String, Object> tagList = readJSONDocument(response.body());
+    assertTrue(tagList.get("tags") instanceof List<?>); //$NON-NLS-1$
+    assertTrue(tagList.get("total") instanceof Number); //$NON-NLS-1$
   }
 
   @Requires(IRepositoryConfig.CAPABILITY_BRANCHING)
@@ -821,10 +926,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue(expectedIDs.contains(live.getID()));
 
       TestResponse emptyPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
-          "fromID=" + deletedFirst.getID() + "&limit=2", null, null); //$NON-NLS-1$
+          "fromId=" + deletedFirst.getID() + "&limit=2", null, null); //$NON-NLS-1$
       assertEquals(emptyPage.body(), 200, emptyPage.status);
       assertTrue(emptyPage.body().contains("\"branches\":[]")); //$NON-NLS-1$
-      assertTrue(emptyPage.body().contains("\"nextFromID\":" + live.getID())); //$NON-NLS-1$
+      assertTrue(emptyPage.body().contains("\"nextFromId\":" + live.getID())); //$NON-NLS-1$
 
       Set<Integer> actualIDs = new HashSet<>();
       int fromID = 0;
@@ -833,17 +938,19 @@ public class CDORestRevisionTest extends AbstractCDOTest
       while (true)
       {
         TestResponse page = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
-            "fromID=" + fromID + "&limit=2", null, null); //$NON-NLS-1$
+            "fromId=" + fromID + "&limit=2", null, null); //$NON-NLS-1$
         assertEquals(page.body(), 200, page.status);
 
-        Matcher branchIDs = Pattern.compile("\\\"id\\\"\\s*:\\s*(\\d+)").matcher(page.body()); //$NON-NLS-1$
+        Matcher branchIDs = Pattern
+            .compile("\\{\\\"id\\\"\\s*:\\s*(\\d+),\\\"name\\\"\\s*:\\s*\\\"[^\\\"]*\\\",\\\"path\\\"\\s*:\\s*\\\"[^\\\"]*\\\",\\\"main\\\"") //$NON-NLS-1$
+            .matcher(page.body());
         while (branchIDs.find())
         {
           assertTrue("Branch was returned more than once: " + branchIDs.group(1), //$NON-NLS-1$
               actualIDs.add(Integer.valueOf(branchIDs.group(1))));
         }
 
-        Matcher next = Pattern.compile("\\\"nextFromID\\\"\\s*:\\s*(\\d+)").matcher(page.body()); //$NON-NLS-1$
+        Matcher next = Pattern.compile("\\\"nextFromId\\\"\\s*:\\s*(\\d+)").matcher(page.body()); //$NON-NLS-1$
         if (!next.find())
         {
           break;
@@ -858,9 +965,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(expectedIDs, actualIDs);
 
       TestResponse maximumIDPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/branches", //$NON-NLS-1$
-          "fromID=" + Integer.MAX_VALUE + "&limit=2", null, null); //$NON-NLS-1$
+          "fromId=" + Integer.MAX_VALUE + "&limit=2", null, null); //$NON-NLS-1$
       assertEquals(maximumIDPage.body(), 200, maximumIDPage.status);
-      assertFalse(maximumIDPage.body().contains("nextFromID")); //$NON-NLS-1$
+      assertFalse(maximumIDPage.body().contains("nextFromId")); //$NON-NLS-1$
     }
     finally
     {
@@ -951,7 +1058,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(createBranch.body(), 403, createBranch.status);
 
       TestResponse createTag = invokeWithHeaders(authenticatedService, "POST", "/api/cdo/v1/repositories/test/tags", //$NON-NLS-1$
-          "{\"name\":\"rest-admin-denied\",\"branch\":\"MAIN\",\"timestamp\":0}", "application/json", headers); //$NON-NLS-1$ //$NON-NLS-2$
+          "{\"name\":\"rest-admin-denied\",\"branch\":{\"path\":\"MAIN\"},\"timestamp\":0}", "application/json", headers); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(createTag.body(), 403, createTag.status);
     }
     finally
@@ -984,12 +1091,18 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     String nsURI = getModel1Package().getNsURI();
     String encodedNsURI = URLEncoder.encode(nsURI, StandardCharsets.UTF_8);
+    TestResponse packageUnits = invoke(service(), "GET", "/api/cdo/v1/repositories/test/schema/package-units", null, null); //$NON-NLS-1$
+    assertEquals(packageUnits.body(), 200, packageUnits.status);
+    assertTrue(packageUnits.body().contains("\"packageUnits\"")); //$NON-NLS-1$
+    assertTrue(packageUnits.body().contains("\"timestamp\":")); //$NON-NLS-1$
+    assertFalse(packageUnits.body().contains("\"timeStamp\":")); //$NON-NLS-1$
+
     TestResponse packages = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/packages", "nsURI=" + encodedNsURI, null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(packages.body(), 200, packages.status);
     assertTrue(packages.body().contains("\"nsURI\":\"" + nsURI + "\"")); //$NON-NLS-1$
     assertTrue(packages.body(), packages.body().contains("\"name\":\"Customer\"")); //$NON-NLS-1$
 
-    TestResponse ecore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/ecore", "nsURI=" + encodedNsURI, null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse ecore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/package-units/ecore", "nsURI=" + encodedNsURI, null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(ecore.body(), 200, ecore.status);
     assertTrue(ecore.headers.get("Content-Type").startsWith("application/ecore+xml")); //$NON-NLS-1$
     assertTrue(ecore.body().contains(nsURI));
@@ -1010,7 +1123,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
         continue;
       }
 
-      TestResponse unitEcore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/ecore", //$NON-NLS-1$
+      TestResponse unitEcore = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/schema/package-units/ecore", //$NON-NLS-1$
           "nsURI=" + URLEncoder.encode(topLevelURI, StandardCharsets.UTF_8), null, null); //$NON-NLS-1$
       assertEquals(unitEcore.body(), 200, unitEcore.status);
       EPackage importedPackage = EMFUtil.createEPackage(topLevelURI, unitEcore.body().getBytes(StandardCharsets.UTF_8), independentResourceSet, false);
@@ -1141,9 +1254,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
       EClass sourceType = nativeReferences.get(0).getSourceReference().getEContainingClass();
       String sourceFeature = nativeReferences.get(0).getSourceReference().getName();
-      String xrefsBody = "{\"language\":\"xrefs\",\"targets\":[{\"$uri\":\"" + nativeURI + "\",\"namespaceURI\":\"" //$NON-NLS-1$ //$NON-NLS-2$
-          + getModel1Package().getNsURI() + "\",\"classifier\":\"Customer\"}],\"sourceReferences\":[{\"namespaceURI\":\"" //$NON-NLS-1$
-          + sourceType.getEPackage().getNsURI() + "\",\"classifier\":\"" + sourceType.getName() + "\",\"feature\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+      String xrefsBody = "{\"targets\":[{\"$uri\":\"" + nativeURI + "\",\"namespaceURI\":\"" //$NON-NLS-1$ //$NON-NLS-2$
+          + getModel1Package().getNsURI() + "\",\"classifier\":\"Customer\"}],\"sourceReferences\":[{\"declaredBy\":{\"package\":\"" //$NON-NLS-1$
+          + sourceType.getEPackage().getNsURI() + "\",\"name\":\"" + sourceType.getName() + "\"},\"name\":\"" //$NON-NLS-1$ //$NON-NLS-2$
           + sourceFeature + "\"}]}"; //$NON-NLS-1$
       TestResponse xrefsResponse = invoke(service(), "POST", "/api/cdo/v1/repositories/test/queries/xrefs", xrefsBody, "application/json"); //$NON-NLS-1$
       assertEquals(xrefsResponse.body(), 200, xrefsResponse.status);
@@ -1156,18 +1269,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       closeSession(xrefsSession);
     }
-  }
-
-  private static int countPackages(EPackage ePackage)
-  {
-    int count = 1;
-
-    for (EPackage subpackage : ePackage.getESubpackages())
-    {
-      count += countPackages(subpackage);
-    }
-
-    return count;
   }
 
   public void testLargeObjectGraphValuesExposeOnlyMetadata() throws Exception
@@ -1277,18 +1378,19 @@ public class CDORestRevisionTest extends AbstractCDOTest
       uploadedBlob[i] = (byte)(i * 31);
     }
 
-    TestResponse blobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", uploadedBlob, "application/octet-stream"); //$NON-NLS-1$
+    TestResponse blobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", uploadedBlob, "application/octet-stream"); //$NON-NLS-1$
     assertEquals(blobUpload.body(), 201, blobUpload.status);
-    TestResponse duplicateBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", uploadedBlob, "application/octet-stream"); //$NON-NLS-1$
+    TestResponse duplicateBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", uploadedBlob, //$NON-NLS-1$
+        "application/octet-stream");
     assertEquals(duplicateBlobUpload.body(), 201, duplicateBlobUpload.status);
-    assertEquals(readStringField(blobUpload.body(), "id"), readStringField(duplicateBlobUpload.body(), "id")); //$NON-NLS-1$
+    assertEquals(readLOBID(blobUpload.body()), readLOBID(duplicateBlobUpload.body()));
 
-    TestResponse emptyBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[0], "application/octet-stream"); //$NON-NLS-1$
+    TestResponse emptyBlobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[0], "application/octet-stream"); //$NON-NLS-1$
     assertEquals(emptyBlobUpload.body(), 201, emptyBlobUpload.status);
     assertTrue(emptyBlobUpload.body().contains("\"size\":0")); //$NON-NLS-1$
 
     byte[] stalePayload = "stale-upload-content".getBytes(StandardCharsets.UTF_8); //$NON-NLS-1$
-    TestResponse staleUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/blob", stalePayload, "application/octet-stream"); //$NON-NLS-1$
+    TestResponse staleUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", stalePayload, "application/octet-stream"); //$NON-NLS-1$
     String staleBatch = "{\"expectedVersions\":{\"" + idString(imageID) + "\":2147483647},\"operations\":[" //$NON-NLS-1$ //$NON-NLS-2$
         + setRawOperation(idString(imageID), "data", staleUpload.body()) + "]}"; //$NON-NLS-1$
     TestResponse staleCommit = invoke(service(), "POST", "/api/cdo/v1/repositories/test/commits", staleBatch, "application/json"); //$NON-NLS-1$
@@ -1298,11 +1400,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(consumedStaleUpload.body(), 403, consumedStaleUpload.status);
 
     String uploadedText = "REST \u03bb\u00e9 \ud83d\ude03"; //$NON-NLS-1$
-    TestResponse clobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/clob", //$NON-NLS-1$
+    TestResponse clobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/clob", //$NON-NLS-1$
         uploadedText.getBytes(StandardCharsets.UTF_8), "text/plain; charset=utf-8"); //$NON-NLS-1$
     assertEquals(clobUpload.body(), 201, clobUpload.status);
 
-    TestResponse emptyClobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/lobs/clob", new byte[0], //$NON-NLS-1$
+    TestResponse emptyClobUpload = invokeBytes(service(), "POST", "/api/cdo/v1/repositories/test/commits/lobs/clob", new byte[0], //$NON-NLS-1$
         "text/plain; charset=utf-8"); //$NON-NLS-1$
     assertEquals(emptyClobUpload.body(), 201, emptyClobUpload.status);
     assertTrue(emptyClobUpload.body().contains("\"size\":0")); //$NON-NLS-1$
@@ -1312,7 +1414,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
         batch(List.of(setRawOperation(idString(imageID), "data", wrongKindReference))), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(invalidLobType.body(), 422, invalidLobType.status);
 
-    TestResponse digestOnlyDownload = invoke(service(), "GET", "/api/cdo/v1/repositories/test/lobs/" + readStringField(blobUpload.body(), "id"), null, null); //$NON-NLS-1$
+    TestResponse digestOnlyDownload = invoke(service(), "GET", "/api/cdo/v1/repositories/test/commits/lobs/" + readLOBID(blobUpload.body()), null, null); //$NON-NLS-1$
     assertEquals(405, digestOnlyDownload.status);
 
     String uploadBatch = batch(List.of(setRawOperation(idString(imageID), "data", blobUpload.body()), //$NON-NLS-1$
@@ -1335,9 +1437,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
       File verifiedFile = (File)CDOUtil.getEObject(verify.getObject(fileID));
       MultiLob verifiedMultiLob = (MultiLob)CDOUtil.getEObject(verify.getObject(multiLobID));
       assertTrue(Arrays.equals(uploadedBlob, verifiedImage.getData().getBytes()));
-      assertEquals(readStringField(blobUpload.body(), "id"), HexUtil.bytesToHex(verifiedImage.getData().getID())); //$NON-NLS-1$
+      assertEquals(readLOBID(blobUpload.body()), HexUtil.bytesToHex(verifiedImage.getData().getID()));
       assertEquals(uploadedText, verifiedFile.getData().getString());
-      assertEquals(readStringField(clobUpload.body(), "id"), HexUtil.bytesToHex(verifiedFile.getData().getID())); //$NON-NLS-1$
+      assertEquals(readLOBID(clobUpload.body()), HexUtil.bytesToHex(verifiedFile.getData().getID()));
       assertEquals(1, verifiedMultiLob.getBlobs().size());
       verify.close();
     }
@@ -1353,7 +1455,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      TestResponse response = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[2], //$NON-NLS-1$
+      TestResponse response = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[2], //$NON-NLS-1$
           "application/octet-stream"); //$NON-NLS-1$
       assertEquals(response.body(), 413, response.status);
       assertEquals("lob-upload-limit", readStringField(response.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
@@ -1370,11 +1472,11 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      TestResponse first = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
+      TestResponse first = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
           "application/octet-stream"); //$NON-NLS-1$
       assertEquals(first.body(), 201, first.status);
 
-      TestResponse second = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 2 }, //$NON-NLS-1$
+      TestResponse second = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[] { 2 }, //$NON-NLS-1$
           "application/octet-stream"); //$NON-NLS-1$
       assertEquals(second.body(), 413, second.status);
       assertEquals("lob-staging-limit", readStringField(second.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
@@ -1383,16 +1485,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       LifecycleUtil.deactivate(limitedService);
     }
-  }
-
-  private CDORestService createLobLimitService(long maxUploadBytes, long maxStagedBytes)
-  {
-    CDORestConfiguration configuration = new CDORestConfiguration();
-    configuration.setMaxLobUploadBytes(maxUploadBytes);
-    configuration.setMaxStagedLobBytes(maxStagedBytes);
-    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
-    LifecycleUtil.activate(limitedService);
-    return limitedService;
   }
 
   public void testRepeatedLargeObjectStorageLimitFailuresDoNotExhaustBudget() throws Exception
@@ -1407,13 +1499,13 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
       for (int i = 0; i < 3; i++)
       {
-        TestResponse rejected = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[5], //$NON-NLS-1$
+        TestResponse rejected = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[5], //$NON-NLS-1$
             "application/octet-stream"); //$NON-NLS-1$
         assertEquals(rejected.body(), 413, rejected.status);
         assertEquals("lob-storage-limit", readStringField(rejected.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
       }
 
-      TestResponse accepted = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
+      TestResponse accepted = invokeBytes(limitedService, "POST", "/api/cdo/v1/repositories/test/commits/lobs/blob", new byte[] { 1 }, //$NON-NLS-1$
           "application/octet-stream"); //$NON-NLS-1$
       assertEquals(accepted.body(), 201, accepted.status);
     }
@@ -1446,38 +1538,46 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     long commitTime = timestamps.get(timestamps.size() - 1).longValue();
-    TestResponse history = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", "branch=MAIN&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse history = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", "branchPath=MAIN&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(history.body(), 200, history.status);
-    assertTrue(history.body().contains("\"timestamp\":" + commitTime)); //$NON-NLS-1$
-    assertTrue(history.body().contains("\"branchID\":0")); //$NON-NLS-1$
-    assertTrue(history.body().contains("\"comment\":\"rest-history-3\"")); //$NON-NLS-1$
+    Map<String, Object> historyDocument = readJSONDocument(history.body());
+    Map<?, ?> historyBranch = (Map<?, ?>)historyDocument.get("branch"); //$NON-NLS-1$
+    assertEquals("MAIN", historyBranch.get("path")); //$NON-NLS-1$
+    List<?> historyCommits = (List<?>)historyDocument.get("commits"); //$NON-NLS-1$
+    Map<?, ?> latestCommit = (Map<?, ?>)historyCommits.get(0);
+    Map<?, ?> latestBranchPoint = (Map<?, ?>)latestCommit.get("branchPoint"); //$NON-NLS-1$
+    assertEquals(Long.valueOf(commitTime), Long.valueOf(((Number)latestBranchPoint.get("timestamp")).longValue())); //$NON-NLS-1$
+    assertEquals("rest-history-3", latestCommit.get("comment")); //$NON-NLS-1$
+    Map<?, ?> latestBranch = (Map<?, ?>)latestBranchPoint.get("branch"); //$NON-NLS-1$
+    assertEquals("MAIN", latestBranch.get("path")); //$NON-NLS-1$
     List<Long> firstPage = getCommitTimestamps(history.body());
     assertEquals(List.of(timestamps.get(3), timestamps.get(2)), firstPage);
-    Matcher nextBefore = Pattern.compile("\\\"nextBefore\\\"\\s*:\\s*(\\d+)").matcher(history.body()); //$NON-NLS-1$
-    assertTrue(history.body(), nextBefore.find());
+    long nextBefore = readLongField(history.body(), "nextBefore"); //$NON-NLS-1$
 
     TestResponse secondPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=MAIN&from=" + timestamps.get(0) + "&before=" + nextBefore.group(1) + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        "branchPath=MAIN&from=" + timestamps.get(0) + "&before=" + nextBefore + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(secondPage.body(), 200, secondPage.status);
     assertEquals(List.of(timestamps.get(1), timestamps.get(0)), getCommitTimestamps(secondPage.body()));
-    assertFalse(secondPage.body(), secondPage.body().contains("nextBefore")); //$NON-NLS-1$
+    assertFalse(readJSONDocument(secondPage.body()).containsKey("nextBefore")); //$NON-NLS-1$
 
     TestResponse fromPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=MAIN&from=" + timestamps.get(1) + "&limit=2", null, null); //$NON-NLS-1$
+        "branchPath=MAIN&from=" + timestamps.get(1) + "&limit=2", null, null); //$NON-NLS-1$
     assertEquals(fromPage.body(), 200, fromPage.status);
     assertEquals(List.of(timestamps.get(3), timestamps.get(2)), getCommitTimestamps(fromPage.body()));
-    Matcher fromNextBefore = Pattern.compile("\\\"nextBefore\\\"\\s*:\\s*(\\d+)").matcher(fromPage.body()); //$NON-NLS-1$
-    assertTrue(fromNextBefore.find());
+    long fromNextBefore = readLongField(fromPage.body(), "nextBefore"); //$NON-NLS-1$
     TestResponse fromLastPage = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=MAIN&from=" + timestamps.get(1) + "&before=" + fromNextBefore.group(1) + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        "branchPath=MAIN&from=" + timestamps.get(1) + "&before=" + fromNextBefore + "&limit=2", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(fromLastPage.body(), 200, fromLastPage.status);
     assertEquals(List.of(timestamps.get(1)), getCommitTimestamps(fromLastPage.body()));
-    assertFalse(fromLastPage.body().contains("nextBefore")); //$NON-NLS-1$
+    assertFalse(readJSONDocument(fromLastPage.body()).containsKey("nextBefore")); //$NON-NLS-1$
 
     TestResponse commit = invoke(service(), "GET", "/api/cdo/v1/repositories/test/commits/" + commitTime, null, null); //$NON-NLS-1$
     assertEquals(commit.body(), 200, commit.status);
-    assertTrue(commit.body().contains("\"timestamp\":" + commitTime)); //$NON-NLS-1$
-    assertTrue(commit.body().contains("\"comment\":\"rest-history-3\"")); //$NON-NLS-1$
+    Map<String, Object> commitDocument = readJSONDocument(commit.body());
+    Map<?, ?> commitPoint = (Map<?, ?>)commitDocument.get("branchPoint"); //$NON-NLS-1$
+    assertEquals(Long.valueOf(commitTime), Long.valueOf(((Number)commitPoint.get("timestamp")).longValue())); //$NON-NLS-1$
+    assertEquals("rest-history-3", commitDocument.get("comment")); //$NON-NLS-1$
+    assertTrue(commitDocument.containsKey("previousBranchPoint")); //$NON-NLS-1$
   }
 
   @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
@@ -1524,50 +1624,59 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
-    TestResponse history = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
-        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$
+    TestResponse history = invokeWithQuery(service(), "GET", objectPath + "/history", //$NON-NLS-1$
+        "branchPath=" + encode(reviewBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$
     assertEquals(history.body(), 200, history.status);
     List<Map<String, Object>> firstHistoryPage = readRevisionEntries(history.body());
     assertEquals(1, firstHistoryPage.size());
-    assertEquals(reviewBranch.getPathName(), firstHistoryPage.get(0).get("branch")); //$NON-NLS-1$
-    assertEquals(Integer.valueOf(destinationRevision.getVersion()), firstHistoryPage.get(0).get("version")); //$NON-NLS-1$
+    assertEquals(reviewBranch.getPathName(), readRevisionBranchPath(firstHistoryPage.get(0)));
+    assertEquals(Integer.valueOf(destinationRevision.getVersion()), readRevisionVersion(firstHistoryPage.get(0)));
+    assertEquals(reviewBranch.getPathName(), readSelectedBranchPath(firstHistoryPage.get(0)));
     assertTrue(readBooleanField(history.body(), "hasMore")); //$NON-NLS-1$
     String historyCursor = readStringField(history.body(), "nextCursor"); //$NON-NLS-1$
 
-    TestResponse secondHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
-        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(historyCursor), null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse secondHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/history", //$NON-NLS-1$
+        "branchPath=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(historyCursor), null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(secondHistoryPage.body(), 200, secondHistoryPage.status);
     List<Map<String, Object>> secondEntries = readRevisionEntries(secondHistoryPage.body());
     assertEquals(1, secondEntries.size());
-    assertEquals("MAIN", secondEntries.get(0).get("branch")); //$NON-NLS-1$
-    assertEquals(Integer.valueOf(originRevision.getVersion()), secondEntries.get(0).get("version")); //$NON-NLS-1$
+    assertEquals("MAIN", readRevisionBranchPath(secondEntries.get(0))); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(originRevision.getVersion()), readRevisionVersion(secondEntries.get(0)));
+    assertEquals(reviewBranch.getPathName(), readSelectedBranchPath(secondEntries.get(0)));
     assertTrue(readBooleanField(secondHistoryPage.body(), "hasMore")); //$NON-NLS-1$
 
-    TestResponse thirdHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/revisions", //$NON-NLS-1$
-        "branch=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(readStringField(secondHistoryPage.body(), "nextCursor")), //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse thirdHistoryPage = invokeWithQuery(service(), "GET", objectPath + "/history", //$NON-NLS-1$
+        "branchPath=" + encode(reviewBranch.getPathName()) + "&limit=1&cursor=" + encode(readStringField(secondHistoryPage.body(), "nextCursor")), //$NON-NLS-1$ //$NON-NLS-2$
         null, null);
     assertEquals(thirdHistoryPage.body(), 200, thirdHistoryPage.status);
+    Map<String, Object> historyDocument = readJSONDocument(thirdHistoryPage.body());
+    Map<?, ?> selectedBranch = (Map<?, ?>)historyDocument.get("branch"); //$NON-NLS-1$
+    assertEquals(reviewBranch.getPathName(), selectedBranch.get("path")); //$NON-NLS-1$
+    assertTrue(historyDocument.get("hasMore") instanceof Boolean); //$NON-NLS-1$
     List<Map<String, Object>> thirdEntries = readRevisionEntries(thirdHistoryPage.body());
     assertEquals(1, thirdEntries.size());
-    assertEquals("MAIN", thirdEntries.get(0).get("branch")); //$NON-NLS-1$
-    assertEquals(Integer.valueOf(firstRevision.getVersion()), thirdEntries.get(0).get("version")); //$NON-NLS-1$
+    assertEquals("MAIN", readRevisionBranchPath(thirdEntries.get(0))); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(firstRevision.getVersion()), readRevisionVersion(thirdEntries.get(0)));
     assertFalse(readBooleanField(thirdHistoryPage.body(), "hasMore")); //$NON-NLS-1$
 
-    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + originRevision.getVersion(), //$NON-NLS-1$
-        "branch=MAIN&metadata=all", null, null); //$NON-NLS-1$
+    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath, //$NON-NLS-1$
+        "branchPath=MAIN&timestamp=" + originRevision.getTimeStamp() + "&metadata=all", null, null); //$NON-NLS-1$
     assertEquals(originGraph.body(), 200, originGraph.status);
     assertTrue(originGraph.body().contains("Origin name")); //$NON-NLS-1$
 
-    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + destinationRevision.getVersion(), //$NON-NLS-1$
-        "branch=" + encode(reviewBranch.getPathName()) + "&metadata=all", null, null); //$NON-NLS-1$
+    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath, //$NON-NLS-1$
+        "branchPath=" + encode(reviewBranch.getPathName()) + "&timestamp=" + destinationRevision.getTimeStamp() + "&metadata=all", null, null); //$NON-NLS-1$
     assertEquals(destinationGraph.body(), 200, destinationGraph.status);
     assertTrue(destinationGraph.body().contains("Destination name")); //$NON-NLS-1$
 
-    String comparisonQuery = "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
-        + "&destinationVersion=" + destinationRevision.getVersion(); //$NON-NLS-1$
+    String comparisonQuery = "originBranchPath=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranchPath="
+        + encode(reviewBranch.getPathName()) + "&destinationVersion=" + destinationRevision.getVersion(); //$NON-NLS-1$
     TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", comparisonQuery, null, null); //$NON-NLS-1$
     assertEquals(comparison.body(), 200, comparison.status);
     assertTrue(readBooleanField(comparison.body(), "executable")); //$NON-NLS-1$
+    Map<String, Object> comparisonDocument = readJSONDocument(comparison.body());
+    assertComparisonSide(comparisonDocument, "origin", idString(customerID), "MAIN", originRevision.getVersion()); //$NON-NLS-1$ //$NON-NLS-2$
+    assertComparisonSide(comparisonDocument, "destination", idString(customerID), reviewBranch.getPathName(), destinationRevision.getVersion()); //$NON-NLS-1$
     String changeDocument = extractChangeDocument(comparison.body());
     assertTrue(changeDocument.contains("\"expectedVersions\"")); //$NON-NLS-1$
     assertTrue(changeDocument.contains("\"operations\"")); //$NON-NLS-1$
@@ -1605,7 +1714,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue(workLimited.body(), workLimited.body().contains("\"timestamp\":" + originRevision.getTimeStamp())); //$NON-NLS-1$
       assertTrue(workLimited.body(), workLimited.body().contains("\"timestamp\":" + destinationRevision.getTimeStamp())); //$NON-NLS-1$
 
-      String unknownRevisionQuery = "originBranch=MAIN&originVersion=" + Integer.MAX_VALUE + "&destinationBranch=" //$NON-NLS-1$
+      String unknownRevisionQuery = "originBranchPath=MAIN&originVersion=" + Integer.MAX_VALUE + "&destinationBranchPath=" //$NON-NLS-1$
           + encode(reviewBranch.getPathName()) + "&destinationVersion=" + destinationRevision.getVersion(); //$NON-NLS-1$
       TestResponse unknownRevision = invokeWithQuery(workLimitedService, "GET", objectPath + "/compare", unknownRevisionQuery, null, null); //$NON-NLS-1$
       assertEquals(404, unknownRevision.status);
@@ -1651,14 +1760,14 @@ public class CDORestRevisionTest extends AbstractCDOTest
       LifecycleUtil.deactivate(requestBodyLimitedService);
     }
 
-    String reverseQuery = "originBranch=" + encode(reviewBranch.getPathName()) + "&originVersion=" + destinationRevision.getVersion() //$NON-NLS-1$
-        + "&destinationBranch=MAIN&destinationVersion=" + originRevision.getVersion(); //$NON-NLS-1$
+    String reverseQuery = "originBranchPath=" + encode(reviewBranch.getPathName()) + "&originVersion=" + destinationRevision.getVersion() //$NON-NLS-1$
+        + "&destinationBranchPath=MAIN&destinationVersion=" + originRevision.getVersion(); //$NON-NLS-1$
     TestResponse reverse = invokeWithQuery(service(), "GET", objectPath + "/compare", reverseQuery, null, null); //$NON-NLS-1$
     assertEquals(reverse.body(), 200, reverse.status);
     assertTrue(reverse.body().contains("Origin name v2")); //$NON-NLS-1$
 
     TestResponse unchanged = invokeWithQuery(service(), "GET", objectPath + "/compare", //$NON-NLS-1$
-        "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=MAIN&destinationVersion=" //$NON-NLS-1$ //$NON-NLS-2$
+        "originBranchPath=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranchPath=MAIN&destinationVersion=" //$NON-NLS-1$ //$NON-NLS-2$
             + originRevision.getVersion(),
         null, null);
     assertEquals(unchanged.body(), 200, unchanged.status);
@@ -1852,8 +1961,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
     try
     {
       LifecycleUtil.activate(limitedService);
-      String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-          + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+      String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+          + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
       TestResponse limited = invokeWithQuery(limitedService, "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
       assertEquals(limited.body(), 200, limited.status);
       assertFalse(readBooleanField(limited.body(), "executable")); //$NON-NLS-1$
@@ -1902,7 +2011,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "originBranch=MAIN&originTimestamp=" + originTimeStamp + "&destinationBranch=" //$NON-NLS-1$
+    String query = "originBranchPath=MAIN&originTimestamp=" + originTimeStamp + "&destinationBranchPath=" //$NON-NLS-1$
         + encode(destinationBranch.getPathName()) + "&destinationTimestamp=" + destinationTimeStamp; //$NON-NLS-1$
     TestResponse changeSet = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
     assertEquals(changeSet.body(), 200, changeSet.status);
@@ -1980,12 +2089,13 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
-    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/1", "branch=MAIN&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse originGraph = invokeWithQuery(service(), "GET", objectPath,
+        "branchPath=" + encode(originBranch.getPathName()) + "&timestamp=" + originTimeStamp + "&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(originGraph.body(), 200, originGraph.status);
-    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath + "/revisions/" + destinationCustomerVersion,
-        "branch=" + encode(destinationBranch.getPathName()) + "&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse destinationGraph = invokeWithQuery(service(), "GET", objectPath,
+        "branchPath=" + encode(destinationBranch.getPathName()) + "&timestamp=" + destinationTimeStamp + "&metadata=all", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(destinationGraph.body(), 200, destinationGraph.status);
-    String compareQuery = "originBranch=MAIN&originVersion=1&destinationBranch=" //$NON-NLS-1$
+    String compareQuery = "originBranchPath=MAIN&originVersion=1&destinationBranchPath=" //$NON-NLS-1$
         + encode(destinationBranch.getPathName()) + "&destinationVersion=" + destinationCustomerVersion; //$NON-NLS-1$
     TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", compareQuery, null, null); //$NON-NLS-1$
     assertEquals(comparison.body(), 200, comparison.status);
@@ -2013,8 +2123,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(historicalVerifySession);
     }
 
-    String changeSetQuery = "originBranch=" + encode(originBranch.getPathName()) + "&originTimestamp=" + originTimeStamp //$NON-NLS-1$
-        + "&destinationBranch=" + encode(destinationBranch.getPathName()) + "&destinationTimestamp=" + destinationTimeStamp; //$NON-NLS-1$
+    String changeSetQuery = "originBranchPath=" + encode(originBranch.getPathName()) + "&originTimestamp=" + originTimeStamp //$NON-NLS-1$
+        + "&destinationBranchPath=" + encode(destinationBranch.getPathName()) + "&destinationTimestamp=" + destinationTimeStamp; //$NON-NLS-1$
     TestResponse changeSet = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", changeSetQuery, null, null); //$NON-NLS-1$
     assertEquals(changeSet.body(), 200, changeSet.status);
     assertTrue(changeSet.body(), readBooleanField(changeSet.body(), "executable")); //$NON-NLS-1$
@@ -2359,8 +2469,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "originBranch=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
-        + "&destinationBranch=" + encode(sourceBranch.getPathName()) + "&destinationTimestamp=" + destinationCustomer.getTimeStamp(); //$NON-NLS-1$
+    String query = "originBranchPath=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
+        + "&destinationBranchPath=" + encode(sourceBranch.getPathName()) + "&destinationTimestamp=" + destinationCustomer.getTimeStamp(); //$NON-NLS-1$
     TestResponse comparison = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", query, null, null); //$NON-NLS-1$
     assertEquals(comparison.body(), 200, comparison.status);
     assertTrue("Repository change-set comparison modified the cached server-side origin collection.", //$NON-NLS-1$
@@ -2400,8 +2510,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     TestResponse empty = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", //$NON-NLS-1$
-        "originBranch=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
-            + "&destinationBranch=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(),
+        "originBranchPath=" + encode(targetBranch.getPathName()) + "&originTimestamp=" + originCustomer.getTimeStamp() //$NON-NLS-1$
+            + "&destinationBranchPath=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(),
         null, null);
     assertEquals(empty.body(), 200, empty.status);
     assertFalse(readBooleanField(empty.body(), "executable")); //$NON-NLS-1$
@@ -2497,8 +2607,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
         "branch=" + encode(targetBranch.getPathName()), duplicateIntegration, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(collision.body(), 409, collision.status);
 
-    String reverseQuery = "originBranch=" + encode(sourceBranch.getPathName()) + "&originTimestamp=" + destinationCustomer.getTimeStamp() //$NON-NLS-1$
-        + "&destinationBranch=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(); //$NON-NLS-1$
+    String reverseQuery = "originBranchPath=" + encode(sourceBranch.getPathName()) + "&originTimestamp=" + destinationCustomer.getTimeStamp() //$NON-NLS-1$
+        + "&destinationBranchPath=" + encode(targetBranch.getPathName()) + "&destinationTimestamp=" + originCustomer.getTimeStamp(); //$NON-NLS-1$
     TestResponse reverse = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/changesets", reverseQuery, null, null); //$NON-NLS-1$
     assertEquals(reverse.body(), 200, reverse.status);
     assertTrue(reverse.body(), readBooleanField(reverse.body(), "executable")); //$NON-NLS-1$
@@ -2600,8 +2710,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String mergeQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String mergeQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse staleMerge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", mergeQuery, null, null); //$NON-NLS-1$
     assertEquals(staleMerge.body(), 200, staleMerge.status);
     assertTrue(staleMerge.body(), readBooleanField(staleMerge.body(), "executable")); //$NON-NLS-1$
@@ -2633,7 +2743,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(staleApply.body(), 409, staleApply.status);
 
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
-        "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp + "&targetBranch=" //$NON-NLS-1$
+        "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp + "&targetBranchPath=" //$NON-NLS-1$
             + encode(targetBranch.getPathName()),
         null, null);
     assertEquals(merge.body(), 200, merge.status);
@@ -2699,6 +2809,90 @@ public class CDORestRevisionTest extends AbstractCDOTest
   }
 
   @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testNativeEmptyMergeDoesNotPersistHistory() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    long sourceTimeStamp;
+    long baseTimeStamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-empty-history-merge")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("original"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      baseTimeStamp = setup.commit().getTimeStamp();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-empty-history-merge-source"), baseTimeStamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-empty-history-merge-target"), baseTimeStamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("intermediate"); //$NON-NLS-1$
+      source.commit();
+      sourceCustomer.setName("original"); //$NON-NLS-1$
+      sourceTimeStamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      assertEquals("original", targetCustomer.getName()); //$NON-NLS-1$
+      CDOChangeSetData nativeMerge = target.merge(sourceBranch.getPoint(sourceTimeStamp), new DefaultCDOMerger.PerFeature.ManyValued());
+      assertTrue("The merge has no object changes because source and target values match", nativeMerge.isEmpty()); //$NON-NLS-1$
+      CDOCommitInfo mergeCommit = target.commit();
+      assertNotNull("Native CDO returns the selected source endpoint on the local transaction result", mergeCommit); //$NON-NLS-1$
+      assertNotNull("The local transaction result retains merge-source metadata", mergeCommit.getMergeSource()); //$NON-NLS-1$
+      assertEquals(sourceBranch.getPathName(), mergeCommit.getMergeSource().getBranch().getPathName());
+      assertEquals(sourceTimeStamp, mergeCommit.getMergeSource().getTimeStamp());
+      target.close();
+
+      CDOSession verificationSession = openSession();
+
+      try
+      {
+        CDOBranch verificationTargetBranch = verificationSession.getBranchManager().getBranch(targetBranch.getID());
+        assertEquals("An ineffective merge must not create a durable target branch commit", 0L, //$NON-NLS-1$
+            verificationSession.getCommitInfoManager().getLastCommitOfBranch(verificationTargetBranch, true));
+        assertEquals(0L, verificationTargetBranch.getHead().getTimeStamp());
+      }
+      finally
+      {
+        closeSession(verificationSession);
+      }
+
+      String coordinates = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+          + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + baseTimeStamp; //$NON-NLS-1$
+      TestResponse calculation = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", coordinates, null, null); //$NON-NLS-1$
+      assertEquals(calculation.body(), 200, calculation.status);
+      Map<String, Object> calculationResult = readJSONDocument(calculation.body());
+      assertEquals(calculation.body(), "empty", calculationResult.get("status")); //$NON-NLS-1$
+      assertEquals(Boolean.FALSE, calculationResult.get("executable")); //$NON-NLS-1$
+      assertNull(calculationResult.get("changeDocument")); //$NON-NLS-1$
+      assertNull(calculationResult.get("commit")); //$NON-NLS-1$
+      assertTrue(((List<?>)calculationResult.get("limitations")).isEmpty()); //$NON-NLS-1$
+
+      TestResponse application = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", coordinates, //$NON-NLS-1$
+          "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+      assertEquals(application.body(), 200, application.status);
+      Map<String, Object> applicationResult = readJSONDocument(application.body());
+      assertEquals("empty", applicationResult.get("status")); //$NON-NLS-1$
+      assertEquals(Boolean.FALSE, applicationResult.get("executable")); //$NON-NLS-1$
+      assertNull(applicationResult.get("changeDocument")); //$NON-NLS-1$
+      assertNull(applicationResult.get("commit")); //$NON-NLS-1$
+      assertTrue(((List<?>)applicationResult.get("limitations")).isEmpty()); //$NON-NLS-1$
+    }
+    finally
+    {
+      closeSession(session);
+    }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
   public void testRestAutomaticMergeApplicationPersistsNativeHistoryAndRemerges() throws Exception
   {
     CDOSession session = openSession();
@@ -2758,15 +2952,16 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String source = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp; //$NON-NLS-1$
-    String firstApplyQuery = source + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+    String source = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp; //$NON-NLS-1$
+    String firstApplyQuery = source + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
         + "&baseMode=auto&apply=true"; //$NON-NLS-1$
 
-    String firstInspectionQuery = source + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+    String firstInspectionQuery = source + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
         + "&baseMode=auto"; //$NON-NLS-1$
     TestResponse firstInspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", firstInspectionQuery, null, null); //$NON-NLS-1$
     assertEquals(firstInspection.body(), 200, firstInspection.status);
     assertTrue(firstInspection.body(), readBooleanField(firstInspection.body(), "executable")); //$NON-NLS-1$
+    assertTrue(readStringArrayField(firstInspection.body(), "limitations").isEmpty()); //$NON-NLS-1$
     String firstMergeDocument = extractChangeDocument(firstInspection.body());
 
     CDORestConfiguration responseLimitedApplyConfiguration = new CDORestConfiguration();
@@ -2776,7 +2971,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     try
     {
       LifecycleUtil.activate(responseLimitedApplyService);
-      TestResponse responseLimitedApply = invokeWithQuery(responseLimitedApplyService, "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+      TestResponse responseLimitedApply = invokeMergeWithCoordinates(responseLimitedApplyService, "apply", "/api/cdo/v1/repositories/test/merges/apply", //$NON-NLS-1$
           firstApplyQuery, "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$
       assertEquals(responseLimitedApply.body(), 200, responseLimitedApply.status);
       assertFalse(readBooleanField(responseLimitedApply.body(), "executable")); //$NON-NLS-1$
@@ -2810,7 +3005,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      TestResponse failedApplication = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", firstApplyQuery, //$NON-NLS-1$
+      TestResponse failedApplication = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", firstApplyQuery, //$NON-NLS-1$
           "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
       assertEquals(failedApplication.body(), 500, failedApplication.status);
       assertEquals("commit-failed", readStringField(failedApplication.body(), "code")); //$NON-NLS-1$ //$NON-NLS-2$
@@ -2853,18 +3048,18 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(preflightVerificationSession);
     }
 
-    TestResponse firstApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", firstApplyQuery, //$NON-NLS-1$
+    TestResponse firstApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", firstApplyQuery, //$NON-NLS-1$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(firstApply.body(), 200, firstApply.status);
-    long firstMergeTimeStamp = readLongField(firstApply.body(), "timestamp"); //$NON-NLS-1$
+    assertMergeApplied(firstApply.body());
+    long firstMergeTimeStamp = readCommitTimeStamp(firstApply.body());
 
     TestResponse firstHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=" + encode(targetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        "branchPath=" + encode(targetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(firstHistory.body(), 200, firstHistory.status);
-    assertTrue(firstHistory.body(), firstHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
-    assertTrue(firstHistory.body(), firstHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+    assertMergeSource(firstHistory.body(), sourceBranch.getPathName(), sourceTimeStamp);
 
-    String autoInspectionQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&targetBranch=" + encode(targetBranch.getPathName()) //$NON-NLS-1$
+    String autoInspectionQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&targetBranchPath=" + encode(targetBranch.getPathName()) //$NON-NLS-1$
         + "&baseMode=auto"; //$NON-NLS-1$
     TestResponse autoInspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", autoInspectionQuery, null, null); //$NON-NLS-1$
     assertEquals(autoInspection.body(), 200, autoInspection.status);
@@ -2873,13 +3068,13 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(firstMergeTimeStamp, readPointTimeStamp(autoInspection.body(), "targetBase")); //$NON-NLS-1$
     assertEquals(firstMergeTimeStamp, readPointTimeStamp(autoInspection.body(), "resultBase")); //$NON-NLS-1$
 
-    String secondApplyQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" //$NON-NLS-1$
-        + sourceSecondTimeStamp + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + firstMergeTimeStamp //$NON-NLS-1$ //$NON-NLS-2$
+    String secondApplyQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" //$NON-NLS-1$
+        + sourceSecondTimeStamp + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + firstMergeTimeStamp //$NON-NLS-1$ //$NON-NLS-2$
         + "&baseMode=auto&apply=true"; //$NON-NLS-1$
-    TestResponse secondApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", secondApplyQuery, //$NON-NLS-1$
+    TestResponse secondApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", secondApplyQuery, //$NON-NLS-1$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(secondApply.body(), 200, secondApply.status);
-    long secondMergeTimeStamp = readLongField(secondApply.body(), "timestamp"); //$NON-NLS-1$
+    long secondMergeTimeStamp = readCommitTimeStamp(secondApply.body());
 
     CDOSession nativeMergeSession = openSession();
     long nativeMergeTimeStamp;
@@ -2896,17 +3091,17 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(nativeMergeSession);
     }
 
-    String restAfterNativeQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceSecondTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(nativeTargetBranch.getPathName()) + "&targetTimestamp=" + nativeMergeTimeStamp + "&baseMode=auto&apply=true"; //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse restAfterNative = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", restAfterNativeQuery, //$NON-NLS-1$
+    String restAfterNativeQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceSecondTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(nativeTargetBranch.getPathName()) + "&targetTimestamp=" + nativeMergeTimeStamp + "&baseMode=auto&apply=true"; //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse restAfterNative = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", restAfterNativeQuery, //$NON-NLS-1$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(restAfterNative.body(), 200, restAfterNative.status);
-    long restAfterNativeTimeStamp = readLongField(restAfterNative.body(), "timestamp"); //$NON-NLS-1$
+    long restAfterNativeTimeStamp = readCommitTimeStamp(restAfterNative.body());
 
     TestResponse ordinaryMerge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
-        "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
-            + "&targetBranch=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
-            + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranch=" //$NON-NLS-1$
+        "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
+            + "&targetBranchPath=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
+            + "&baseMode=asymmetric&targetBaseBranchPath=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranchPath=" //$NON-NLS-1$
             + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + baseTimeStamp, //$NON-NLS-1$
         null, null);
     assertEquals(ordinaryMerge.body(), 200, ordinaryMerge.status);
@@ -2916,12 +3111,12 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("\"baseMode\":\"asymmetric\"")); //$NON-NLS-1$
     assertEquals(baseTimeStamp, readPointTimeStamp(ordinaryMerge.body(), "sourceBase")); //$NON-NLS-1$
     assertTrue(ordinaryMerge.body(), ordinaryMerge.body().contains("\"targetBase\"")); //$NON-NLS-1$
-    String asymmetricQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranch=" //$NON-NLS-1$
+    String asymmetricQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceThirdTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(ordinaryTargetBranch.getPathName()) + "&targetTimestamp=" + ordinaryTargetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranchPath=MAIN&targetBaseTimestamp=" + baseTimeStamp + "&sourceBaseBranchPath=" //$NON-NLS-1$
         + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + baseTimeStamp; //$NON-NLS-1$
     String asymmetricResolution = "{\"resolutions\":[" + resolution(customerID, getModel1Package().getNsURI(), "city", "TARGET_OVER_SOURCE") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-    TestResponse asymmetricResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", asymmetricQuery, //$NON-NLS-1$
+    TestResponse asymmetricResolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", asymmetricQuery, //$NON-NLS-1$
         asymmetricResolution, "application/json"); //$NON-NLS-1$
     assertEquals(asymmetricResolved.body(), 200, asymmetricResolved.status);
     assertTrue(asymmetricResolved.body(), readBooleanField(asymmetricResolved.body(), "executable")); //$NON-NLS-1$
@@ -3028,8 +3223,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceMergeTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp + "&baseMode=auto"; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceMergeTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp + "&baseMode=auto"; //$NON-NLS-1$
     TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(inspection.body(), 200, inspection.status);
     assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
@@ -3037,10 +3232,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(targetMergeSourceTimeStamp, readPointTimeStamp(inspection.body(), "targetBase")); //$NON-NLS-1$
     assertEquals(commonBaseTimeStamp, readPointTimeStamp(inspection.body(), "resultBase")); //$NON-NLS-1$
 
-    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse applied = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(applied.body(), 200, applied.status);
-    long restMergeTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
+    long restMergeTimeStamp = readCommitTimeStamp(applied.body());
 
     CDOSession verifySession = openSession();
 
@@ -3188,9 +3383,9 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-          + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
-          + "&baseBranch=MAIN&baseTimestamp=" + baseTimeStamp + "&apply=true"; //$NON-NLS-1$
+      String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+          + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+          + "&baseBranchPath=MAIN&baseTimestamp=" + baseTimeStamp + "&apply=true"; //$NON-NLS-1$
       String inspectionQuery = query.replace("&apply=true", ""); //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", inspectionQuery, null, null); //$NON-NLS-1$
       assertEquals(inspection.body(), 200, inspection.status);
@@ -3201,7 +3396,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue("The independently changed source object must occur in the REST application document", //$NON-NLS-1$
           changeDocument.contains(idString(changedCustomerID)));
 
-      Future<TestResponse> restMerge = executor.submit(() -> invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query, //$NON-NLS-1$
+      Future<TestResponse> restMerge = executor.submit(() -> invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", query, //$NON-NLS-1$
           "{\"resolutions\":[]}", "application/json")); //$NON-NLS-1$ //$NON-NLS-2$
 
       assertTrue("The REST merge must reach the native write phase after its target-head check", //$NON-NLS-1$
@@ -3238,7 +3433,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       long concurrentTimeStamp = concurrentNativeCommit.get(10, TimeUnit.SECONDS);
       assertTrue(targetTimeStamp < concurrentTimeStamp);
       assertEquals(response.body(), 200, response.status);
-      long restMergeTimeStamp = readLongField(response.body(), "timestamp"); //$NON-NLS-1$
+      long restMergeTimeStamp = readCommitTimeStamp(response.body());
       InternalCommitContext failedCommitContext = restCommitContext.get();
       assertNotNull("The REST merge must reach its native commit context", failedCommitContext); //$NON-NLS-1$
       assertNull(failedCommitContext.getFailure());
@@ -3351,10 +3546,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String asymmetricQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&targetBaseBranch=MAIN&targetBaseTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
-        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + selectedSourceBaseTimeStamp; //$NON-NLS-1$
+    String asymmetricQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranchPath=MAIN&targetBaseTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + selectedSourceBaseTimeStamp; //$NON-NLS-1$
     TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", asymmetricQuery, null, null); //$NON-NLS-1$
     assertEquals(inspection.body(), 200, inspection.status);
     assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
@@ -3371,22 +3566,21 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse movingTargetBase = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", movingTargetBaseQuery, null, null); //$NON-NLS-1$
     assertEquals(movingTargetBase.body(), 400, movingTargetBase.status);
 
-    String movingCommonBaseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
-        + "&baseBranch=MAIN&baseTimestamp=HEAD"; //$NON-NLS-1$
+    String movingCommonBaseQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(restTargetBranch.getPathName()) + "&targetTimestamp=" + commonBaseTimeStamp //$NON-NLS-1$
+        + "&baseBranchPath=MAIN&baseTimestamp=HEAD"; //$NON-NLS-1$
     TestResponse movingCommonBase = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", movingCommonBaseQuery, null, null); //$NON-NLS-1$
     assertEquals(movingCommonBase.body(), 400, movingCommonBase.status);
 
     String restApplyQuery = asymmetricQuery + "&apply=true"; //$NON-NLS-1$
-    TestResponse restApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", restApplyQuery, //$NON-NLS-1$
+    TestResponse restApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", restApplyQuery, //$NON-NLS-1$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(restApply.body(), 200, restApply.status);
-    long restMergeTimeStamp = readLongField(restApply.body(), "timestamp"); //$NON-NLS-1$
+    long restMergeTimeStamp = readCommitTimeStamp(restApply.body());
     TestResponse restHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=" + encode(restTargetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        "branchPath=" + encode(restTargetBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(restHistory.body(), 200, restHistory.status);
-    assertTrue(restHistory.body(), restHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
-    assertTrue(restHistory.body(), restHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+    assertMergeSource(restHistory.body(), sourceBranch.getPathName(), sourceTimeStamp);
 
     CDOSession nativeSession = openSession();
     long nativeMergeTimeStamp;
@@ -3501,10 +3695,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
-        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
     TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(inspection.body(), 200, inspection.status);
     assertTrue(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
@@ -3603,10 +3797,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(limitSession);
     }
 
-    String selectedBaseLimitQuery = "sourceBranch=" + encode(smallSourceEndpoint.getPathName()) + "&sourceTimestamp=" + smallSourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(smallTargetEndpoint.getPathName()) + "&targetTimestamp=" + smallTargetTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
-        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
+    String selectedBaseLimitQuery = "sourceBranchPath=" + encode(smallSourceEndpoint.getPathName()) + "&sourceTimestamp=" + smallSourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(smallTargetEndpoint.getPathName()) + "&targetTimestamp=" + smallTargetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp; //$NON-NLS-1$
     CDORestService selectedBaseLimitedService = new CDORestService(Map.of("test", getRepository()), collectionLimitedConfiguration); //$NON-NLS-1$
 
     try
@@ -3624,10 +3818,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       LifecycleUtil.deactivate(selectedBaseLimitedService);
     }
 
-    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse applied = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", query + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
         "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(applied.body(), 200, applied.status);
-    long mergeTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
+    long mergeTimeStamp = readCommitTimeStamp(applied.body());
 
     CDOSession verifySession = openSession();
 
@@ -3767,12 +3961,13 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(nativeProbeSession);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
-        + "&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + commonBaseTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp //$NON-NLS-1$
+        + "&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + commonBaseTimeStamp; //$NON-NLS-1$
     String choices = "{\"resolutions\":[" + resolution(companyID, getModel1Package().getNsURI(), "customers", "SOURCE_OVER_TARGET") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse resolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", query, choices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse resolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", query, choices, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(resolved.body(), 500, resolved.status);
     assertTrue(resolved.body(), resolved.body().contains("\"code\":\"internal-error\"")); //$NON-NLS-1$
   }
@@ -3870,8 +4065,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(merge.body(), 200, merge.status);
     assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
@@ -3994,8 +4189,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(merge.body(), 200, merge.status);
     assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
@@ -4108,8 +4303,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(merge.body(), 200, merge.status);
     assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
@@ -4207,8 +4402,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(merge.body(), 200, merge.status);
     assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
@@ -4291,8 +4486,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse merge = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(merge.body(), 200, merge.status);
     assertTrue(merge.body(), readBooleanField(merge.body(), "executable")); //$NON-NLS-1$
@@ -4321,6 +4516,68 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       closeSession(verifySession);
     }
+  }
+
+  @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
+  public void testBodyBasedMergeResolutionAndApplication() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOID customerID;
+    CDOBranch sourceBranch;
+    CDOBranch targetBranch;
+    long sourceTimestamp;
+    long targetTimestamp;
+
+    try
+    {
+      CDOTransaction setup = session.openTransaction();
+      CDOResource resource = setup.createResource(getResourcePath("/rest-body-merge")); //$NON-NLS-1$
+      Customer customer = getModel1Factory().createCustomer();
+      customer.setName("base"); //$NON-NLS-1$
+      customer.setCity("base-city"); //$NON-NLS-1$
+      resource.getContents().add(customer);
+      long baseTimestamp = setup.commit().getTimeStamp();
+      customerID = CDOUtil.getCDOObject(customer).cdoID();
+      sourceBranch = setup.getBranch().createBranch(getBranchName("rest-body-merge-source"), baseTimestamp); //$NON-NLS-1$
+      targetBranch = setup.getBranch().createBranch(getBranchName("rest-body-merge-target"), baseTimestamp); //$NON-NLS-1$
+      setup.close();
+
+      CDOTransaction source = session.openTransaction(sourceBranch);
+      Customer sourceCustomer = (Customer)CDOUtil.getEObject(source.getObject(customerID));
+      sourceCustomer.setName("source"); //$NON-NLS-1$
+      sourceTimestamp = source.commit().getTimeStamp();
+      source.close();
+
+      CDOTransaction target = session.openTransaction(targetBranch);
+      Customer targetCustomer = (Customer)CDOUtil.getEObject(target.getObject(customerID));
+      targetCustomer.setCity("target-city"); //$NON-NLS-1$
+      targetTimestamp = target.commit().getTimeStamp();
+      target.close();
+    }
+    finally
+    {
+      closeSession(session);
+    }
+
+    String mergeBody = "{\"source\":{\"branch\":{\"id\":" + sourceBranch.getID() + "},\"timestamp\":" + sourceTimestamp //$NON-NLS-1$ //$NON-NLS-2$
+        + "},\"target\":{\"branch\":{\"path\":\"" + targetBranch.getPathName() + "\"},\"timestamp\":" + targetTimestamp //$NON-NLS-1$ //$NON-NLS-2$
+        + "},\"baseMode\":\"common\"}"; //$NON-NLS-1$
+    TestResponse calculated = invoke(service(), "POST", "/api/cdo/v1/repositories/test/merges/resolve", mergeBody, "application/json"); //$NON-NLS-1$
+    assertEquals(calculated.body(), 200, calculated.status);
+    assertEquals("ready", readStringField(calculated.body(), "status")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(calculated.body().contains("\"commit\":null")); //$NON-NLS-1$
+
+    String applyBody = mergeBody.substring(0, mergeBody.length() - 1) + ",\"comment\":\"body merge test\"}"; //$NON-NLS-1$
+    TestResponse applied = invoke(service(), "POST", "/api/cdo/v1/repositories/test/merges/apply", applyBody, "application/json"); //$NON-NLS-1$
+    assertEquals(applied.body(), 200, applied.status);
+    assertEquals("applied", readStringField(applied.body(), "status")); //$NON-NLS-1$ //$NON-NLS-2$
+    assertTrue(applied.body().contains("\"comment\":\"body merge test\"")); //$NON-NLS-1$
+    assertTrue(applied.body().contains("\"commit\":{\"branchPoint\":")); //$NON-NLS-1$
+
+    TestResponse invalidSelector = invoke(service(), "POST", "/api/cdo/v1/repositories/test/merges/resolve", //$NON-NLS-1$
+        "{\"source\":{\"branch\":{\"id\":0,\"path\":\"MAIN\"},\"timestamp\":0},\"target\":{\"branch\":{\"id\":0},\"timestamp\":0}}", //$NON-NLS-1$
+        "application/json"); //$NON-NLS-1$
+    assertEquals(invalidSelector.body(), 400, invalidSelector.status);
   }
 
   @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
@@ -4396,10 +4653,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String baseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetTimestamp=" + targetTimeStamp + "&baseBranch=MAIN&baseTimestamp=" + baseTimeStamp; //$NON-NLS-1$
-    String inspectionQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String baseQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetTimestamp=" + targetTimeStamp + "&baseBranchPath=MAIN&baseTimestamp=" + baseTimeStamp; //$NON-NLS-1$
+    String inspectionQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", inspectionQuery, null, null); //$NON-NLS-1$
     assertEquals(inspection.body(), 200, inspection.status);
     assertFalse(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
@@ -4422,7 +4679,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertFalse(readBooleanField(limitedConflicts.body(), "executable")); //$NON-NLS-1$
       assertTrue(limitedConflicts.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
       assertTrue(readStringArrayField(limitedConflicts.body(), "limitations").contains("conflict-response-size-limit")); //$NON-NLS-1$
-      assertFalse(limitedConflicts.body().contains("\"conflicts\"")); //$NON-NLS-1$
+      assertTrue(limitedConflicts.body().contains("\"conflicts\":[]")); //$NON-NLS-1$
     }
     finally
     {
@@ -4431,9 +4688,10 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     String nameChoice = resolution(customerID, getModel1Package().getNsURI(), "name", "SOURCE_OVER_TARGET"); //$NON-NLS-1$
     String cityChoice = resolution(customerID, getModel1Package().getNsURI(), "city", "TARGET_OVER_SOURCE"); //$NON-NLS-1$
-    String partialQuery = baseQuery + "&targetBranch=" + encode(sourceChoiceBranch.getPathName()); //$NON-NLS-1$
+    String partialQuery = baseQuery + "&targetBranchPath=" + encode(sourceChoiceBranch.getPathName()); //$NON-NLS-1$
     String partialBody = "{\"resolutions\":[" + nameChoice + "]}"; //$NON-NLS-1$
-    TestResponse partial = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, partialBody, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse partial = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", partialQuery, partialBody, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(partial.body(), 200, partial.status);
     assertFalse(partial.body(), readBooleanField(partial.body(), "executable")); //$NON-NLS-1$
     assertTrue(partial.body(), partial.body().contains("\"changeDocument\":null")); //$NON-NLS-1$
@@ -4441,27 +4699,29 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertFalse(partial.body(), partial.body().contains("\"name\":\"name\"")); //$NON-NLS-1$
 
     String invalidBody = "{\"resolutions\":[" + resolution(customerID, getModel1Package().getNsURI(), "name", "KEEP_BOTH") + "]}"; //$NON-NLS-1$
-    TestResponse invalid = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, invalidBody, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse invalid = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", partialQuery, invalidBody, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(invalid.body(), 400, invalid.status);
 
     String staleBaseQuery = baseQuery.replace("baseTimestamp=" + baseTimeStamp, "baseTimestamp=" + (baseTimeStamp + 1)); //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse staleBase = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
-        staleBaseQuery + "&targetBranch=" + encode(sourceChoiceBranch.getPathName()), "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse staleBase = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", //$NON-NLS-1$
+        staleBaseQuery + "&targetBranchPath=" + encode(sourceChoiceBranch.getPathName()), "{\"resolutions\":[]}", "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(staleBase.body(), 400, staleBase.status);
 
     String sourceChoices = "{\"resolutions\":[" + nameChoice + "," + cityChoice + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse sourceResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", partialQuery, sourceChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse sourceResolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", partialQuery, sourceChoices, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(sourceResolved.body(), 200, sourceResolved.status);
     assertTrue(sourceResolved.body(), readBooleanField(sourceResolved.body(), "executable")); //$NON-NLS-1$
     String sourceDocument = extractChangeDocument(sourceResolved.body());
 
-    String completeApplyHistoryQuery = "branch=" + encode(completeApplyBranch.getPathName()) + "&limit=1"; //$NON-NLS-1$
+    String completeApplyHistoryQuery = "branchPath=" + encode(completeApplyBranch.getPathName()) + "&limit=1"; //$NON-NLS-1$
     TestResponse initialCompleteApplyHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", completeApplyHistoryQuery, null, //$NON-NLS-1$
         null);
     assertEquals(initialCompleteApplyHistory.body(), 200, initialCompleteApplyHistory.status);
     assertTrue(initialCompleteApplyHistory.body(), initialCompleteApplyHistory.body().contains("\"commits\":[]")); //$NON-NLS-1$
-    String completeApplyQuery = baseQuery + "&targetBranch=" + encode(completeApplyBranch.getPathName()) + "&apply=true"; //$NON-NLS-1$
-    TestResponse unresolvedApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, partialBody,
+    String completeApplyQuery = baseQuery + "&targetBranchPath=" + encode(completeApplyBranch.getPathName()) + "&apply=true"; //$NON-NLS-1$
+    TestResponse unresolvedApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", completeApplyQuery, partialBody,
         "application/json"); //$NON-NLS-1$
     assertEquals(unresolvedApply.body(), 200, unresolvedApply.status);
     assertFalse(unresolvedApply.body(), readBooleanField(unresolvedApply.body(), "executable")); //$NON-NLS-1$
@@ -4493,7 +4753,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     try
     {
-      TestResponse deniedApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, sourceChoices, //$NON-NLS-1$
+      TestResponse deniedApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", completeApplyQuery, sourceChoices, //$NON-NLS-1$
           "application/json"); //$NON-NLS-1$
       assertEquals(deniedApply.body(), 403, deniedApply.status);
       TestResponse deniedHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", completeApplyHistoryQuery, null, null); //$NON-NLS-1$
@@ -4524,15 +4784,14 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(preApplySession);
     }
 
-    TestResponse completeApply = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", completeApplyQuery, sourceChoices,
+    TestResponse completeApply = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", completeApplyQuery, sourceChoices,
         "application/json"); //$NON-NLS-1$
     assertEquals(completeApply.body(), 200, completeApply.status);
-    long completeMergeTimeStamp = readLongField(completeApply.body(), "timestamp"); //$NON-NLS-1$
+    long completeMergeTimeStamp = readCommitTimeStamp(completeApply.body());
     TestResponse completeMergeHistory = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/commits", //$NON-NLS-1$
-        "branch=" + encode(completeApplyBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
+        "branchPath=" + encode(completeApplyBranch.getPathName()) + "&limit=1", null, null); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(completeMergeHistory.body(), 200, completeMergeHistory.status);
-    assertTrue(completeMergeHistory.body(), completeMergeHistory.body().contains("\"mergeSource\":{\"branch\":\"" + sourceBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
-    assertTrue(completeMergeHistory.body(), completeMergeHistory.body().contains("\"timestamp\":" + sourceTimeStamp)); //$NON-NLS-1$
+    assertMergeSource(completeMergeHistory.body(), sourceBranch.getPathName(), sourceTimeStamp);
 
     CDOSession completeVerifySession = openSession();
 
@@ -4545,17 +4804,18 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(completeVerifySession);
     }
 
-    String targetQuery = baseQuery + "&targetBranch=" + encode(targetChoiceBranch.getPathName()); //$NON-NLS-1$
+    String targetQuery = baseQuery + "&targetBranchPath=" + encode(targetChoiceBranch.getPathName()); //$NON-NLS-1$
     String targetChoices = "{\"resolutions\":[" //$NON-NLS-1$
         + resolution(customerID, getModel1Package().getNsURI(), "name", "TARGET_OVER_SOURCE") + "," //$NON-NLS-1$ //$NON-NLS-2$
         + resolution(customerID, getModel1Package().getNsURI(), "city", "SOURCE_OVER_TARGET") + "]}"; //$NON-NLS-1$ //$NON-NLS-2$
-    TestResponse targetResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", targetQuery, targetChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse targetResolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", targetQuery, targetChoices, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(targetResolved.body(), 200, targetResolved.status);
     assertTrue(targetResolved.body(), readBooleanField(targetResolved.body(), "executable")); //$NON-NLS-1$
 
-    String staleTargetQuery = baseQuery + "&targetBranch=" + encode(staleTargetChoiceBranch.getPathName()); //$NON-NLS-1$
-    TestResponse staleTargetResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", staleTargetQuery, targetChoices, //$NON-NLS-1$ //$NON-NLS-2$
-        "application/json");
+    String staleTargetQuery = baseQuery + "&targetBranchPath=" + encode(staleTargetChoiceBranch.getPathName()); //$NON-NLS-1$
+    TestResponse staleTargetResolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", staleTargetQuery, //$NON-NLS-1$ //$NON-NLS-2$
+        targetChoices, "application/json");
     assertEquals(staleTargetResolved.body(), 200, staleTargetResolved.status);
     assertTrue(staleTargetResolved.body(), readBooleanField(staleTargetResolved.body(), "executable")); //$NON-NLS-1$
 
@@ -4578,7 +4838,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
         "branch=" + encode(staleTargetChoiceBranch.getPathName()), extractChangeDocument(staleTargetResolved.body()), "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(staleTargetCommit.body(), 409, staleTargetCommit.status);
 
-    TestResponse staleMergeApplication = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
+    TestResponse staleMergeApplication = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", //$NON-NLS-1$
         staleTargetQuery + "&apply=true", targetChoices, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
     assertEquals(staleMergeApplication.body(), 409, staleMergeApplication.status);
 
@@ -4721,8 +4981,8 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(session);
     }
 
-    String query = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
+    String query = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(targetBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp; //$NON-NLS-1$
     TestResponse inspection = invokeWithQuery(service(), "GET", "/api/cdo/v1/repositories/test/merges", query, null, null); //$NON-NLS-1$
     assertEquals(inspection.body(), 200, inspection.status);
     assertFalse(inspection.body(), readBooleanField(inspection.body(), "executable")); //$NON-NLS-1$
@@ -4733,13 +4993,15 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(inspection.body(), inspection.body().contains("source-customer")); //$NON-NLS-1$
     assertTrue(inspection.body(), inspection.body().contains("source-second-customer")); //$NON-NLS-1$
 
-    String resolution = "{\"resolutions\":[{\"object\":\"" + idString(secondCustomerID) + "\",\"choice\":\"SOURCE_OVER_TARGET\"},{\"object\":\"" //$NON-NLS-1$ //$NON-NLS-2$
-        + idString(customerID) + "\",\"choice\":\"SOURCE_OVER_TARGET\"}]}"; //$NON-NLS-1$
-    String baseQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
-        + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
-    TestResponse resolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", baseQuery, resolution, "application/json"); //$NON-NLS-1$ //$NON-NLS-2$
+    String resolution = "{\"resolutions\":[{\"object\":\"" + idString(secondCustomerID) //$NON-NLS-1$
+        + "\",\"scope\":\"object\",\"choice\":\"SOURCE_OVER_TARGET\"},{\"object\":\"" //$NON-NLS-1$
+        + idString(customerID) + "\",\"scope\":\"object\",\"choice\":\"SOURCE_OVER_TARGET\"}]}"; //$NON-NLS-1$
+    String baseQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(applyBranch.getPathName()) + "&targetTimestamp=" + targetTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
+        + "&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse resolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", baseQuery, resolution, //$NON-NLS-1$ //$NON-NLS-2$
+        "application/json");
     assertEquals(resolved.body(), 200, resolved.status);
     assertTrue(resolved.body(), readBooleanField(resolved.body(), "executable")); //$NON-NLS-1$
     assertEquals(sourceBaseTimeStamp, readPointTimeStamp(resolved.body(), "sourceBase")); //$NON-NLS-1$
@@ -4750,33 +5012,36 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertTrue(document, document.contains(idString(customerID)));
     assertTrue(document, document.contains(idString(secondCustomerID)));
 
-    String incompatibleQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(incompatibleApplyBranch.getPathName()) + "&targetTimestamp=" //$NON-NLS-1$
-        + incompatibleTimeStamp + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" //$NON-NLS-1$
-        + sourceBaseTimeStamp + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
-    TestResponse incompatible = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", incompatibleQuery, resolution, "application/json"); //$NON-NLS-3$
+    String incompatibleQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(incompatibleApplyBranch.getPathName()) + "&targetTimestamp=" //$NON-NLS-1$
+        + incompatibleTimeStamp + "&baseMode=asymmetric&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" //$NON-NLS-1$
+        + sourceBaseTimeStamp + "&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse incompatible = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", incompatibleQuery, resolution,
+        "application/json"); //$NON-NLS-1$
     assertEquals(incompatible.body(), 200, incompatible.status);
     assertFalse(incompatible.body(), readBooleanField(incompatible.body(), "executable")); //$NON-NLS-1$
     assertTrue(incompatible.body(), incompatible.body().contains("inconsistent-containment-goal")); //$NON-NLS-1$
 
-    String emptyQuery = "sourceBranch=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
-        + "&targetBranch=" + encode(emptyApplyBranch.getPathName()) + "&targetTimestamp=" + emptyTimeStamp //$NON-NLS-1$
-        + "&baseMode=asymmetric&sourceBaseBranch=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
-        + "&targetBaseBranch=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
-    TestResponse emptyResolved = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", emptyQuery, resolution, "application/json"); //$NON-NLS-3$
+    String emptyQuery = "sourceBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceTimestamp=" + sourceTimeStamp //$NON-NLS-1$
+        + "&targetBranchPath=" + encode(emptyApplyBranch.getPathName()) + "&targetTimestamp=" + emptyTimeStamp //$NON-NLS-1$
+        + "&baseMode=asymmetric&sourceBaseBranchPath=" + encode(sourceBranch.getPathName()) + "&sourceBaseTimestamp=" + sourceBaseTimeStamp //$NON-NLS-1$
+        + "&targetBaseBranchPath=" + encode(targetBranch.getPathName()) + "&targetBaseTimestamp=" + targetBaseTimeStamp; //$NON-NLS-1$
+    TestResponse emptyResolved = invokeMergeWithCoordinates(service(), "resolve", "/api/cdo/v1/repositories/test/merges/resolve", emptyQuery, resolution,
+        "application/json"); //$NON-NLS-1$
     assertEquals(emptyResolved.body(), 200, emptyResolved.status);
     assertTrue(emptyResolved.body(), readBooleanField(emptyResolved.body(), "executable")); //$NON-NLS-1$
     assertEquals(sourceBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "sourceBase")); //$NON-NLS-1$
     assertEquals(targetBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "targetBase")); //$NON-NLS-1$
     assertEquals(targetBaseTimeStamp, readPointTimeStamp(emptyResolved.body(), "resultBase")); //$NON-NLS-1$
-    TestResponse applied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", baseQuery + "&apply=true", resolution, //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse applied = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", baseQuery + "&apply=true", resolution, //$NON-NLS-1$ //$NON-NLS-2$
         "application/json"); //$NON-NLS-1$
     assertEquals(applied.body(), 200, applied.status);
-    long appliedTimeStamp = readLongField(applied.body(), "timestamp"); //$NON-NLS-1$
-    TestResponse emptyApplied = invokeWithQuery(service(), "POST", "/api/cdo/v1/repositories/test/merges", emptyQuery + "&apply=true", resolution, //$NON-NLS-1$ //$NON-NLS-2$
-        "application/json"); //$NON-NLS-1$
+    long appliedTimeStamp = readCommitTimeStamp(applied.body());
+    TestResponse emptyApplied = invokeMergeWithCoordinates(service(), "apply", "/api/cdo/v1/repositories/test/merges/apply", emptyQuery + "&apply=true", //$NON-NLS-1$ //$NON-NLS-2$
+        resolution, "application/json");
     assertEquals(emptyApplied.body(), 200, emptyApplied.status);
-    long emptyAppliedTimeStamp = readLongField(emptyApplied.body(), "timestamp"); //$NON-NLS-1$
+    assertTrue(emptyApplied.body(), emptyApplied.body().contains("\"status\":\"applied\"")); //$NON-NLS-1$
+    long emptyAppliedTimeStamp = readCommitTimeStamp(emptyApplied.body());
 
     CDOSession verifySession = openSession();
 
@@ -4788,7 +5053,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertEquals(sourceBranch.getPathName(),
           verifySession.getCommitInfoManager().getCommitInfo(emptyAppliedTimeStamp, true).getMergeSource().getBranch().getPathName());
       assertEquals(sourceTimeStamp, verifySession.getCommitInfoManager().getCommitInfo(emptyAppliedTimeStamp, true).getMergeSource().getTimeStamp());
-
       CDOTransaction verify = verifySession.openTransaction(applyBranch);
       Customer verifiedCustomer = (Customer)CDOUtil.getEObject(verify.getObject(customerID));
       Customer verifiedLeftAnchorCustomer = (Customer)CDOUtil.getEObject(verify.getObject(leftAnchorCustomerID));
@@ -4826,74 +5090,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       closeSession(verifySession);
     }
-  }
-
-  private static String resolution(CDOID id, String packageURI, String feature, String choice)
-  {
-    return "{\"object\":\"" + idString(id) + "\",\"feature\":{\"package\":\"" + packageURI + "\",\"class\":\"Address\",\"name\":\"" //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
-        + feature + "\"},\"choice\":\"" + choice + "\"}"; //$NON-NLS-1$ //$NON-NLS-2$
-  }
-
-  private DefaultCDOMerger.PerFeature.ManyValued createMixedResolutionMerger(boolean sourceWinsName)
-  {
-    return new DefaultCDOMerger.PerFeature.ManyValued()
-    {
-      @Override
-      protected CDOFeatureDelta resolveChangedInSourceAndTargetConflict(CDOID id, EStructuralFeature feature, CDOFeatureDelta targetFeatureDelta,
-          CDOFeatureDelta sourceFeatureDelta)
-      {
-        if ("name".equals(feature.getName())) //$NON-NLS-1$
-        {
-          return sourceWinsName ? sourceFeatureDelta : targetFeatureDelta;
-        }
-
-        if ("city".equals(feature.getName())) //$NON-NLS-1$
-        {
-          return sourceWinsName ? targetFeatureDelta : sourceFeatureDelta;
-        }
-
-        return super.resolveChangedInSourceAndTargetConflict(id, feature, targetFeatureDelta, sourceFeatureDelta);
-      }
-    };
-  }
-
-  private void assertMergeConflictResult(CDOSession session, CDOBranch actualBranch, CDOBranch nativeBranch, CDOID customerID, CDOID resourceID,
-      CDOID sourceOrderID, CDOID targetOrderID, String expectedName, String expectedCity) throws Exception
-  {
-    CDOTransaction actual = session.openTransaction(actualBranch);
-    Customer actualCustomer = (Customer)CDOUtil.getEObject(actual.getObject(customerID));
-    List<CDOID> actualOrderIDs = new ArrayList<>();
-
-    for (SalesOrder order : actualCustomer.getSalesOrders())
-    {
-      actualOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
-    }
-
-    assertEquals(expectedName, actualCustomer.getName());
-    assertEquals(expectedCity, actualCustomer.getCity());
-    assertEquals("source-street", actualCustomer.getStreet()); //$NON-NLS-1$
-    assertEquals(2, actualOrderIDs.size());
-    assertTrue(actualOrderIDs.contains(sourceOrderID));
-    assertTrue(actualOrderIDs.contains(targetOrderID));
-    actual.close();
-
-    CDOTransaction equivalent = session.openTransaction(nativeBranch);
-    Customer nativeCustomer = (Customer)CDOUtil.getEObject(equivalent.getObject(customerID));
-    List<CDOID> nativeOrderIDs = new ArrayList<>();
-
-    for (SalesOrder order : nativeCustomer.getSalesOrders())
-    {
-      nativeOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
-    }
-
-    assertEquals(nativeOrderIDs, actualOrderIDs);
-    assertEquals(nativeCustomer.getName(), expectedName);
-    assertEquals(nativeCustomer.getCity(), expectedCity);
-    assertEquals(nativeCustomer.getStreet(), "source-street"); //$NON-NLS-1$
-    CDOResource actualResource = (CDOResource)CDOUtil.getEObject(equivalent.getObject(resourceID));
-    assertTrue(actualResource.getContents().stream().anyMatch(object -> targetOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
-    assertTrue(actualResource.getContents().stream().anyMatch(object -> sourceOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
-    equivalent.close();
   }
 
   @Requires({ IRepositoryConfig.CAPABILITY_AUDITING, IRepositoryConfig.CAPABILITY_BRANCHING })
@@ -4947,7 +5143,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
 
     String imagePath = "/api/cdo/v1/repositories/test/objects/" + idString(imageID) + "/compare"; //$NON-NLS-1$
-    String comparisonQuery = "originBranch=MAIN&originVersion=" + originImage.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
+    String comparisonQuery = "originBranchPath=MAIN&originVersion=" + originImage.getVersion() + "&destinationBranchPath=" + encode(reviewBranch.getPathName())
         + "&destinationVersion=" + destinationImage.getVersion(); //$NON-NLS-1$
     TestResponse imageComparison = invokeWithQuery(service(), "GET", imagePath, comparisonQuery, null, null);
     assertEquals(imageComparison.body(), 200, imageComparison.status);
@@ -4960,7 +5156,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertEquals(imageCommit.body(), 200, imageCommit.status);
 
     String filePath = "/api/cdo/v1/repositories/test/objects/" + idString(fileID) + "/compare"; //$NON-NLS-1$
-    String fileQuery = "originBranch=MAIN&originVersion=" + originFile.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName())
+    String fileQuery = "originBranchPath=MAIN&originVersion=" + originFile.getVersion() + "&destinationBranchPath=" + encode(reviewBranch.getPathName())
         + "&destinationVersion=" + destinationFile.getVersion(); //$NON-NLS-1$
     TestResponse fileComparison = invokeWithQuery(service(), "GET", filePath, fileQuery, null, null);
     assertEquals(fileComparison.body(), 200, fileComparison.status);
@@ -5040,7 +5236,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
 
     String objectPath = "/api/cdo/v1/repositories/test/objects/" + idString(customerID); //$NON-NLS-1$
     TestResponse comparison = invokeWithQuery(service(), "GET", objectPath + "/compare", //$NON-NLS-1$
-        "originBranch=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranch=" + encode(reviewBranch.getPathName()) //$NON-NLS-1$ //$NON-NLS-2$
+        "originBranchPath=MAIN&originVersion=" + originRevision.getVersion() + "&destinationBranchPath=" + encode(reviewBranch.getPathName()) //$NON-NLS-1$ //$NON-NLS-2$
             + "&destinationVersion=" + destinationRevision.getVersion(), //$NON-NLS-1$
         null, null);
     assertEquals(comparison.body(), 200, comparison.status);
@@ -5076,227 +5272,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     {
       closeSession(verifySession);
     }
-  }
-
-  private static String extractChangeDocument(String comparison) throws IOException
-  {
-    ByteArrayOutputStream output = new ByteArrayOutputStream();
-    JsonFactory jsonFactory = new JsonFactory();
-
-    try (JsonParser parser = jsonFactory.createParser(new ByteArrayInputStream(comparison.getBytes(StandardCharsets.UTF_8)));
-        JsonGenerator generator = jsonFactory.createGenerator(output))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && "changeDocument".equals(parser.currentName())) //$NON-NLS-1$
-        {
-          parser.nextToken();
-          generator.copyCurrentStructure(parser);
-          generator.flush();
-          return output.toString(StandardCharsets.UTF_8);
-        }
-      }
-    }
-
-    throw new IOException("Comparison result omitted changeDocument"); //$NON-NLS-1$
-  }
-
-  private static List<Map<String, Object>> readRevisionEntries(String json) throws IOException
-  {
-    List<Map<String, Object>> revisions = new ArrayList<>();
-
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && "revisions".equals(parser.currentName())) //$NON-NLS-1$
-        {
-          parser.nextToken();
-
-          while (parser.nextToken() == JsonToken.START_OBJECT)
-          {
-            Map<String, Object> revision = new HashMap<>();
-
-            while (parser.nextToken() != JsonToken.END_OBJECT)
-            {
-              String field = parser.currentName();
-              JsonToken token = parser.nextToken();
-
-              if ("version".equals(field)) //$NON-NLS-1$
-              {
-                revision.put(field, Integer.valueOf(parser.getIntValue()));
-              }
-              else if ("branch".equals(field)) //$NON-NLS-1$
-              {
-                revision.put(field, parser.getValueAsString());
-              }
-              else if ("timestamp".equals(field)) //$NON-NLS-1$
-              {
-                revision.put(field, Long.valueOf(parser.getLongValue()));
-              }
-              else if ("inherited".equals(field) || "detached".equals(field)) //$NON-NLS-1$ //$NON-NLS-2$
-              {
-                revision.put(field, Boolean.valueOf(parser.getValueAsBoolean()));
-              }
-              else if (token == JsonToken.START_OBJECT || token == JsonToken.START_ARRAY)
-              {
-                parser.skipChildren();
-              }
-            }
-
-            revisions.add(revision);
-          }
-
-          return revisions;
-        }
-      }
-    }
-
-    throw new IOException("History response omitted revisions"); //$NON-NLS-1$
-  }
-
-  private static boolean readBooleanField(String json, String name) throws IOException
-  {
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
-        {
-          parser.nextToken();
-          return parser.getValueAsBoolean();
-        }
-      }
-    }
-
-    throw new IOException("Response omitted " + name); //$NON-NLS-1$
-  }
-
-  private static long readLongField(String json, String name) throws IOException
-  {
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
-        {
-          parser.nextToken();
-          return parser.getValueAsLong();
-        }
-      }
-    }
-
-    throw new IOException("Response omitted " + name); //$NON-NLS-1$
-  }
-
-  private static boolean hasExpectedVersion(String changeDocument, CDOID id, String branch, int version)
-  {
-    String pattern = "\\\"" + Pattern.quote(idString(id)) + "\\\"\\s*:\\s*\\{\\s*\\\"branch\\\"\\s*:\\s*\\\"" //$NON-NLS-1$
-        + Pattern.quote(branch) + "\\\"\\s*,\\s*\\\"version\\\"\\s*:\\s*" + version + "(?=\\s*[,}])"; //$NON-NLS-1$
-    return Pattern.compile(pattern).matcher(changeDocument).find();
-  }
-
-  private static long readPointTimeStamp(String json, String name) throws IOException
-  {
-    Matcher matcher = Pattern.compile("\\\"" + Pattern.quote(name) + "\\\"\\s*:\\s*\\{[^}]*\\\"timestamp\\\"\\s*:\\s*(\\d+)").matcher(json); //$NON-NLS-1$
-    if (matcher.find())
-    {
-      return Long.parseLong(matcher.group(1));
-    }
-
-    throw new IOException("Response omitted " + name + " timestamp"); //$NON-NLS-1$
-  }
-
-  private static String readStringField(String json, String name) throws IOException
-  {
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
-        {
-          parser.nextToken();
-          return parser.getValueAsString();
-        }
-      }
-    }
-
-    throw new IOException("Response omitted " + name); //$NON-NLS-1$
-  }
-
-  private static List<String> readStringArrayField(String json, String name) throws IOException
-  {
-    List<String> values = new ArrayList<>();
-
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
-        {
-          parser.nextToken();
-
-          while (parser.nextToken() != JsonToken.END_ARRAY)
-          {
-            values.add(parser.getValueAsString());
-          }
-
-          return values;
-        }
-      }
-    }
-
-    throw new IOException("Response omitted " + name); //$NON-NLS-1$
-  }
-
-  private static List<String> readOperationNames(String changeDocument) throws IOException
-  {
-    List<String> operations = new ArrayList<>();
-
-    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(changeDocument.getBytes(StandardCharsets.UTF_8))))
-    {
-      while (parser.nextToken() != null)
-      {
-        if (parser.currentToken() == JsonToken.FIELD_NAME && "operations".equals(parser.currentName())) //$NON-NLS-1$
-        {
-          parser.nextToken();
-
-          while (parser.nextToken() == JsonToken.START_OBJECT)
-          {
-            while (parser.nextToken() != JsonToken.END_OBJECT)
-            {
-              if (parser.currentToken() == JsonToken.FIELD_NAME && "op".equals(parser.currentName())) //$NON-NLS-1$
-              {
-                parser.nextToken();
-                operations.add(parser.getValueAsString());
-              }
-              else if (parser.currentToken() == JsonToken.FIELD_NAME)
-              {
-                parser.nextToken();
-                parser.skipChildren();
-              }
-            }
-          }
-
-          return operations;
-        }
-      }
-    }
-
-    throw new IOException("Change document omitted operations"); //$NON-NLS-1$
-  }
-
-  private static List<Long> getCommitTimestamps(String response)
-  {
-    ArrayList<Long> timestamps = new ArrayList<>();
-
-    Matcher matcher = Pattern.compile("\\\"timestamp\\\"\\s*:\\s*(\\d+)").matcher(response); //$NON-NLS-1$
-    while (matcher.find())
-    {
-      timestamps.add(Long.valueOf(matcher.group(1)));
-    }
-
-    return timestamps;
   }
 
   public void testUserPasswordDataIsProtectedInDirectAndGraphReads() throws Exception
@@ -7343,14 +7318,14 @@ public class CDORestRevisionTest extends AbstractCDOTest
       closeSession(detachedHistorySession);
     }
 
-    TestResponse objectHistory = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/revisions", //$NON-NLS-1$
-        "branch=MAIN&limit=10", null, null); //$NON-NLS-1$
+    TestResponse objectHistory = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/history", //$NON-NLS-1$
+        "branchPath=MAIN&limit=10", null, null); //$NON-NLS-1$
     assertEquals(objectHistory.body(), 200, objectHistory.status);
     List<Map<String, Object>> detachedEntries = readRevisionEntries(objectHistory.body());
     assertEquals(2, detachedEntries.size());
     assertTrue(((Boolean)detachedEntries.get(0).get("detached")).booleanValue()); //$NON-NLS-1$
-    assertEquals(Integer.valueOf(2), detachedEntries.get(0).get("version")); //$NON-NLS-1$
-    assertEquals(Integer.valueOf(1), detachedEntries.get(1).get("version")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(2), readRevisionVersion(detachedEntries.get(0)));
+    assertEquals(Integer.valueOf(1), readRevisionVersion(detachedEntries.get(1)));
 
     TestResponse historical = invokeWithQuery(service, "GET", "/api/cdo/v1/repositories/test/objects/" + idString(productID), //$NON-NLS-1$
         "timestamp=" + timestamp, null, null);
@@ -7408,14 +7383,14 @@ public class CDORestRevisionTest extends AbstractCDOTest
           selectedBranch.getPoint(detachTimeStamp));
       assertNull("The selected descendant point must reach findRevisionBeforeDetach's absent-revision path.", selectedRevision); //$NON-NLS-1$
 
-      String endpoint = "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/revisions"; //$NON-NLS-1$
-      String selectedPoint = "branch=" + encode(descendantBranch.getPathName()) + "&limit=10"; //$NON-NLS-1$ //$NON-NLS-2$
+      String endpoint = "/api/cdo/v1/repositories/test/objects/" + idString(productID) + "/history"; //$NON-NLS-1$
+      String selectedPoint = "branchPath=" + encode(descendantBranch.getPathName()) + "&limit=10"; //$NON-NLS-1$ //$NON-NLS-2$
       TestResponse history = invokeWithQuery(service(), "GET", endpoint, selectedPoint, null, null); //$NON-NLS-1$
       assertEquals(history.body(), 200, history.status);
       List<Map<String, Object>> entries = readRevisionEntries(history.body());
       assertFalse(entries.toString(), entries.isEmpty());
-      assertEquals(Integer.valueOf(2), entries.get(0).get("version")); //$NON-NLS-1$
-      assertEquals(mainBranch.getPathName(), entries.get(0).get("branch")); //$NON-NLS-1$
+      assertEquals(Integer.valueOf(2), readRevisionVersion(entries.get(0)));
+      assertEquals(mainBranch.getPathName(), readRevisionBranchPath(entries.get(0)));
 
       TestResponse malformedCursor = invokeWithQuery(service(), "GET", endpoint, selectedPoint + "&cursor=malformed", null, null); //$NON-NLS-1$
       assertEquals(malformedCursor.body(), 400, malformedCursor.status);
@@ -7663,7 +7638,7 @@ public class CDORestRevisionTest extends AbstractCDOTest
       assertTrue(branchWriteRead.body().contains("branch precondition update")); //$NON-NLS-1$
       assertTrue(branchWriteRead.body().contains("\"branch\":\"" + subBranch.getPathName() + "\"")); //$NON-NLS-1$ //$NON-NLS-2$
 
-      String protectedMergeQuery = "sourceBranch=MAIN&sourceTimestamp=" + revisedTimeStamp + "&targetBranch=" //$NON-NLS-1$
+      String protectedMergeQuery = "sourceBranchPath=MAIN&sourceTimestamp=" + revisedTimeStamp + "&targetBranchPath=" //$NON-NLS-1$
           + encode(subBranch.getPathName()) + "&targetTimestamp=HEAD"; //$NON-NLS-1$
       TestResponse protectedMerge = invokeWithQueryAndHeaders(branchService, "GET", "/api/cdo/v1/repositories/test/merges", //$NON-NLS-1$
           protectedMergeQuery, null, null, headers);
@@ -8440,25 +8415,6 @@ public class CDORestRevisionTest extends AbstractCDOTest
     assertFailedCommitLeftStateUnchanged(customerID, branch, "persisted-value"); //$NON-NLS-1$
   }
 
-  private void assertFailedCommitLeftStateUnchanged(CDOID customerID, CDOBranch branch, String expectedName) throws Exception
-  {
-    CDOSession verificationSession = openSession();
-
-    try
-    {
-      CDOBranch verificationBranch = verificationSession.getBranchManager().getBranch(branch.getID());
-      CDOTransaction verification = verificationSession.openTransaction(verificationBranch);
-      Customer customer = (Customer)CDOUtil.getEObject(verification.getObject(customerID));
-      assertEquals(expectedName, customer.getName());
-      assertEquals(1, CDOUtil.getCDOObject(customer).cdoRevision().getVersion());
-      verification.close();
-    }
-    finally
-    {
-      closeSession(verificationSession);
-    }
-  }
-
   public void testLongDateEnumAndNonFiniteValuesRoundTrip() throws Exception
   {
     Date initialDate = new Date(1764238530123L);
@@ -8822,6 +8778,591 @@ public class CDORestRevisionTest extends AbstractCDOTest
     }
   }
 
+  private DefaultCDOMerger.PerFeature.ManyValued createMixedResolutionMerger(boolean sourceWinsName)
+  {
+    return new DefaultCDOMerger.PerFeature.ManyValued()
+    {
+      @Override
+      protected CDOFeatureDelta resolveChangedInSourceAndTargetConflict(CDOID id, EStructuralFeature feature, CDOFeatureDelta targetFeatureDelta,
+          CDOFeatureDelta sourceFeatureDelta)
+      {
+        if ("name".equals(feature.getName())) //$NON-NLS-1$
+        {
+          return sourceWinsName ? sourceFeatureDelta : targetFeatureDelta;
+        }
+
+        if ("city".equals(feature.getName())) //$NON-NLS-1$
+        {
+          return sourceWinsName ? targetFeatureDelta : sourceFeatureDelta;
+        }
+
+        return super.resolveChangedInSourceAndTargetConflict(id, feature, targetFeatureDelta, sourceFeatureDelta);
+      }
+    };
+  }
+
+  private void assertMergeConflictResult(CDOSession session, CDOBranch actualBranch, CDOBranch nativeBranch, CDOID customerID, CDOID resourceID,
+      CDOID sourceOrderID, CDOID targetOrderID, String expectedName, String expectedCity) throws Exception
+  {
+    CDOTransaction actual = session.openTransaction(actualBranch);
+    Customer actualCustomer = (Customer)CDOUtil.getEObject(actual.getObject(customerID));
+    List<CDOID> actualOrderIDs = new ArrayList<>();
+
+    for (SalesOrder order : actualCustomer.getSalesOrders())
+    {
+      actualOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
+    }
+
+    assertEquals(expectedName, actualCustomer.getName());
+    assertEquals(expectedCity, actualCustomer.getCity());
+    assertEquals("source-street", actualCustomer.getStreet()); //$NON-NLS-1$
+    assertEquals(2, actualOrderIDs.size());
+    assertTrue(actualOrderIDs.contains(sourceOrderID));
+    assertTrue(actualOrderIDs.contains(targetOrderID));
+    actual.close();
+
+    CDOTransaction equivalent = session.openTransaction(nativeBranch);
+    Customer nativeCustomer = (Customer)CDOUtil.getEObject(equivalent.getObject(customerID));
+    List<CDOID> nativeOrderIDs = new ArrayList<>();
+
+    for (SalesOrder order : nativeCustomer.getSalesOrders())
+    {
+      nativeOrderIDs.add(CDOUtil.getCDOObject(order).cdoID());
+    }
+
+    assertEquals(nativeOrderIDs, actualOrderIDs);
+    assertEquals(nativeCustomer.getName(), expectedName);
+    assertEquals(nativeCustomer.getCity(), expectedCity);
+    assertEquals(nativeCustomer.getStreet(), "source-street"); //$NON-NLS-1$
+    CDOResource actualResource = (CDOResource)CDOUtil.getEObject(equivalent.getObject(resourceID));
+    assertTrue(actualResource.getContents().stream().anyMatch(object -> targetOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
+    assertTrue(actualResource.getContents().stream().anyMatch(object -> sourceOrderID.equals(CDOUtil.getCDOObject(object).cdoID())));
+    equivalent.close();
+  }
+
+  private CDORestService createLobLimitService(long maxUploadBytes, long maxStagedBytes)
+  {
+    CDORestConfiguration configuration = new CDORestConfiguration();
+    configuration.setMaxLobUploadBytes(maxUploadBytes);
+    configuration.setMaxStagedLobBytes(maxStagedBytes);
+    CDORestService limitedService = new CDORestService(Map.of("test", getRepository()), configuration); //$NON-NLS-1$
+    LifecycleUtil.activate(limitedService);
+    return limitedService;
+  }
+
+  private void assertFailedCommitLeftStateUnchanged(CDOID customerID, CDOBranch branch, String expectedName) throws Exception
+  {
+    CDOSession verificationSession = openSession();
+
+    try
+    {
+      CDOBranch verificationBranch = verificationSession.getBranchManager().getBranch(branch.getID());
+      CDOTransaction verification = verificationSession.openTransaction(verificationBranch);
+      Customer customer = (Customer)CDOUtil.getEObject(verification.getObject(customerID));
+      assertEquals(expectedName, customer.getName());
+      assertEquals(1, CDOUtil.getCDOObject(customer).cdoRevision().getVersion());
+      verification.close();
+    }
+    finally
+    {
+      closeSession(verificationSession);
+    }
+  }
+
+  private static String resolution(CDOID id, String packageURI, String feature, String choice)
+  {
+    String classifier = "customers".equals(feature) ? "Company" //$NON-NLS-1$ //$NON-NLS-2$
+        : "name".equals(feature) || "city".equals(feature) || "street".equals(feature) ? "Address" : "Customer"; //$NON-NLS-1$ //$NON-NLS-2$
+    return "{\"object\":\"" + idString(id) + "\",\"scope\":\"feature\",\"feature\":{\"declaredBy\":{\"package\":\"" + packageURI //$NON-NLS-1$ //$NON-NLS-2$
+        + "\",\"name\":\"" + classifier + "\"},\"name\":\"" + feature + "\"},\"choice\":\"" + choice + "\"}"; //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
+  private static TestResponse invokeBlockingCommit(CDORestService service, InputStream input) throws IOException
+  {
+    CDORestRequest request = new CDORestRequest("POST", "/api/cdo/v1/repositories/test/commits", null, "application/json", input); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static List<String> readQueryResultIDs(String json) throws IOException
+  {
+    List<String> ids = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() != JsonToken.END_ARRAY)
+          {
+            if (parser.currentToken() != JsonToken.START_OBJECT)
+            {
+              parser.skipChildren();
+              continue;
+            }
+
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+                ids.add(parser.getValueAsString());
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return ids;
+        }
+      }
+    }
+
+    throw new IOException("Query response omitted results"); //$NON-NLS-1$
+  }
+
+  private static List<String> readXRefSourceIDs(String json) throws IOException
+  {
+    List<String> ids = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "results".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() != JsonToken.END_ARRAY)
+          {
+            if (parser.currentToken() != JsonToken.START_OBJECT)
+            {
+              parser.skipChildren();
+              continue;
+            }
+
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "source".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+
+                while (parser.nextToken() != JsonToken.END_OBJECT)
+                {
+                  if (parser.currentToken() == JsonToken.FIELD_NAME && "$ref".equals(parser.currentName())) //$NON-NLS-1$
+                  {
+                    parser.nextToken();
+                    ids.add(parser.getValueAsString());
+                  }
+                  else if (parser.currentToken() == JsonToken.FIELD_NAME)
+                  {
+                    parser.nextToken();
+                    parser.skipChildren();
+                  }
+                }
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return ids;
+        }
+      }
+    }
+
+    throw new IOException("Query response omitted results"); //$NON-NLS-1$
+  }
+
+  private static int countPackages(EPackage ePackage)
+  {
+    int count = 1;
+
+    for (EPackage subpackage : ePackage.getESubpackages())
+    {
+      count += countPackages(subpackage);
+    }
+
+    return count;
+  }
+
+  private static String extractChangeDocument(String comparison) throws IOException
+  {
+    ByteArrayOutputStream output = new ByteArrayOutputStream();
+    JsonFactory jsonFactory = new JsonFactory();
+
+    try (JsonParser parser = jsonFactory.createParser(new ByteArrayInputStream(comparison.getBytes(StandardCharsets.UTF_8)));
+        JsonGenerator generator = jsonFactory.createGenerator(output))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "changeDocument".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+          generator.copyCurrentStructure(parser);
+          generator.flush();
+          return output.toString(StandardCharsets.UTF_8);
+        }
+      }
+    }
+
+    throw new IOException("Comparison result omitted changeDocument"); //$NON-NLS-1$
+  }
+
+  private static List<Map<String, Object>> readRevisionEntries(String json) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      Object value = readJSONValue(parser, parser.nextToken());
+      if (!(value instanceof Map<?, ?>) || parser.nextToken() != null)
+      {
+        throw new IOException("History response was not one JSON object"); //$NON-NLS-1$
+      }
+
+      Object revisions = ((Map<?, ?>)value).get("revisions"); //$NON-NLS-1$
+      if (!(revisions instanceof List<?>))
+      {
+        throw new IOException("History response omitted revisions"); //$NON-NLS-1$
+      }
+
+      @SuppressWarnings("unchecked")
+      List<Map<String, Object>> cast = (List<Map<String, Object>>)revisions;
+      return cast;
+    }
+  }
+
+  private static Object readJSONValue(JsonParser parser, JsonToken token) throws IOException
+  {
+    if (token == JsonToken.START_OBJECT)
+    {
+      Map<String, Object> values = new LinkedHashMap<>();
+      while (parser.nextToken() != JsonToken.END_OBJECT)
+      {
+        if (parser.currentToken() != JsonToken.FIELD_NAME)
+        {
+          throw new IOException("Invalid JSON object"); //$NON-NLS-1$
+        }
+
+        String name = parser.currentName();
+        if (values.containsKey(name))
+        {
+          throw new IOException("Duplicate JSON field"); //$NON-NLS-1$
+        }
+
+        values.put(name, readJSONValue(parser, parser.nextToken()));
+      }
+
+      return values;
+    }
+
+    if (token == JsonToken.START_ARRAY)
+    {
+      List<Object> values = new ArrayList<>();
+      while (parser.nextToken() != JsonToken.END_ARRAY)
+      {
+        values.add(readJSONValue(parser, parser.currentToken()));
+      }
+
+      return values;
+    }
+
+    if (token == JsonToken.VALUE_STRING)
+    {
+      return parser.getText();
+    }
+
+    if (token == JsonToken.VALUE_NUMBER_INT)
+    {
+      return parser.getNumberValue();
+    }
+
+    if (token == JsonToken.VALUE_NUMBER_FLOAT)
+    {
+      return Double.valueOf(parser.getDoubleValue());
+    }
+
+    if (token == JsonToken.VALUE_TRUE || token == JsonToken.VALUE_FALSE)
+    {
+      return Boolean.valueOf(parser.getBooleanValue());
+    }
+
+    if (token == JsonToken.VALUE_NULL)
+    {
+      return null;
+    }
+
+    throw new IOException("Unsupported JSON token"); //$NON-NLS-1$
+  }
+
+  private static Map<String, Object> readJSONDocument(String json) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      Object value = readJSONValue(parser, parser.nextToken());
+      if (!(value instanceof Map<?, ?>) || parser.nextToken() != null)
+      {
+        throw new IOException("Response was not one JSON object"); //$NON-NLS-1$
+      }
+
+      @SuppressWarnings("unchecked")
+      Map<String, Object> cast = (Map<String, Object>)value;
+      return cast;
+    }
+  }
+
+  private static String readRevisionBranchPath(Map<String, Object> entry)
+  {
+    Map<?, ?> identity = (Map<?, ?>)entry.get("identity"); //$NON-NLS-1$
+    Map<?, ?> branchPoint = (Map<?, ?>)identity.get("branchPoint"); //$NON-NLS-1$
+    Map<?, ?> branch = (Map<?, ?>)branchPoint.get("branch"); //$NON-NLS-1$
+    return (String)branch.get("path"); //$NON-NLS-1$
+  }
+
+  private static String readSelectedBranchPath(Map<String, Object> entry)
+  {
+    Map<?, ?> branch = (Map<?, ?>)entry.get("selectedBranch"); //$NON-NLS-1$
+    return (String)branch.get("path"); //$NON-NLS-1$
+  }
+
+  private static Integer readRevisionVersion(Map<String, Object> entry)
+  {
+    Map<?, ?> identity = (Map<?, ?>)entry.get("identity"); //$NON-NLS-1$
+    return (Integer)identity.get("version"); //$NON-NLS-1$
+  }
+
+  private static boolean readBooleanField(String json, String name) throws IOException
+  {
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && name.equals(parser.currentName()))
+        {
+          parser.nextToken();
+          return parser.getValueAsBoolean();
+        }
+      }
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static long readLongField(String json, String name) throws IOException
+  {
+    Object value = readJSONDocument(json).get(name);
+    if (value instanceof Number)
+    {
+      return ((Number)value).longValue();
+    }
+
+    throw new IOException("Response omitted numeric field " + name); //$NON-NLS-1$
+  }
+
+  private static boolean hasExpectedVersion(String changeDocument, CDOID id, String branch, int version)
+  {
+    String pattern = "\\\"" + Pattern.quote(idString(id)) + "\\\"\\s*:\\s*\\{\\s*\\\"branch\\\"\\s*:\\s*\\\"" //$NON-NLS-1$
+        + Pattern.quote(branch) + "\\\"\\s*,\\s*\\\"version\\\"\\s*:\\s*" + version + "(?=\\s*[,}])"; //$NON-NLS-1$
+    return Pattern.compile(pattern).matcher(changeDocument).find();
+  }
+
+  private static long readPointTimeStamp(String json, String name) throws IOException
+  {
+    Object value = readJSONDocument(json).get(name);
+    if (value instanceof Map<?, ?>)
+    {
+      Object timestamp = ((Map<?, ?>)value).get("timestamp"); //$NON-NLS-1$
+      if (timestamp instanceof Number)
+      {
+        return ((Number)timestamp).longValue();
+      }
+    }
+
+    throw new IOException("Response omitted " + name + " timestamp"); //$NON-NLS-1$
+  }
+
+  private static long readCommitTimeStamp(String json) throws IOException
+  {
+    Object commitValue = readJSONDocument(json).get("commit"); //$NON-NLS-1$
+    if (commitValue instanceof Map<?, ?>)
+    {
+      Object branchPointValue = ((Map<?, ?>)commitValue).get("branchPoint"); //$NON-NLS-1$
+      if (branchPointValue instanceof Map<?, ?>)
+      {
+        Object timestamp = ((Map<?, ?>)branchPointValue).get("timestamp"); //$NON-NLS-1$
+        if (timestamp instanceof Number)
+        {
+          return ((Number)timestamp).longValue();
+        }
+      }
+    }
+
+    throw new IOException("Response omitted commit branch-point timestamp"); //$NON-NLS-1$
+  }
+
+  private static String readStringField(String json, String name) throws IOException
+  {
+    Object value = readJSONDocument(json).get(name);
+    if (value instanceof String)
+    {
+      return (String)value;
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static String readLOBID(String json) throws IOException
+  {
+    Object lobValue = readJSONDocument(json).get("$lob"); //$NON-NLS-1$
+    if (lobValue instanceof Map<?, ?>)
+    {
+      Object id = ((Map<?, ?>)lobValue).get("id"); //$NON-NLS-1$
+      if (id instanceof String)
+      {
+        return (String)id;
+      }
+    }
+
+    throw new IOException("Response omitted $lob.id"); //$NON-NLS-1$
+  }
+
+  private static void assertMergeSource(String json, String branchPath, long timestamp) throws IOException
+  {
+    Map<String, Object> history = readJSONDocument(json);
+    List<?> commits = (List<?>)history.get("commits"); //$NON-NLS-1$
+    Map<?, ?> commit = (Map<?, ?>)commits.get(0);
+    Map<?, ?> mergeSource = (Map<?, ?>)commit.get("mergeSource"); //$NON-NLS-1$
+    Map<?, ?> sourceBranch = (Map<?, ?>)mergeSource.get("branch"); //$NON-NLS-1$
+    assertEquals(branchPath, sourceBranch.get("path")); //$NON-NLS-1$
+    assertEquals(Long.valueOf(timestamp), Long.valueOf(((Number)mergeSource.get("timestamp")).longValue())); //$NON-NLS-1$
+  }
+
+  private static void assertMergeApplied(String json) throws IOException
+  {
+    Map<String, Object> result = readJSONDocument(json);
+    assertEquals("applied", result.get("status")); //$NON-NLS-1$
+    Map<?, ?> commit = (Map<?, ?>)result.get("commit"); //$NON-NLS-1$
+    assertTrue(commit.get("branchPoint") instanceof Map<?, ?>); //$NON-NLS-1$
+    assertTrue(commit.get("idMappings") instanceof Map<?, ?>); //$NON-NLS-1$
+    assertTrue(commit.get("revisions") instanceof List<?>); //$NON-NLS-1$
+  }
+
+  private static void assertComparisonSide(Map<String, Object> comparison, String sideName, String objectID, String branchPath, int version)
+  {
+    Map<?, ?> side = (Map<?, ?>)comparison.get(sideName);
+    Map<?, ?> identity = (Map<?, ?>)side.get("identity"); //$NON-NLS-1$
+    assertEquals(objectID, identity.get("objectId")); //$NON-NLS-1$
+    assertEquals(Integer.valueOf(version), identity.get("version")); //$NON-NLS-1$
+    Map<?, ?> branchPoint = (Map<?, ?>)identity.get("branchPoint"); //$NON-NLS-1$
+    assertTrue(branchPoint.get("timestamp") instanceof Number); //$NON-NLS-1$
+    Map<?, ?> actualBranch = (Map<?, ?>)branchPoint.get("branch"); //$NON-NLS-1$
+    assertEquals(branchPath, actualBranch.get("path")); //$NON-NLS-1$
+    Map<?, ?> selectedBranch = (Map<?, ?>)side.get("selectedBranch"); //$NON-NLS-1$
+    assertEquals(branchPath, selectedBranch.get("path")); //$NON-NLS-1$
+  }
+
+  private static List<String> readStringArrayField(String json, String name) throws IOException
+  {
+    Object value = readJSONDocument(json).get(name);
+    if (value instanceof List<?>)
+    {
+      List<String> values = new ArrayList<>();
+      for (Object element : (List<?>)value)
+      {
+        if (!(element instanceof String))
+        {
+          throw new IOException("Response field " + name + " contains a non-string value"); //$NON-NLS-1$
+        }
+
+        values.add((String)element);
+      }
+
+      return values;
+    }
+
+    throw new IOException("Response omitted " + name); //$NON-NLS-1$
+  }
+
+  private static List<String> readOperationNames(String changeDocument) throws IOException
+  {
+    List<String> operations = new ArrayList<>();
+
+    try (JsonParser parser = new JsonFactory().createParser(new ByteArrayInputStream(changeDocument.getBytes(StandardCharsets.UTF_8))))
+    {
+      while (parser.nextToken() != null)
+      {
+        if (parser.currentToken() == JsonToken.FIELD_NAME && "operations".equals(parser.currentName())) //$NON-NLS-1$
+        {
+          parser.nextToken();
+
+          while (parser.nextToken() == JsonToken.START_OBJECT)
+          {
+            while (parser.nextToken() != JsonToken.END_OBJECT)
+            {
+              if (parser.currentToken() == JsonToken.FIELD_NAME && "op".equals(parser.currentName())) //$NON-NLS-1$
+              {
+                parser.nextToken();
+                operations.add(parser.getValueAsString());
+              }
+              else if (parser.currentToken() == JsonToken.FIELD_NAME)
+              {
+                parser.nextToken();
+                parser.skipChildren();
+              }
+            }
+          }
+
+          return operations;
+        }
+      }
+    }
+
+    throw new IOException("Change document omitted operations"); //$NON-NLS-1$
+  }
+
+  private static List<Long> getCommitTimestamps(String response) throws IOException
+  {
+    ArrayList<Long> timestamps = new ArrayList<>();
+    Object value = readJSONDocument(response).get("commits"); //$NON-NLS-1$
+    if (!(value instanceof List<?>))
+    {
+      throw new IOException("Commit history omitted commits"); //$NON-NLS-1$
+    }
+
+    for (Object commitValue : (List<?>)value)
+    {
+      if (!(commitValue instanceof Map<?, ?>))
+      {
+        throw new IOException("Commit history contains an invalid entry"); //$NON-NLS-1$
+      }
+
+      Object branchPointValue = ((Map<?, ?>)commitValue).get("branchPoint"); //$NON-NLS-1$
+      if (!(branchPointValue instanceof Map<?, ?>))
+      {
+        throw new IOException("Commit history entry omitted branchPoint"); //$NON-NLS-1$
+      }
+
+      Object timestamp = ((Map<?, ?>)branchPointValue).get("timestamp"); //$NON-NLS-1$
+      if (!(timestamp instanceof Number))
+      {
+        throw new IOException("Commit history branchPoint omitted timestamp"); //$NON-NLS-1$
+      }
+
+      timestamps.add(Long.valueOf(((Number)timestamp).longValue()));
+    }
+
+    return timestamps;
+  }
+
   private static TestResponse invokeAfterBarrier(CDORestService service, String body, CountDownLatch ready, CountDownLatch start) throws Exception
   {
     ready.countDown();
@@ -8967,6 +9508,82 @@ public class CDORestRevisionTest extends AbstractCDOTest
     TestResponse response = new TestResponse();
     service.service(request, response);
     return response;
+  }
+
+  private static TestResponse invokeMergeWithCoordinates(CDORestService service, String action, String path, String query, String body, String contentType)
+      throws IOException
+  {
+    if (!("apply".equals(action) || "resolve".equals(action)) || !path.endsWith("/merges/" + action)) //$NON-NLS-1$ //$NON-NLS-2$
+    {
+      throw new IllegalArgumentException("Merge-coordinate helpers require an explicit resolve or apply route."); //$NON-NLS-1$
+    }
+
+    Map<String, String> parameters = new HashMap<>();
+    if (query != null && !query.isEmpty())
+    {
+      for (String parameter : query.split("&")) //$NON-NLS-1$
+      {
+        int separator = parameter.indexOf('=');
+        if (separator > 0)
+        {
+          parameters.put(URLDecoder.decode(parameter.substring(0, separator), StandardCharsets.UTF_8),
+              URLDecoder.decode(parameter.substring(separator + 1), StandardCharsets.UTF_8));
+        }
+      }
+    }
+
+    StringBuilder requestBody = new StringBuilder("{"); //$NON-NLS-1$
+    appendMergeCoordinate(requestBody, "source", parameters, "source"); //$NON-NLS-1$
+    requestBody.append(',');
+    appendMergeCoordinate(requestBody, "target", parameters, "target"); //$NON-NLS-1$
+    String baseMode = parameters.get("baseMode"); //$NON-NLS-1$
+    if (baseMode != null)
+    {
+      requestBody.append(",\"baseMode\":").append(jsonString(baseMode)); //$NON-NLS-1$
+    }
+
+    appendOptionalMergeCoordinate(requestBody, "base", parameters, "base"); //$NON-NLS-1$
+    appendOptionalMergeCoordinate(requestBody, "targetBase", parameters, "targetBase"); //$NON-NLS-1$
+    appendOptionalMergeCoordinate(requestBody, "sourceBase", parameters, "sourceBase"); //$NON-NLS-1$
+    String resolutionBody = body == null ? "\"resolutions\":[]" : body.substring(body.indexOf("\"resolutions\""), body.lastIndexOf('}')); //$NON-NLS-1$
+    requestBody.append(',').append(resolutionBody).append('}');
+    byte[] bytes = requestBody.toString().getBytes(StandardCharsets.UTF_8);
+    CDORestRequest request = new CDORestRequest("POST", path, null, "application/json", new ByteArrayInputStream(bytes)); //$NON-NLS-1$ //$NON-NLS-2$
+    TestResponse response = new TestResponse();
+    service.service(request, response);
+    return response;
+  }
+
+  private static void appendOptionalMergeCoordinate(StringBuilder json, String name, Map<String, String> parameters, String prefix)
+  {
+    if (parameters.containsKey(prefix + "BranchId") || parameters.containsKey(prefix + "BranchPath") || parameters.containsKey(prefix + "Branch")) //$NON-NLS-1$ //$NON-NLS-2$
+    {
+      json.append(',');
+      appendMergeCoordinate(json, name, parameters, prefix);
+    }
+  }
+
+  private static void appendMergeCoordinate(StringBuilder json, String name, Map<String, String> parameters, String prefix)
+  {
+    String id = parameters.get(prefix + "BranchId"); //$NON-NLS-1$
+    String branchPath = parameters.get(prefix + "BranchPath"); //$NON-NLS-1$
+    if (branchPath == null)
+    {
+      branchPath = parameters.get(prefix + "Branch"); //$NON-NLS-1$
+    }
+
+    json.append(jsonString(name)).append(":{\"branch\":{"); //$NON-NLS-1$
+    if (id != null)
+    {
+      json.append("\"id\":").append(id); //$NON-NLS-1$
+    }
+    else
+    {
+      json.append("\"path\":").append(jsonString(branchPath)); //$NON-NLS-1$
+    }
+
+    String timestamp = parameters.get(prefix + "Timestamp"); //$NON-NLS-1$
+    json.append("},\"timestamp\":").append(timestamp == null ? "0" : timestamp).append('}'); //$NON-NLS-1$
   }
 
   private static void assertSystemMetadata(String body, CDORevision revision)

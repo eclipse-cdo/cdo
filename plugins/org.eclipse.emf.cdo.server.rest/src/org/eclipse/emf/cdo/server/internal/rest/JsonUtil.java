@@ -34,6 +34,7 @@ import org.eclipse.emf.ecore.util.EcoreUtil;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.StreamReadConstraints;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -79,6 +80,28 @@ public final class JsonUtil
   public static JsonParser createParser(InputStream input) throws IOException
   {
     return JSON_FACTORY.createParser(input);
+  }
+
+  /**
+   * Creates a parser that enforces the configured request nesting and scalar-size limits.
+   *
+   * @param input the request stream
+   * @param maxNestingDepth the maximum JSON nesting depth, or {@code -1} for unlimited
+   * @param maxValueLength the maximum JSON string and number length, or {@code -1} for unlimited
+   * @return the constrained parser
+   * @throws IOException if the parser cannot be created
+   */
+  public static JsonParser createParser(InputStream input, int maxNestingDepth, int maxValueLength) throws IOException
+  {
+    int nestingDepth = maxNestingDepth == -1 ? Integer.MAX_VALUE : maxNestingDepth;
+    int valueLength = maxValueLength == -1 ? Integer.MAX_VALUE : maxValueLength;
+
+    StreamReadConstraints constraints = StreamReadConstraints.builder().maxNestingDepth(nestingDepth).maxStringLength(valueLength).maxNumberLength(valueLength)
+        .build();
+
+    JsonParser parser = JsonFactory.builder().streamReadConstraints(constraints).build().createParser(input);
+    parser.disable(JsonParser.Feature.AUTO_CLOSE_SOURCE);
+    return parser;
   }
 
   /**
@@ -334,6 +357,17 @@ public final class JsonUtil
     }
   }
 
+  /**
+   * Returns the JSON reference representation of a native LOB.
+   *
+   * @param lob the native LOB
+   * @return the LOB reference value
+   */
+  public static Object lobValue(CDOLob<?> lob)
+  {
+    return lobReference(lob instanceof CDOBlob ? "blob" : "clob", lob); //$NON-NLS-1$ //$NON-NLS-2$
+  }
+
   private static Map<String, Object> lobReference(String kind, CDOLob<?> lob)
   {
     Map<String, Object> lobData = new LinkedHashMap<>();
@@ -344,17 +378,6 @@ public final class JsonUtil
     Map<String, Object> reference = new LinkedHashMap<>();
     reference.put("$lob", lobData); //$NON-NLS-1$
     return reference;
-  }
-
-  /**
-   * Returns the JSON reference representation of a native LOB.
-   *
-   * @param lob the native LOB
-   * @return the LOB reference value
-   */
-  public static Object lobValue(CDOLob<?> lob)
-  {
-    return lobReference(lob instanceof CDOBlob ? "blob" : "clob", lob); //$NON-NLS-1$ //$NON-NLS-2$
   }
 
   private static JsonFactory createFactory()

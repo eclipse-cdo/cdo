@@ -425,7 +425,7 @@ final class RepositoryRequestContext implements CDORevisionProvider, AutoCloseab
 
       CDOBranchPoint branchPoint = timeStamp == null ? head : branch.getPoint(timeStamp.longValue());
       RepositoryRequestContext context = new RepositoryRequestContext(lease, branch, branchPoint, //
-          timeStamp != null, configuration, previousUserID, userIDLease, workBudget, cacheRevisions);
+          !branchPoint.equals(head), configuration, previousUserID, userIDLease, workBudget, cacheRevisions);
 
       opened = true;
       return context;

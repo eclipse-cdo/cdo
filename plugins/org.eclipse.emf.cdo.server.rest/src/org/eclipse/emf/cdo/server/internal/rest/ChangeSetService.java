@@ -629,10 +629,8 @@ public final class ChangeSetService
 
   private static void writePoint(JsonGenerator json, String name, CDOBranchPoint point) throws IOException
   {
-    json.writeObjectFieldStart(name);
-    json.writeStringField("branch", point.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", point.getTimeStamp()); //$NON-NLS-1$
-    json.writeEndObject();
+    json.writeFieldName(name);
+    BranchService.writeBranchPoint(json, point);
   }
 
   /**

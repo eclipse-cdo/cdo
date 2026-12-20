@@ -27,7 +27,7 @@ import java.util.Set;
 final class GraphOptions
 {
   private static final Set<String> METADATA_NAMES = Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList( //
-      "version", "branch", "created", "revised", "resource", "container", "containerFeature", "permission")));
+      "identity", "version", "branch", "created", "revised", "resource", "container", "containerFeature", "permission")));
 
   private final int containmentDepth;
 

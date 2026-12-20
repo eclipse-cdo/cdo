@@ -11,6 +11,7 @@
  */
 package org.eclipse.emf.cdo.server.internal.rest;
 
+import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
 import org.eclipse.emf.cdo.common.revision.delta.CDORevisionDelta;
 import org.eclipse.emf.cdo.server.rest.CDORestException;
@@ -38,25 +39,16 @@ public final class ObjectComparisonService
   {
   }
 
-  static void writeIncomplete(CDORestResponse response, InternalCDORevision origin, InternalCDORevision destination, String limitation) throws IOException
+  static void writeIncomplete(CDORestResponse response, InternalCDORevision origin, CDOBranch selectedOriginBranch, InternalCDORevision destination,
+      CDOBranch selectedDestinationBranch, String limitation) throws IOException
   {
     response.setStatus(200);
     response.setHeader("Content-Type", "application/json; charset=utf-8"); //$NON-NLS-1$
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
     json.writeBooleanField("executable", false); //$NON-NLS-1$
-    json.writeObjectFieldStart("origin"); //$NON-NLS-1$
-    json.writeStringField("object", JsonUtil.idString(origin.getID())); //$NON-NLS-1$
-    json.writeStringField("branch", origin.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("version", origin.getVersion()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", origin.getTimeStamp()); //$NON-NLS-1$
-    json.writeEndObject();
-    json.writeObjectFieldStart("destination"); //$NON-NLS-1$
-    json.writeStringField("object", JsonUtil.idString(destination.getID())); //$NON-NLS-1$
-    json.writeStringField("branch", destination.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("version", destination.getVersion()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", destination.getTimeStamp()); //$NON-NLS-1$
-    json.writeEndObject();
+    writeComparisonSide(json, "origin", origin, selectedOriginBranch); //$NON-NLS-1$
+    writeComparisonSide(json, "destination", destination, selectedDestinationBranch); //$NON-NLS-1$
     json.writeNullField("changeDocument"); //$NON-NLS-1$
     json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
     json.writeString(limitation);
@@ -77,7 +69,7 @@ public final class ObjectComparisonService
    * @throws IOException if the response cannot be written
    */
   public static void writeComparison(CDORestResponse response, RepositoryRequestContext context, InternalCDORevision origin, InternalCDORevision destination,
-      CDOBranchPoint destinationContext) throws IOException
+      CDOBranch selectedOriginBranch, CDOBranch selectedDestinationBranch, CDOBranchPoint destinationContext) throws IOException
   {
     if (!origin.getID().equals(destination.getID()))
     {
@@ -163,12 +155,8 @@ public final class ObjectComparisonService
       JsonGenerator json = JsonUtil.createGenerator(responseBuffer);
       json.writeStartObject();
       json.writeBooleanField("executable", executable); //$NON-NLS-1$
-      json.writeObjectFieldStart("origin"); //$NON-NLS-1$
-      writeRevisionKey(json, origin);
-      json.writeEndObject();
-      json.writeObjectFieldStart("destination"); //$NON-NLS-1$
-      writeRevisionKey(json, destination);
-      json.writeEndObject();
+      writeComparisonSide(json, "origin", origin, selectedOriginBranch); //$NON-NLS-1$
+      writeComparisonSide(json, "destination", destination, selectedDestinationBranch); //$NON-NLS-1$
       json.writeFieldName("changeDocument"); //$NON-NLS-1$
 
       if (executable)
@@ -197,7 +185,7 @@ public final class ObjectComparisonService
     }
     catch (RestWorkBudget.LimitExceededException ex)
     {
-      writeIncomplete(response, origin, destination, ex.getLimitation());
+      writeIncomplete(response, origin, selectedOriginBranch, destination, selectedDestinationBranch, ex.getLimitation());
       return;
     }
 
@@ -212,11 +200,16 @@ public final class ObjectComparisonService
     }
   }
 
-  private static void writeRevisionKey(JsonGenerator json, InternalCDORevision revision) throws IOException
+  private static void writeComparisonSide(JsonGenerator json, String name, InternalCDORevision revision, CDOBranch selectedBranch) throws IOException
   {
-    json.writeStringField("object", JsonUtil.idString(revision.getID())); //$NON-NLS-1$
-    json.writeStringField("branch", revision.getBranch().getPathName()); //$NON-NLS-1$
+    json.writeObjectFieldStart(name);
+    json.writeObjectFieldStart("identity"); //$NON-NLS-1$
+    json.writeStringField("objectId", JsonUtil.idString(revision.getID())); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, revision.getBranch().getPoint(revision.getTimeStamp()));
     json.writeNumberField("version", revision.getVersion()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", revision.getTimeStamp()); //$NON-NLS-1$
+    json.writeEndObject();
+    BranchService.writeBranchValue(json, "selectedBranch", selectedBranch); //$NON-NLS-1$
+    json.writeEndObject();
   }
 }

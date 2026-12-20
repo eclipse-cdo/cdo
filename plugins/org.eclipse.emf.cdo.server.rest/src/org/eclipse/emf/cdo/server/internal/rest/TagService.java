@@ -78,13 +78,12 @@ public final class TagService
    * @param response the response to write
    * @param repository the repository to modify
    * @param name the new tag name
-   * @param branchName the tag branch path
+   * @param branch the tag branch
    * @param timestamp the tagged timestamp
    * @throws IOException if the response cannot be written
    */
-  public static void createTag(CDORestResponse response, IRepository repository, String name, String branchName, long timestamp) throws IOException
+  public static void createTag(CDORestResponse response, IRepository repository, String name, CDOBranch branch, long timestamp) throws IOException
   {
-    CDOBranch branch = repository.getBranchManager().getBranch(branchName);
     if (branch == null || branch.isDeleted())
     {
       throw new CDORestException(404, "unknown-branch", "The requested tag branch does not exist."); //$NON-NLS-1$
@@ -146,10 +145,10 @@ public final class TagService
     }
     else if (input.containsKey("branch") && input.containsKey("timestamp") && input.size() == 2) //$NON-NLS-1$ //$NON-NLS-2$
     {
-      String branchName = RestUtil.requiredString(input, "branch", "missing-field", "The request body must contain a non-empty 'branch' string."); //$NON-NLS-1$
+      Object branchValue = input.get("branch"); //$NON-NLS-1$
       long timestamp = RestUtil.requiredNumber(input, "timestamp", "missing-field", "The request body must contain a non-negative 'timestamp' integer."); //$NON-NLS-1$
 
-      CDOBranch branch = repository.getBranchManager().getBranch(branchName);
+      CDOBranch branch = readBranchSelector(repository, branchValue);
       if (branch == null || branch.isDeleted())
       {
         throw new CDORestException(404, "unknown-branch", "The requested tag branch does not exist."); //$NON-NLS-1$
@@ -159,7 +158,7 @@ public final class TagService
     }
     else
     {
-      throw new CDORestException(400, "invalid-tag-update", "Rename a tag with name, or move it with branch and timestamp."); //$NON-NLS-1$
+      throw new CDORestException(400, "invalid-tag-update", "Rename a tag with name only, or move it with a branch selector and timestamp."); //$NON-NLS-1$
     }
 
   }
@@ -174,11 +173,50 @@ public final class TagService
     tag.delete();
   }
 
+  static CDOBranch readBranchSelector(IRepository repository, Object value)
+  {
+    if (!(value instanceof Map<?, ?>))
+    {
+      throw new CDORestException(400, "invalid-branch-selector", "branch must contain either an integer id or a full path."); //$NON-NLS-1$
+    }
+
+    Map<?, ?> selector = (Map<?, ?>)value;
+    if (selector.size() != 1)
+    {
+      throw new CDORestException(400, "invalid-branch-selector", "branch must contain exactly one of id or path."); //$NON-NLS-1$
+    }
+
+    Object id = selector.get("id"); //$NON-NLS-1$
+    if (id instanceof Long)
+    {
+      long branchID = ((Long)id).longValue();
+      if (branchID < 0 || branchID > Integer.MAX_VALUE)
+      {
+        throw new CDORestException(400, "invalid-branch-selector", "branch.id must be a non-negative 32-bit integer."); //$NON-NLS-1$
+      }
+
+      return repository.getBranchManager().getBranch((int)branchID);
+    }
+
+    Object path = selector.get("path"); //$NON-NLS-1$
+    if (path instanceof String && !((String)path).isEmpty())
+    {
+      CDOBranch branch = repository.getBranchManager().getBranch((String)path);
+      if (branch != null && !((String)path).equals(branch.getPathName()))
+      {
+        throw new CDORestException(400, "invalid-branch-selector", "branch.path must be the full branch path."); //$NON-NLS-1$
+      }
+
+      return branch;
+    }
+
+    throw new CDORestException(400, "invalid-branch-selector", "branch must contain either an integer id or a non-empty full path."); //$NON-NLS-1$
+  }
+
   private static void writeTag(JsonGenerator json, CDOBranchTag tag) throws IOException
   {
     json.writeStringField("name", tag.getName()); //$NON-NLS-1$
-    json.writeStringField("branch", tag.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("branchID", tag.getBranch().getID()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", tag.getTimeStamp()); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, tag.getBranch().getPoint(tag.getTimeStamp()));
   }
 }

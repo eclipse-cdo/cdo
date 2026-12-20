@@ -73,7 +73,7 @@ public final class CommitInfoService
     response.setHeader("Content-Type", "application/json; charset=utf-8"); //$NON-NLS-1$
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
-    writeBranchIdentity(json, branch);
+    BranchService.writeBranchValue(json, "branch", branch); //$NON-NLS-1$
     json.writeArrayFieldStart("commits"); //$NON-NLS-1$
 
     for (CDOCommitInfo commit : commits)
@@ -122,26 +122,40 @@ public final class CommitInfoService
 
   private static void writeCommitInfo(JsonGenerator json, CDOCommitInfo commit) throws IOException
   {
-    json.writeNumberField("timestamp", commit.getTimeStamp()); //$NON-NLS-1$
-    writeBranchIdentity(json, commit.getBranch());
-    json.writeNumberField("previousTimestamp", commit.getPreviousTimeStamp()); //$NON-NLS-1$
+    json.writeFieldName("branchPoint"); //$NON-NLS-1$
+    BranchService.writeBranchPoint(json, commit);
     json.writeBooleanField("initial", commit.isInitialCommit()); //$NON-NLS-1$
-    json.writeStringField("user", commit.getUserID()); //$NON-NLS-1$
-    json.writeStringField("comment", commit.getComment()); //$NON-NLS-1$
+    writeNullableString(json, "user", commit.getUserID()); //$NON-NLS-1$
+    writeNullableString(json, "comment", commit.getComment()); //$NON-NLS-1$
 
     CDOBranchPoint mergeSource = commit.getMergeSource();
     if (mergeSource != null)
     {
-      json.writeObjectFieldStart("mergeSource"); //$NON-NLS-1$
-      writeBranchIdentity(json, mergeSource.getBranch());
-      json.writeNumberField("timestamp", mergeSource.getTimeStamp()); //$NON-NLS-1$
-      json.writeEndObject();
+      json.writeFieldName("mergeSource"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, mergeSource);
+    }
+
+    CDOCommitInfo previousCommit = commit.getPreviousCommitInfo();
+    if (previousCommit == null)
+    {
+      json.writeNullField("previousBranchPoint"); //$NON-NLS-1$
+    }
+    else
+    {
+      json.writeFieldName("previousBranchPoint"); //$NON-NLS-1$
+      BranchService.writeBranchPoint(json, previousCommit);
     }
   }
 
-  private static void writeBranchIdentity(JsonGenerator json, CDOBranch branch) throws IOException
+  private static void writeNullableString(JsonGenerator json, String name, String value) throws IOException
   {
-    json.writeStringField("branch", branch.getPathName()); //$NON-NLS-1$
-    json.writeNumberField("branchID", branch.getID()); //$NON-NLS-1$
+    if (value == null)
+    {
+      json.writeNullField(name);
+    }
+    else
+    {
+      json.writeStringField(name, value);
+    }
   }
 }

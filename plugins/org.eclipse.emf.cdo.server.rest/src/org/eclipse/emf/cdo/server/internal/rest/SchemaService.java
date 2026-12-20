@@ -90,7 +90,7 @@ public final class SchemaService
         json.writeStringField("id", unit.getID()); //$NON-NLS-1$
         json.writeStringField("type", unit.getType().name()); //$NON-NLS-1$
         json.writeStringField("state", unit.getState().name()); //$NON-NLS-1$
-        json.writeNumberField("timeStamp", unit.getTimeStamp()); //$NON-NLS-1$
+        json.writeNumberField("timestamp", unit.getTimeStamp()); //$NON-NLS-1$
 
         CDOPackageInfo[] infos = unit.getPackageInfos();
         Arrays.sort(infos);
@@ -210,8 +210,10 @@ public final class SchemaService
             if (opposite != null)
             {
               json.writeObjectFieldStart("opposite"); //$NON-NLS-1$
+              json.writeObjectFieldStart("declaredBy"); //$NON-NLS-1$
               writeClassifierIdentity(json, opposite.getEContainingClass());
-              json.writeStringField("feature", opposite.getName()); //$NON-NLS-1$
+              json.writeEndObject();
+              json.writeStringField("name", opposite.getName()); //$NON-NLS-1$
               json.writeEndObject();
             }
           }

@@ -213,6 +213,8 @@ public class CDORestServiceTest extends PlainTest
     assertTrue(capabilities.body().contains("\"defaultCollectionLimit\":9")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"maxCollectionLimit\":9")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"repositoryEnumeration\":true")); //$NON-NLS-1$
+    assertTrue(capabilities.body().contains("\"largeObjectTransfers\":true")); //$NON-NLS-1$
+    assertTrue(capabilities.body().contains("\"queries\":{\"resources\":true,\"instances\":true,\"xrefs\":true}")); //$NON-NLS-1$
     assertTrue(capabilities.body().contains("\"historicalRead\":false")); //$NON-NLS-1$
     assertFalse(capabilities.body().contains("trustedAccess")); //$NON-NLS-1$
   }

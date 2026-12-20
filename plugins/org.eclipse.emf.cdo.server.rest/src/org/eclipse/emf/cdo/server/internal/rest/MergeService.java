@@ -123,6 +123,13 @@ public final class MergeService
       CDOBranchPoint requestedTargetBase, CDOBranchPoint requestedSourceBase, String baseMode, boolean apply, GraphWriterService graphWriter, InputStream body)
       throws IOException
   {
+    writeMerge(response, context, target, source, requestedTargetBase, requestedSourceBase, baseMode, apply, graphWriter, body, null);
+  }
+
+  static void writeMerge(CDORestResponse response, RepositoryRequestContext context, CDOBranchPoint target, CDOBranchPoint source,
+      CDOBranchPoint requestedTargetBase, CDOBranchPoint requestedSourceBase, String baseMode, boolean apply, GraphWriterService graphWriter, InputStream body,
+      String comment) throws IOException
+  {
     InternalRepository repository = context.getRepository();
     boolean automatic = "auto".equals(baseMode); //$NON-NLS-1$
     CDOBranchPoint commonBase = CDOBranchUtil.getAncestor(target, source);
@@ -401,7 +408,8 @@ public final class MergeService
         throw new IllegalStateException("A complete merge application requires the request's graph writer."); //$NON-NLS-1$
       }
 
-      graphWriter.commitAuthoritativeMerge(new ByteArrayInputStream(documentJSON), response, source, target);
+      graphWriter.commitAuthoritativeMerge(new ByteArrayInputStream(documentJSON), response, source, target, comment, baseMode, commonBase, targetBasePoint,
+          sourceBasePoint, resultBasePoint);
       return;
     }
 
@@ -417,10 +425,13 @@ public final class MergeService
   {
     RestWorkBudget workBudget = context.getWorkBudget();
     workBudget.charge(conflicts.size());
+
     ChangeSetService.BoundedOutputStream buffer = new ChangeSetService.BoundedOutputStream(ChangeSetService.getMaxCalculationResponseBytes(context),
         "conflict-response-size-limit"); //$NON-NLS-1$
+
     JsonGenerator json = JsonUtil.createGenerator(buffer);
     json.writeStartObject();
+    json.writeStringField("status", "unresolved"); //$NON-NLS-1$ //$NON-NLS-2$
     json.writeBooleanField("executable", false); //$NON-NLS-1$
     writePoint(json, "source", source); //$NON-NLS-1$
     writePoint(json, "target", target); //$NON-NLS-1$
@@ -430,7 +441,11 @@ public final class MergeService
     writePoint(json, "resultBase", resultBase); //$NON-NLS-1$
     json.writeStringField("baseMode", baseMode); //$NON-NLS-1$
     json.writeNullField("changeDocument"); //$NON-NLS-1$
+    json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
+    json.writeEndArray();
+    json.writeNullField("commit"); //$NON-NLS-1$
     json.writeArrayFieldStart("conflicts"); //$NON-NLS-1$
+
     List<Conflict> orderedConflicts = new ArrayList<>(conflicts.values());
     orderedConflicts.sort(Comparator.comparing(conflict -> JsonUtil.idString(conflict.getID())));
 
@@ -575,8 +590,10 @@ public final class MergeService
   private static void writeFeatureIdentity(JsonGenerator json, EStructuralFeature feature) throws IOException
   {
     json.writeObjectFieldStart("feature"); //$NON-NLS-1$
+    json.writeObjectFieldStart("declaredBy"); //$NON-NLS-1$
     json.writeStringField("package", feature.getEContainingClass().getEPackage().getNsURI()); //$NON-NLS-1$
-    json.writeStringField("class", feature.getEContainingClass().getName()); //$NON-NLS-1$
+    json.writeStringField("name", feature.getEContainingClass().getName()); //$NON-NLS-1$
+    json.writeEndObject();
     json.writeStringField("name", feature.getName()); //$NON-NLS-1$
     json.writeEndObject();
   }
@@ -624,9 +641,11 @@ public final class MergeService
       throw new CDORestException(413, "request-too-large", "The merge resolution body exceeds the configured request-size limit."); //$NON-NLS-1$
     }
 
-    try (JsonParser parser = JsonUtil.createParser(new ByteArrayInputStream(bytes)))
+    try (JsonParser parser = JsonUtil.createParser(new ByteArrayInputStream(bytes), context.getConfiguration().getMaxJsonDepth(), maxBytes))
     {
-      if (parser.nextToken() != JsonToken.START_OBJECT || parser.nextToken() != JsonToken.FIELD_NAME || !"resolutions".equals(parser.currentName()) //$NON-NLS-1$
+      if (parser.nextToken() != JsonToken.START_OBJECT //
+          || parser.nextToken() != JsonToken.FIELD_NAME //
+          || !"resolutions".equals(parser.currentName()) //$NON-NLS-1$
           || parser.nextToken() != JsonToken.START_ARRAY)
       {
         throw invalidResolutionRequest();
@@ -635,6 +654,7 @@ public final class MergeService
       while (parser.nextToken() == JsonToken.START_OBJECT)
       {
         String object = null;
+        String scope = null;
         String choice = null;
         String packageURI = null;
         String className = null;
@@ -655,6 +675,10 @@ public final class MergeService
           if ("object".equals(field)) //$NON-NLS-1$
           {
             object = readString(parser, valueToken);
+          }
+          else if ("scope".equals(field)) //$NON-NLS-1$
+          {
+            scope = readString(parser, valueToken);
           }
           else if ("choice".equals(field)) //$NON-NLS-1$
           {
@@ -679,19 +703,36 @@ public final class MergeService
               }
 
               JsonToken featureToken = parser.nextToken();
-              String featureValue = readString(parser, featureToken);
+              if ("declaredBy".equals(featureField) && featureToken == JsonToken.START_OBJECT) //$NON-NLS-1$
+              {
+                Set<String> identityFields = new HashSet<>();
 
-              if ("package".equals(featureField)) //$NON-NLS-1$
-              {
-                packageURI = featureValue;
-              }
-              else if ("class".equals(featureField)) //$NON-NLS-1$
-              {
-                className = featureValue;
+                while (parser.nextToken() == JsonToken.FIELD_NAME)
+                {
+                  String identityField = parser.currentName();
+                  if (!identityFields.add(identityField))
+                  {
+                    throw invalidResolutionRequest();
+                  }
+
+                  String identityValue = readString(parser, parser.nextToken());
+                  if ("package".equals(identityField)) //$NON-NLS-1$
+                  {
+                    packageURI = identityValue;
+                  }
+                  else if ("name".equals(identityField)) //$NON-NLS-1$
+                  {
+                    className = identityValue;
+                  }
+                  else
+                  {
+                    throw invalidResolutionRequest();
+                  }
+                }
               }
               else if ("name".equals(featureField)) //$NON-NLS-1$
               {
-                featureName = featureValue;
+                featureName = readString(parser, featureToken);
               }
               else
               {
@@ -705,7 +746,10 @@ public final class MergeService
           }
         }
 
-        if (object == null || choice == null || hasFeature && (packageURI == null || className == null || featureName == null))
+        if (object == null //
+            || choice == null //
+            || hasFeature && (!"feature".equals(scope) || packageURI == null || className == null || featureName == null) //$NON-NLS-1$
+            || !hasFeature && !"object".equals(scope)) //$NON-NLS-1$
         {
           throw invalidResolutionRequest();
         }
@@ -924,6 +968,7 @@ public final class MergeService
 
     JsonGenerator json = JsonUtil.createGenerator(response.getOutputStream());
     json.writeStartObject();
+    json.writeStringField("status", limitations.isEmpty() ? "empty" : "limited"); //$NON-NLS-1$ //$NON-NLS-2$
     json.writeBooleanField("executable", executable); //$NON-NLS-1$
     writePoint(json, "source", source); //$NON-NLS-1$
     writePoint(json, "target", target); //$NON-NLS-1$
@@ -943,18 +988,17 @@ public final class MergeService
       json.writeNull();
     }
 
-    if (!limitations.isEmpty())
+    json.writeNullField("commit"); //$NON-NLS-1$
+    json.writeArrayFieldStart("conflicts"); //$NON-NLS-1$
+    json.writeEndArray();
+    json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
+
+    for (String limitation : limitations)
     {
-      json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
-
-      for (String limitation : limitations)
-      {
-        json.writeString(limitation);
-      }
-
-      json.writeEndArray();
+      json.writeString(limitation);
     }
 
+    json.writeEndArray();
     json.writeEndObject();
     JsonUtil.finish(json);
   }
@@ -963,11 +1007,14 @@ public final class MergeService
       CDOBranchPoint targetBase, CDOBranchPoint sourceBase, CDOBranchPoint resultBase, String baseMode, byte[] document, List<String> limitations)
       throws IOException
   {
+    boolean empty = !executable && limitations.size() == 1 && "no-changes".equals(limitations.get(0)); //$NON-NLS-1$
+    List<String> reportedLimitations = empty ? List.of() : limitations;
     int byteLimit = executable ? ChangeSetService.getMaxCalculationResponseBytes(context) : Integer.MAX_VALUE;
     ChangeSetService.BoundedOutputStream buffer = new ChangeSetService.BoundedOutputStream(byteLimit, "calculation-response-size-limit"); //$NON-NLS-1$
 
     JsonGenerator json = JsonUtil.createGenerator(buffer);
     json.writeStartObject();
+    json.writeStringField("status", executable ? "ready" : empty ? "empty" : "limited"); //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
     json.writeBooleanField("executable", executable); //$NON-NLS-1$
     writePoint(json, "source", source); //$NON-NLS-1$
     writePoint(json, "target", target); //$NON-NLS-1$
@@ -987,18 +1034,17 @@ public final class MergeService
       json.writeNull();
     }
 
-    if (!limitations.isEmpty())
+    json.writeNullField("commit"); //$NON-NLS-1$
+    json.writeArrayFieldStart("conflicts"); //$NON-NLS-1$
+    json.writeEndArray();
+    json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
+
+    for (String limitation : reportedLimitations)
     {
-      json.writeArrayFieldStart("limitations"); //$NON-NLS-1$
-
-      for (String limitation : limitations)
-      {
-        json.writeString(limitation);
-      }
-
-      json.writeEndArray();
+      json.writeString(limitation);
     }
 
+    json.writeEndArray();
     json.writeEndObject();
     JsonUtil.finish(json);
     return buffer.toByteArray();
@@ -1006,9 +1052,7 @@ public final class MergeService
 
   private static void writePoint(JsonGenerator json, String name, CDOBranchPoint point) throws IOException
   {
-    json.writeObjectFieldStart(name);
-    json.writeStringField("branch", point.getBranch().getPathName()); //$NON-NLS-1$
-    json.writeNumberField("timestamp", point.getTimeStamp()); //$NON-NLS-1$
-    json.writeEndObject();
+    json.writeFieldName(name);
+    BranchService.writeBranchPoint(json, point);
   }
 }

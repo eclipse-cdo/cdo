@@ -291,10 +291,10 @@
                   { "type": "object", "required": ["branch", "timestamp"], "properties": { "branch": { "$ref": "#/components/schemas/BranchSelector" }, "timestamp": { "type": "integer", "format": "int64", "minimum": 0 } }, "additionalProperties": false }
                 ]
               },
-              "examples": { "rename": { "summary": "Rename a tag", "value": { "name": "release-2" } }, "move": { "summary": "Move a tag", "value": { "branch": { "id": 2 }, "timestamp": 1700000000000 } } },
-              "description": "Rename a tag by providing name only, or move it by providing a branch selector and timestamp together. Mixed or incomplete forms are invalid."
+              "examples": { "rename": { "summary": "Rename a tag", "value": { "name": "release-2" } }, "move": { "summary": "Move a tag", "value": { "branch": { "id": 2 }, "timestamp": 1700000000000 } } }
             }
-          }
+          },
+          "description": "Rename a tag by providing name only, or move it by providing a branch selector and timestamp together. Mixed or incomplete forms are invalid."
         },
         "responses": { "200": { "description": "The updated tag.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TagInfo" } } } }, "400": { "$ref": "#/components/responses/Problem" }, "401": { "$ref": "#/components/responses/AuthenticationRequired" }, "403": { "$ref": "#/components/responses/AccessDenied" }, "404": { "$ref": "#/components/responses/Problem" }, "409": { "$ref": "#/components/responses/Problem" } },
         "summary": "Update a tag"

@@ -88,13 +88,6 @@ public class OSGiPlatform extends AbstractPlatform
   }
 
   @Override
-  public String getProperty(String key, String defaultValue)
-  {
-    String property = getProperty(key);
-    return property != null ? property : defaultValue;
-  }
-
-  @Override
   public String[] getCommandLineArgs()
   {
     return Platform.getCommandLineArgs();

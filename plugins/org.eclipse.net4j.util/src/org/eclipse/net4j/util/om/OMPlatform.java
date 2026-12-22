@@ -81,41 +81,75 @@ public interface OMPlatform
   public Properties getConfigProperties(String name);
 
   /**
+   * Returns the value of a platform property, or {@code null} if the property is missing or the key is {@code null}.
+   * Empty strings and whitespace are returned unchanged. No diagnostic is emitted for a missing property.
+   *
    * @since 3.0
    */
   public String getProperty(String key);
 
   /**
+   * Returns the value of a platform property, or the supplied default if the property is missing or the key is
+   * {@code null}. The configured string is returned unchanged, including empty or whitespace-only strings. Missing
+   * properties do not produce diagnostics.
+   *
    * @since 3.0
    */
   public String getProperty(String key, String defaultValue);
 
   /**
+   * Parses a platform property as an integer using the standard {@link Integer#parseInt(String)} syntax. Whitespace is
+   * not trimmed. A missing property, a {@code null} key, malformed value, or value outside the integer range returns
+   * {@code defaultValue}.
+   * Malformed configured values produce a warning through the OM logger when available.
+   *
    * @since 3.8
    */
   public int getProperty(String key, int defaultValue);
 
   /**
+   * Parses a platform property as a long using the standard {@link Long#parseLong(String)} syntax. Whitespace is not
+   * trimmed. A missing property, a {@code null} key, malformed value, or value outside the long range returns
+   * {@code defaultValue}.
+   * Malformed configured values produce a warning through the OM logger when available.
+   *
    * @since 3.8
    */
   public long getProperty(String key, long defaultValue);
 
   /**
+   * Returns the enum constant whose name matches the configured value without regard to case. Values are not trimmed.
+   * Missing or invalid values, including a {@code null} key, return {@code null}; invalid configured values produce an
+   * OM warning when available.
+   * A non-null {@code enumType} is required when a configured value is present.
+   *
    * @since 3.8
    */
   public <T extends Enum<T>> T getProperty(String key, Class<T> enumType);
 
   /**
+   * Returns the enum constant whose name matches the configured value without regard to case. Values are not trimmed.
+   * Missing or invalid values, including a {@code null} key, return {@code defaultValue}; invalid configured values
+   * produce an OM warning when available. A non-null enum default is required.
+   *
    * @since 3.8
    */
   public <T extends Enum<T>> T getProperty(String key, T defaultValue);
 
   /**
+   * Parses the property as a Boolean. Only case-insensitive {@code true} and {@code false} are accepted, without
+   * trimming whitespace. Missing properties and a {@code null} key return {@code false}. Other configured values
+   * return {@code false} and produce an OM warning when available.
+   *
    * @since 3.7
    */
   public boolean isProperty(String key);
 
   /**
+   * Parses the property as a Boolean. Only case-insensitive {@code true} and {@code false} are accepted, without
+   * trimming whitespace. Missing or malformed values, including a {@code null} key, return {@code defaultValue};
+   * malformed configured values produce an OM warning when available.
+   *
    * @since 3.7
    */
   public boolean isProperty(String key, boolean defaultValue);

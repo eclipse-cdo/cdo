@@ -26,6 +26,7 @@ import org.eclipse.net4j.util.tests.ExtendedIOTest;
 import org.eclipse.net4j.util.tests.LifecycleTest;
 import org.eclipse.net4j.util.tests.MultiMapTest;
 import org.eclipse.net4j.util.tests.OMPlatformBootstrapTest;
+import org.eclipse.net4j.util.tests.OMPlatformPropertyTest;
 import org.eclipse.net4j.util.tests.RWOLockManagerTest;
 import org.eclipse.net4j.util.tests.ReflectUtilTest;
 import org.eclipse.net4j.util.tests.RollingLogTest;
@@ -59,6 +60,7 @@ public class AllTests
     suite.addTestSuite(UUIDGeneratorTest.class);
     suite.addTestSuite(LifecycleTest.class);
     suite.addTestSuite(OMPlatformBootstrapTest.class);
+    suite.addTestSuite(OMPlatformPropertyTest.class);
     suite.addTestSuite(MultiMapTest.class);
     suite.addTestSuite(SortedFileMapTest.class);
     suite.addTestSuite(ScopedRegistryTest.class);

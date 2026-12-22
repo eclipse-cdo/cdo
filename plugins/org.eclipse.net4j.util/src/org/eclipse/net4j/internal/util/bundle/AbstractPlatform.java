@@ -42,6 +42,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public abstract class AbstractPlatform implements OMPlatform
 {
+  private static final ThreadLocal<Boolean> PROPERTY_DIAGNOSTIC = new ThreadLocal<>();
+
   public static final String SYSTEM_PROPERTY_OSGI_STATE = "osgi.instance.area"; //$NON-NLS-1$
 
   public static final String SYSTEM_PROPERTY_NET4J_STATE = "net4j.state"; //$NON-NLS-1$
@@ -86,6 +88,8 @@ public abstract class AbstractPlatform implements OMPlatform
   private final File userFolder = initUserFolder();
 
   private boolean debugging;
+
+  private volatile boolean constructed;
 
   protected AbstractPlatform()
   {
@@ -371,11 +375,6 @@ public abstract class AbstractPlatform implements OMPlatform
     }
   }
 
-  protected Map<String, AbstractBundle> getBundles()
-  {
-    return bundles;
-  }
-
   @Override
   public String getProperty(String key)
   {
@@ -392,10 +391,11 @@ public abstract class AbstractPlatform implements OMPlatform
   {
     if (key == null)
     {
-      return null;
+      return defaultValue;
     }
 
-    return System.getProperty(key, defaultValue);
+    String property = getProperty(key);
+    return property != null ? property : defaultValue;
   }
 
   @Override
@@ -407,7 +407,15 @@ public abstract class AbstractPlatform implements OMPlatform
       return defaultValue;
     }
 
-    return Integer.parseInt(property);
+    try
+    {
+      return Integer.parseInt(property);
+    }
+    catch (NumberFormatException ex)
+    {
+      warnMalformedProperty(key, "integer"); //$NON-NLS-1$
+      return defaultValue;
+    }
   }
 
   @Override
@@ -419,7 +427,15 @@ public abstract class AbstractPlatform implements OMPlatform
       return defaultValue;
     }
 
-    return Long.parseLong(property);
+    try
+    {
+      return Long.parseLong(property);
+    }
+    catch (NumberFormatException ex)
+    {
+      warnMalformedProperty(key, "long"); //$NON-NLS-1$
+      return defaultValue;
+    }
   }
 
   @Override
@@ -435,6 +451,8 @@ public abstract class AbstractPlatform implements OMPlatform
           return enumValue;
         }
       }
+
+      warnMalformedProperty(key, "enum " + enumType.getSimpleName()); //$NON-NLS-1$
     }
 
     return null;
@@ -467,8 +485,25 @@ public abstract class AbstractPlatform implements OMPlatform
       return defaultValue;
     }
 
-    return Boolean.parseBoolean(property);
+    if ("true".equalsIgnoreCase(property)) //$NON-NLS-1$
+    {
+      return true;
+    }
+
+    if ("false".equalsIgnoreCase(property)) //$NON-NLS-1$
+    {
+      return false;
+    }
+
+    warnMalformedProperty(key, "boolean"); //$NON-NLS-1$
+    return defaultValue;
   }
+
+  public abstract void scheduleJob(InternalOMJob job);
+
+  public abstract void cancelJob(InternalOMJob job);
+
+  public abstract void renameJob(InternalOMJob job, String name);
 
   protected abstract OMBundle createBundle(String bundleID, Class<?> accessor);
 
@@ -481,36 +516,35 @@ public abstract class AbstractPlatform implements OMPlatform
     setDebugOption(bundleID, option, value, false);
   }
 
-  public abstract void scheduleJob(InternalOMJob job);
-
-  public abstract void cancelJob(InternalOMJob job);
-
-  public abstract void renameJob(InternalOMJob job, String name);
-
-  /**
-   * TODO Make configurable via system property
-   */
-  public static synchronized OMPlatform createPlatform()
+  protected Map<String, AbstractBundle> getBundles()
   {
-    boolean osgiBundle = isOSGiBundle(AbstractPlatform.class);
-    return createPlatform(osgiBundle, systemContext);
+    return bundles;
   }
 
-  /**
-   * Selects the platform implementation from the class' actual runtime ownership.
-   *
-   * @param osgiBundle whether the platform classes belong to an OSGi bundle
-   * @param context the OSGi system context, which can be {@code null} before bundle activation
-   * @return the platform implementation for the runtime
-   */
-  protected static OMPlatform createPlatform(boolean osgiBundle, Object context)
+  private void warnMalformedProperty(String key, String type)
   {
-    if (osgiBundle)
+    String message = "Net4j property '" + key + "' is not a valid " + type + "; using default or null fallback."; //$NON-NLS-1$ //$NON-NLS-2$
+
+    if (!constructed || PROPERTY_DIAGNOSTIC.get() != null)
     {
-      return new OSGiPlatform(context);
+      System.err.println("WARNING: " + message); //$NON-NLS-1$
+      return;
     }
 
-    return new LegacyPlatform();
+    PROPERTY_DIAGNOSTIC.set(Boolean.TRUE);
+
+    try
+    {
+      OM.LOG.warn(message);
+    }
+    catch (RuntimeException ex)
+    {
+      System.err.println("WARNING: " + message); //$NON-NLS-1$
+    }
+    finally
+    {
+      PROPERTY_DIAGNOSTIC.remove();
+    }
   }
 
   private static boolean isOSGiBundle(Class<?> type)
@@ -539,5 +573,36 @@ public abstract class AbstractPlatform implements OMPlatform
   private static boolean internalExtensionRegistryAvailable() throws Throwable
   {
     return org.eclipse.core.runtime.Platform.getExtensionRegistry() != null;
+  }
+
+  /**
+   * Selects the platform implementation from the class' actual runtime ownership.
+   *
+   * @param osgiBundle whether the platform classes belong to an OSGi bundle
+   * @param context the OSGi system context, which can be {@code null} before bundle activation
+   * @return the platform implementation for the runtime
+   */
+  protected static OMPlatform createPlatform(boolean osgiBundle, Object context)
+  {
+    AbstractPlatform platform;
+
+    if (osgiBundle)
+    {
+      platform = new OSGiPlatform(context);
+    }
+    else
+    {
+      platform = new LegacyPlatform();
+    }
+
+    platform.constructed = true;
+    return platform;
+  }
+
+  public static synchronized OMPlatform createPlatform()
+  {
+    // TODO Make configurable via system property
+    boolean osgiBundle = isOSGiBundle(AbstractPlatform.class);
+    return createPlatform(osgiBundle, systemContext);
   }
 }

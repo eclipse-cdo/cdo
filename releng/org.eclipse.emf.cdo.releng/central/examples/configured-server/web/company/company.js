@@ -209,7 +209,7 @@
     }
     const containmentDepth = Math.min(16, limits.maxContainmentDepth === -1 ? 16 : limits.maxContainmentDepth);
     const url = `${repositoryURL(context)}/resources?path=${encodeResourcePath(context.resource)}`
-      + `&depth=${containmentDepth}&metadata=version,branch,permission`;
+      + `&depth=${containmentDepth}&metadata=identity,permission`;
 
     try {
       return completeCompanyGraph(context, await readCompleteGraph(context, url, capabilities, undefined, undefined, containmentDepth), capabilities);
@@ -279,9 +279,8 @@
         features: task.feature,
         collectionLimit: pageSize,
         offset: task.offset,
-        metadata: "version,branch,permission",
-        branch: merged.$snapshot.branch,
-        timestamp: merged.$snapshot.auditing ? merged.$snapshot.timestamp : undefined
+        metadata: "identity,permission",
+        ...snapshotQuery(merged.$snapshot)
       });
       let page;
       try {
@@ -384,9 +383,8 @@
       const objectURL = appendQueryParameters(url, {
         depth: capabilities.limits.maxContainmentDepth,
         referenceDepth: 0,
-        metadata: "version,branch,permission",
-        branch: snapshot.branch,
-        timestamp: snapshot.auditing ? snapshot.timestamp : undefined
+        metadata: "identity,permission",
+        ...snapshotQuery(snapshot)
       });
 
       await readCompleteGraph(context, objectURL, capabilities, data, objectID, containmentDepth);
@@ -442,8 +440,9 @@
     if (merged.$snapshot === null) {
       merged.$snapshot = page.$snapshot;
       merged.$root = page.$root;
-    } else if (merged.$snapshot.branch !== page.$snapshot.branch || merged.$snapshot.auditing !== page.$snapshot.auditing
-        || merged.$snapshot.auditing && merged.$snapshot.timestamp !== page.$snapshot.timestamp) {
+    } else if (snapshotBranchPath(merged.$snapshot) !== snapshotBranchPath(page.$snapshot)
+        || merged.$snapshot.auditing !== page.$snapshot.auditing
+        || merged.$snapshot.auditing && snapshotTimestamp(merged.$snapshot) !== snapshotTimestamp(page.$snapshot)) {
       throw new Error("The Company graph changed its snapshot while pages were being loaded.");
     }
 
@@ -492,9 +491,10 @@
 
     const representedCollections = new Set();
     for (const incoming of page.$objects) {
-      if (!incoming || typeof incoming.$id !== "string" || !incoming.$type || !incoming.$meta
-          || !Number.isInteger(incoming.$meta.version) || typeof incoming.$meta.branch !== "string"
-          || !["NONE", "READ", "WRITE"].includes(incoming.$meta.permission) || !incoming.$features || typeof incoming.$features !== "object") {
+      const identity = revisionIdentity(incoming);
+      if (!incoming || typeof incoming.$id !== "string" || !incoming.$type || !identity
+          || !["NONE", "READ", "WRITE"].includes(incoming.$meta.permission)
+          || !incoming.$features || typeof incoming.$features !== "object") {
         throw new Error("The Company graph is missing required revision or permission metadata.");
       }
 
@@ -502,21 +502,22 @@
       if (!existing) {
         merged.$objects.set(incoming.$id, structuredClone(incoming));
         for (const [feature, values] of Object.entries(incoming.$features)) {
-          if (Array.isArray(values)) mergeCollection(incoming, feature, values, requestedOffset, truncations, collections, representedCollections);
+          if (Array.isArray(values)) mergeCollection(incoming, feature, values, truncations, collections, representedCollections);
         }
 
         continue;
       }
 
-      if (JSON.stringify(existing.$type) !== JSON.stringify(incoming.$type)
-          || existing.$meta.version !== incoming.$meta.version || existing.$meta.branch !== incoming.$meta.branch
+      const existingIdentity = revisionIdentity(existing);
+      if (!existingIdentity || JSON.stringify(existing.$type) !== JSON.stringify(incoming.$type)
+          || JSON.stringify(existingIdentity) !== JSON.stringify(identity)
           || existing.$meta.permission !== incoming.$meta.permission) {
         throw new Error(`The Company graph revision changed while pages were being loaded: ${incoming.$id}.`);
       }
 
       for (const [feature, value] of Object.entries(incoming.$features)) {
         if (Array.isArray(value)) {
-          mergeCollection(incoming, feature, value, requestedOffset, truncations, collections, representedCollections);
+          mergeCollection(incoming, feature, value, truncations, collections, representedCollections);
         } else if (Object.hasOwn(existing.$features, feature)
             && JSON.stringify(existing.$features[feature]) !== JSON.stringify(value)) {
           throw new Error(`The Company graph returned inconsistent values for ${incoming.$id}.${feature}.`);
@@ -536,7 +537,7 @@
     }
   }
 
-  function mergeCollection(object, feature, values, requestedOffset, truncations, collections, representedCollections) {
+  function mergeCollection(object, feature, values, truncations, collections, representedCollections) {
     const key = JSON.stringify([object.$id, feature]);
     representedCollections.add(key);
     const descriptor = truncations.get(key);
@@ -569,6 +570,41 @@
     return path.split("/").map(encodeURIComponent).join("/");
   }
 
+  function snapshotBranchPath(snapshot) {
+    const branchPath = snapshot?.branchPoint?.branch?.path;
+    if (typeof branchPath !== "string" || !branchPath) throw new Error("The REST service returned an invalid graph snapshot branch.");
+    return branchPath;
+  }
+
+  function snapshotTimestamp(snapshot) {
+    const timestamp = snapshot?.branchPoint?.timestamp;
+    if (!Number.isInteger(timestamp) || timestamp < 0) throw new Error("The REST service returned an invalid graph snapshot timestamp.");
+    return timestamp;
+  }
+
+  function snapshotQuery(snapshot) {
+    const query = { branchPath: snapshotBranchPath(snapshot) };
+    if (snapshot.auditing) query.timestamp = snapshotTimestamp(snapshot);
+    return query;
+  }
+
+  function revisionIdentity(object) {
+    const identity = object?.$meta?.identity;
+    const branchPoint = identity?.branchPoint;
+    const branchPath = branchPoint?.branch?.path;
+    if (!identity || typeof identity.objectId !== "string" || identity.objectId !== object.$id
+        || !branchPoint || typeof branchPath !== "string" || !branchPath
+        || !Number.isInteger(branchPoint.timestamp) || branchPoint.timestamp < 0
+        || !Number.isInteger(identity.version) || identity.version < 0) return null;
+
+    return {
+      objectId: identity.objectId,
+      branchPath,
+      timestamp: branchPoint.timestamp,
+      version: identity.version
+    };
+  }
+
   async function verifyNonAuditedGraph(context, data, relevantIDs) {
     for (const id of relevantIDs) {
       const object = data.$objects.get(id);
@@ -578,13 +614,13 @@
       const verificationURL = appendQueryParameters(url, {
         depth: 0,
         features: "__rest_consistency_probe__",
-        metadata: "version,branch,permission",
-        branch: data.$snapshot.branch
+        metadata: "identity,permission",
+        ...snapshotQuery(data.$snapshot)
       });
       const response = await request(context, "GET", verificationURL);
       const verified = response?.$objects?.find(candidate => candidate.$id === object.$id);
-      if (!verified?.$meta || verified.$meta.version !== object.$meta.version
-          || verified.$meta.branch !== object.$meta.branch || verified.$meta.permission !== object.$meta.permission) {
+      if (!verified?.$meta || JSON.stringify(revisionIdentity(verified)) !== JSON.stringify(revisionIdentity(object))
+          || verified.$meta.permission !== object.$meta.permission) {
         throw new Error(`The Company graph changed while non-audited revisions were being assembled: ${object.$id}.`);
       }
     }
@@ -666,7 +702,8 @@
 
   function decodeGraph(data) {
     if (!data || !(data.$objects instanceof Map || Array.isArray(data.$objects))
-        || !data.$snapshot || typeof data.$snapshot.branch !== "string") {
+        || !data.$snapshot || !data.$snapshot.branchPoint
+        || typeof data.$snapshot.branchPoint.branch?.path !== "string") {
       throw new Error("The REST service returned an incomplete Company graph snapshot.");
     }
 
@@ -677,12 +714,12 @@
 
     function metadata(object) {
       const meta = object.$meta;
-      if (!meta || !Number.isInteger(meta.version) || typeof meta.branch !== "string"
-          || !["READ", "WRITE"].includes(meta.permission)) {
+      const identity = revisionIdentity(object);
+      if (!meta || !identity || !["READ", "WRITE"].includes(meta.permission)) {
         throw new Error(`The REST service omitted required revision or permission metadata for ${object.$id}.`);
       }
 
-      return { id: object.$id, version: meta.version, branch: meta.branch, permission: meta.permission };
+      return { id: object.$id, version: identity.version, branchPath: identity.branchPath, permission: meta.permission };
     }
 
     function featureValues(object, name) {
@@ -740,7 +777,7 @@
 
     return {
       ...metadata(company),
-      commitBranch: data.$snapshot.branch,
+      commitBranchPath: snapshotBranchPath(data.$snapshot),
       name: company.$features.name,
       categories: resolveReferences(company, "categories").map(decodeCategory)
     };
@@ -763,6 +800,47 @@
 
       update(type === "number" ? Number(input.value) : input.value);
       markDirty();
+    });
+    return input;
+  }
+
+  function formatPrice(value) {
+    const number = Number(value);
+    return Number.isFinite(number) ? number.toFixed(2) : String(value ?? "");
+  }
+
+  function createPriceInput(product, hasWritePermission) {
+    const input = document.createElement("input");
+    const displayedPrice = () => formatPrice(product.price);
+    input.value = displayedPrice();
+    input.type = "number";
+    input.step = "0.01";
+    input.className = "price model-control";
+    input.dataset.canWrite = String(hasWritePermission);
+    input.disabled = !canEdit({ local: false, permission: hasWritePermission ? "WRITE" : "READ" });
+    input.addEventListener("change", () => {
+      if (!canEdit({ local: false, permission: hasWritePermission ? "WRITE" : "READ" })) return;
+
+      const text = input.value.trim();
+      if (!text) {
+        input.value = displayedPrice();
+        return;
+      }
+
+      const parsed = Number(text);
+      if (!Number.isFinite(parsed) || parsed === Number(displayedPrice())) {
+        input.value = displayedPrice();
+        return;
+      }
+
+      const edited = Math.fround(parsed);
+      if (!Number.isFinite(edited) || Object.is(edited, Math.fround(product.price))) {
+        input.value = displayedPrice();
+        return;
+      }
+
+      product.price = edited;
+      updateDirtyState();
     });
     return input;
   }
@@ -872,7 +950,7 @@
     name.append(createModelInput(product.name, value => product.name = value, "text", productCanWrite));
 
     const price = document.createElement("td");
-    price.append(createModelInput(product.price, value => product.price = value, "number", productCanWrite));
+    price.append(createPriceInput(product, productCanWrite));
 
     const vatCell = document.createElement("td");
     const vat = document.createElement("select");
@@ -934,14 +1012,14 @@
       if (!object || object.local === true) return;
       const baselineObject = baselineObjects.get(object.id);
       if (!baselineObject || !baselineObject.id || !Number.isInteger(baselineObject.version)
-          || typeof baselineObject.branch !== "string" || !baselineObject.branch
-          || typeof baseline.commitBranch !== "string" || !baseline.commitBranch) {
+          || typeof baselineObject.branchPath !== "string" || !baselineObject.branchPath
+          || typeof baseline.commitBranchPath !== "string" || !baseline.commitBranchPath) {
         throw new Error(`Cannot safely commit ${object.id || "an object"}: the authoritative baseline is missing branch/version metadata.`);
       }
 
-      expectedVersions[baselineObject.id] = baselineObject.branch === baseline.commitBranch
+      expectedVersions[baselineObject.id] = baselineObject.branchPath === baseline.commitBranchPath
         ? baselineObject.version
-        : { branch: baselineObject.branch, version: baselineObject.version };
+        : { branch: baselineObject.branchPath, version: baselineObject.version };
     }
 
     function temporaryID(object, prefix) {

@@ -121,7 +121,7 @@ public class Doc30_DevelopingRESTApplications
    * {@code baseTimestamp}. Rename or delete it through the by-ID or by-path route. Deleting a branch follows native CDO
    * subtree deletion rules.
    * <p>
-   * Read tags with {@code GET /tags?branch=MAIN&limit=100}, then continue with the returned {@code nextOffset}. Create
+   * Read tags with {@code GET /tags?branchPath=MAIN&limit=100}, then continue with the returned {@code nextOffset}. Create
    * a tag with {@code POST /tags} and {@code name}, {@code branch}, and {@code timestamp}. Use {@code PATCH /tags/{name}}
    * with a new {@code name} to rename it, or with both {@code branch} and {@code timestamp} to move it. Delete a tag with
    * {@code DELETE /tags/{name}}. All branch and tag state is managed by CDO itself. Administrative writes require an
@@ -145,7 +145,7 @@ public class Doc30_DevelopingRESTApplications
    *     "$id": "...",
    *     "$type": {"package": "http://www.eclipse.org/emf/CDO/examples/company/1.0.0", "name": "Company"},
    *     "$features": {"name": "Example Company", "categories": [{"$ref": "..."}]},
-   *     "$meta": {"version": 3, "permission": "WRITE"}
+   *     "$meta": {"identity": {"objectId": "...", "branchPoint": {"branch": {"id": 0, "name": "MAIN", "path": "MAIN"}, "timestamp": 0}, "version": 3}, "permission": "WRITE"}
    *   }, {
    *     "$id": "...",
    *     "$type": {"package": "http://www.eclipse.org/emf/CDO/examples/company/1.0.0", "name": "Category"},
@@ -160,7 +160,8 @@ public class Doc30_DevelopingRESTApplications
    * }</pre>
    *
    * Resolve each {@code $ref} through a map keyed by {@code $id}; do not assume object-table order or use object IDs as
-   * durable application identifiers. Request {@code metadata=identity,version,permission} when the client needs canonical revision identity and version
+   * durable application identifiers. The response retains the required API 1.0 snapshot aliases for compatibility; canonical
+   * clients consume {@code $snapshot.branchPoint} instead. Request {@code metadata=identity,permission} when the client needs canonical revision identity for
    * preconditions and permission-aware controls. Other supported metadata includes created, revised, resource,
    * container, containerFeature, and permission.
    * <p>
@@ -170,15 +171,16 @@ public class Doc30_DevelopingRESTApplications
    * Upload responses omit {@code source}; uploaded content is instead available to the authenticated identity that
    * uploaded it, for that repository, for 30 minutes or until its first commit attempt.
    * <p>
-   * The graph endpoint accepts the retained legacy {@code branch} selector and the preferred {@code branchId} or
-   * {@code branchPath} selector (at most one), as well as {@code timestamp}, {@code depth}, {@code referenceDepth},
+   * The graph endpoint accepts the canonical {@code branchId} or {@code branchPath} selector (at most one), as well as
+   * {@code timestamp}, {@code depth}, {@code referenceDepth},
    * {@code collectionLimit}, {@code offset}, {@code metadata}, and {@code features}. Use {@code collectionLimit} with
    * {@code offset} to page large collections. Each {@code $truncated} entry identifies an object, feature, total size,
    * absolute offset, and returned count; {@code nextOffset} is present while more values remain. Continue from each
    * next offset and assemble values by absolute index, preserving duplicates and order. A non-empty truncation array
-   * means the graph is incomplete. For audited repositories, repeat the snapshot's branch and timestamp on later page
-   * requests. Historical timestamps require auditing; branch selection requires branching support. The snapshot
-   * identifies the state that was read, while each object's branch and version identify the revision precondition.
+   * means the graph is incomplete. For audited repositories, repeat the snapshot's {@code branchPoint.branch.path} and
+   * {@code branchPoint.timestamp} on later page requests. Historical timestamps require auditing; branch selection requires
+   * branching support. The snapshot identifies the state that was read, while each object's canonical identity and version
+   * identify the revision precondition.
    * For example, {@code ?path=/company&depth=4&referenceDepth=1&collectionLimit=50&offset=0&features=name,categories,products}
    * selects a bounded projection. A projection may omit fields that an editor needs; only edit and submit features
    * that were loaded. Containment depth follows resource and model containment; reference depth follows
@@ -226,9 +228,10 @@ public class Doc30_DevelopingRESTApplications
    * expected version means that version on the selected commit branch. If the object's actual revision is on another
    * branch, send an object containing that actual {@code branch} path name and {@code version}; both fields are compared. A stale branch or version rejects
    * the whole batch with HTTP 409 and code {@code stale-revision}; no partial operation list is applied. The response
-   * includes canonical {@code branchPoint}, temporary to persistent {@code idMappings}, and revision identities. The
-   * legacy commit {@code branch}, {@code timestamp}, revision {@code id}, and revision {@code branch} fields remain
-   * available for API 1.0 clients; new clients should use the canonical fields.
+   * includes canonical {@code branchPoint}, temporary to persistent {@code idMappings}, and revision identities. For API 1.0
+   * compatibility, commit results also continue to include the legacy {@code branch}, {@code timestamp}, revision {@code id},
+   * and revision {@code branch} fields alongside those canonical fields. Graph snapshots likewise retain the legacy
+   * {@code $snapshot.branch} and {@code $snapshot.timestamp} aliases. New clients should use the canonical fields.
    * <p>
    * Updating a persistent Product uses its branch and version from the baseline graph. When adding a child to an existing
    * Category, include the Category version because its containment feature changes:
@@ -280,9 +283,9 @@ public class Doc30_DevelopingRESTApplications
    * written before a model commit fails; the model revision itself remains atomically committed or rejected by CDO.
    * <p>
    * Download a value only through its owning object feature:
-   * {@code GET /repositories/{alias}/objects/{objectId}/lobs/{feature}?branch=MAIN}. Add
+   * {@code GET /repositories/{alias}/objects/{objectId}/lobs/{feature}?branchPath=MAIN}. Add
    * {@code index=0} for a multi-valued LOB attribute. Select a historical branch point with {@code timestamp}; for an
-   * exact object revision use {@code branch} and {@code version}. The endpoint checks access to that revision and reads
+   * exact object revision use {@code branchPath} and {@code version}. The endpoint checks access to that revision and reads
    * the actual feature value, so a digest alone never authorizes a download. BLOB responses are streamed as
    * {@code application/octet-stream}; CLOB responses are streamed as UTF-8 {@code text/plain}. The
    * {@code X-CDO-LOB-Size} header always reports the native size (bytes for BLOBs, characters for CLOBs); CLOB HTTP
@@ -297,7 +300,7 @@ public class Doc30_DevelopingRESTApplications
    * preconditions still apply.
    * <p>
    * Compare whole repository states with
-   * {@code GET /api/cdo/v1/repositories/{alias}/changesets?originBranch=MAIN&originTimestamp=HEAD&destinationBranch=review&destinationTimestamp=HEAD}.
+   * {@code GET /api/cdo/v1/repositories/{alias}/changesets?originBranchPath=MAIN&originTimestamp=HEAD&destinationBranchPath=review&destinationTimestamp=HEAD}.
    * Omit either timestamp to select that branch's current head. The response records the resolved branch and timestamp,
    * so a later request can refer to the same audited states. The direction is always origin to destination. Native CDO
    * change-set discovery supports linear and divergent branch histories. Auditing is required to resolve HEAD to a
@@ -405,7 +408,7 @@ public class Doc30_DevelopingRESTApplications
   /**
    * Reading Commit History
    * <p>
-   * Retrieve bounded persisted commit metadata with {@code GET /repositories/{alias}/commits?branch=MAIN&limit=100}.
+   * Retrieve bounded persisted commit metadata with {@code GET /repositories/{alias}/commits?branchPath=MAIN&limit=100}.
    * The response is ordered newest first. Use {@code from} as an inclusive timestamp lower bound and {@code before}
    * as an exclusive upper bound. When another page exists, continue with the returned {@code nextBefore} value as the
    * next request's {@code before}; the exclusive boundary avoids repeating the last commit. Retrieve one entry with
@@ -424,7 +427,7 @@ public class Doc30_DevelopingRESTApplications
    * Calculating and Applying Branch Merges
    * <p>
    * Calculate a merge with
-   * {@code GET /repositories/{alias}/merges?sourceBranch=feature&targetBranch=MAIN}. Optional
+   * {@code GET /repositories/{alias}/merges?sourceBranchPath=feature&targetBranchPath=MAIN}. Optional
    * {@code sourceTimestamp} and {@code targetTimestamp} parameters select audited timestamps; when omitted, the service
    * captures stable HEAD snapshots. The default {@code baseMode=common} preserves the earlier contract and selects the
    * common ancestor. An explicit shared base can be selected with {@code baseBranch} and a concrete numeric
@@ -432,8 +435,8 @@ public class Doc30_DevelopingRESTApplications
    * {@code HEAD} is not valid for an explicit base. Stateless resolution and application requests must repeat the exact
    * selected base coordinates from the inspection request.
    * {@code baseMode=auto} delegates merge-base selection to CDO's native automatic merge mechanism, which uses native
-   * persisted merge history. {@code baseMode=asymmetric} accepts separate {@code targetBaseBranch}/
-   * {@code targetBaseTimestamp} and {@code sourceBaseBranch}/{@code sourceBaseTimestamp} pairs. Responses report the
+   * persisted merge history. {@code baseMode=asymmetric} accepts separate {@code targetBaseBranchPath}/
+   * {@code targetBaseTimestamp} and {@code sourceBaseBranchPath}/{@code sourceBaseTimestamp} pairs. Responses report the
    * effective {@code targetBase}, {@code sourceBase}, and {@code resultBase}; these points need not be the same. The
    * legacy {@code base} field continues to report the nearest common ancestor, while those three fields identify the
    * bases actually used for the calculation.
@@ -461,7 +464,7 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * A conflict-free result includes the selected source, target, and effective merge bases. Its nested
    * {@code changeDocument} is normalized against the target snapshot and includes target-relative expected versions.
-   * Submitting that document unchanged to {@code POST /repositories/{alias}/commits?branch=MAIN} applies it as an
+   * Submitting that document unchanged to {@code POST /repositories/{alias}/commits?branchPath=MAIN} applies it as an
    * ordinary commit and does not record native merge history. The commit endpoint also permits clients to inspect,
    * modify, or selectively apply exported merge documents; these commits never acquire merge-source semantics.
    * <p>
@@ -505,9 +508,9 @@ public class Doc30_DevelopingRESTApplications
    * <p>
    * For example, inspect conflicts, then recalculate and atomically apply the complete merge:
    * <pre>{@code
-   * GET /api/cdo/v1/repositories/company/merges?sourceBranch=feature&targetBranch=MAIN
+   * GET /api/cdo/v1/repositories/company/merges?sourceBranchPath=feature&targetBranchPath=MAIN
    *
-   * POST /api/cdo/v1/repositories/company/merges?sourceBranch=feature&sourceTimestamp=...&targetBranch=MAIN&targetTimestamp=...&baseMode=auto&apply=true
+   * POST /api/cdo/v1/repositories/company/merges?sourceBranchPath=feature&sourceTimestamp=...&targetBranchPath=MAIN&targetTimestamp=...&baseMode=auto&apply=true
    * {"resolutions":[{"object":"L42","feature":{"package":"urn:example:model","class":"Customer","name":"name"},"choice":"SOURCE_OVER_TARGET"}]}
    * }</pre>
    */
@@ -519,7 +522,7 @@ public class Doc30_DevelopingRESTApplications
    * Reading and Comparing Object Revisions
    * <p>
    * Object history is available when repository auditing is enabled. Request a bounded page with
-   * {@code GET /repositories/{alias}/objects/{objectId}/revisions?branch=MAIN&limit=50}. The response entries identify
+   * {@code GET /repositories/{alias}/objects/{objectId}/history?branchPath=MAIN&limit=50}. The response entries identify
    * the persistent object, its revision branch and version, the revision timestamp, and the time at which that revision
    * was superseded when known. Results are newest first and branch history includes revisions inherited from the
    * branch's ancestors. The response omits an exact total so each page can follow native base-revision links without
@@ -528,14 +531,12 @@ public class Doc30_DevelopingRESTApplications
    * detached marker is not available; if that lookup exceeds its limit, the endpoint returns HTTP 413 instead of
    * presenting an incomplete history.
    * <p>
-   * Read a particular revision with
-   * {@code GET /repositories/{alias}/objects/{objectId}/revisions/{version}?branch=MAIN}. The branch and version are
-   * the object's revision identity. Related objects expanded from that root are resolved at the selected revision's
-   * branch and timestamp. This navigation context is different from reading an object at a repository snapshot, where
-   * the request selects a repository-wide branch point.
+   * Each history entry contains the object's canonical revision identity, including its branch point and version. This
+   * navigation context is different from reading an object at a repository snapshot, where the request selects a
+   * repository-wide branch point.
    * <p>
    * Compare two revisions using
-   * {@code GET /repositories/{alias}/objects/{objectId}/compare?originBranch=MAIN&originVersion=1&destinationBranch=MAIN&destinationVersion=2}.
+   * {@code GET /repositories/{alias}/objects/{objectId}/compare?originBranchPath=MAIN&originVersion=1&destinationBranchPath=MAIN&destinationVersion=2}.
    * The returned operations are directed from origin to destination. They are nested in {@code changeDocument}, which
    * has the exact {@code expectedVersions} and {@code operations} shape accepted by
    * {@code POST /repositories/{alias}/commits}. Submit that nested object unchanged. Apply it to a branch whose
@@ -548,9 +549,9 @@ public class Doc30_DevelopingRESTApplications
    * For example, after selecting or creating a branch at the origin revision's timestamp, submit the returned
    * {@code changeDocument} without rebuilding its contents:
    * <pre>{@code
-   * GET /repositories/company/objects/123/compare?originBranch=MAIN&originVersion=1&destinationBranch=MAIN&destinationVersion=2
+   * GET /repositories/company/objects/123/compare?originBranchPath=MAIN&originVersion=1&destinationBranchPath=MAIN&destinationVersion=2
    *
-   * POST /repositories/company/commits?branch=review
+   * POST /repositories/company/commits?branchPath=review
    * {"expectedVersions":{"123":{"branch":"MAIN","version":1}},
    *  "operations":[{"op":"set","object":"123","feature":"name","value":"Revised"}]}
    * }</pre>

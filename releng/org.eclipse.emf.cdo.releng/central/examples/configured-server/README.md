@@ -298,7 +298,7 @@ depth and collection limit. A complete small graph needs no object or page follo
 editor requests only missing collection slices or containment objects, merging slices by absolute index while
 preserving order and duplicates. It rejects conflicting overlaps, incompatible revision metadata, unresolved
 containment references, and graphs that cannot be completed within the advertised limits. Audited follow-ups use the
-initial branch and timestamp. Non-audited multi-request loads finish with metadata-only checks of the assembled
+initial branch path and branch-point timestamp. Non-audited multi-request loads finish with metadata-only checks of the assembled
 persistent revisions; this detects changes observed during verification but cannot provide cross-object snapshot
 isolation. A failed reload may leave displayed data visible, but invalidates its editing baseline until a successful
 reload. Connection settings and reload remain available for recovery.
@@ -393,7 +393,7 @@ visible in one repository commit.
 To read the separate `/company` resource created by the `remote-client` example, use:
 
 ```sh
-curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version,branch'
+curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=identity,permission'
 ```
 
 The resource response lists each Object's opaque `$id`, its logical `$type`, and selected features.
@@ -403,7 +403,7 @@ Copy the Company Object ID from that response for a focused read:
 curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/objects/<company-object-id>?depth=1&metadata=all'
 ```
 
-Request `metadata=version,branch,permission` to obtain the revision precondition and authorization metadata. A numeric
+Request `metadata=identity,permission` to obtain the canonical revision identity and authorization metadata. A numeric
 `expectedVersions` value matches the version on the selected commit branch. When an object's actual revision is on a
 different branch (for example, an inherited revision read from a child branch), send both its actual branch and version
 as `{ "branch": "MAIN", "version": 3 }`. The server validates every supplied precondition; the property is optional
@@ -412,10 +412,10 @@ intended changes. The following Bash commands require `jq`; they build a JSON ba
 Company Object ID and its baseline branch and version, update its `name`, and then read the modified resource again:
 
 ```sh
-RESOURCE=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=version,branch,permission')
+RESOURCE=$(curl -fsS 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/resources?path=/company&depth=2&metadata=identity,permission')
 COMPANY_ID=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$id"')
-COMPANY_VERSION=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".version')
-COMPANY_BRANCH=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".branch')
+COMPANY_VERSION=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".identity.version')
+COMPANY_BRANCH=$(printf '%s' "$RESOURCE" | jq -r '."$objects"[] | select(."$type".name == "Company") | ."$meta".identity.branchPoint.branch.path')
 jq -n --arg id "$COMPANY_ID" --arg branch "$COMPANY_BRANCH" --argjson version "$COMPANY_VERSION" '{expectedVersions: {($id): {branch: $branch, version: $version}}, operations: [{op: "set", object: $id, feature: "name", value: "Updated through REST"}]}' > batch.json
 curl -fsS -X POST 'http://127.0.0.1:8081/cdo/api/cdo/v1/repositories/company/commits' \
   -H 'Content-Type: application/json' --data-binary @batch.json

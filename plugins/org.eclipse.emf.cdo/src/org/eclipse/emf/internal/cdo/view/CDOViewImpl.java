@@ -546,9 +546,20 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
         }
       };
 
-      if (!(this instanceof CDOTransactionImpl) || !((CDOTransactionImpl)this).deferLockChangeWait(lockModCount, action))
+      Runnable snapshotCoveredAction = new Runnable()
       {
-        session.sequenceLockChange(lockModCount, action, true);
+        @Override
+        public void run()
+        {
+          // The authoritative snapshot supersedes this historical local notification. The no-op still marks the
+          // sequenced operation as successfully covered so the caller can continue after recovery.
+        }
+      };
+
+      if (!(this instanceof CDOTransactionImpl) //
+          || !((CDOTransactionImpl)this).deferLockChangeWait(lockModCount, action, snapshotCoveredAction))
+      {
+        session.sequenceLockChange(lockModCount, action, snapshotCoveredAction, true);
       }
     }
     else if (!ObjectUtil.isEmpty(resultLockDeltas))
@@ -681,7 +692,6 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
 
         for (CDOObject object : CollectionUtil.setOf(objects))
         {
-          updateLockStateOfNewObject(object, lockType, false, newObjectLockDeltas, newObjectLockStates);
           if (updateLockStateOfNewObject(object, lockType, false, newObjectLockDeltas, newObjectLockStates))
           {
             if (recursive)
@@ -764,9 +774,19 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
         }
       };
 
-      if (!(this instanceof CDOTransactionImpl) || !((CDOTransactionImpl)this).deferLockChangeWait(lockModCount, action))
+      Runnable snapshotCoveredAction = new Runnable()
       {
-        session.sequenceLockChange(lockModCount, action, true);
+        @Override
+        public void run()
+        {
+          // The authoritative snapshot supersedes this historical local notification. The no-op still marks the
+          // sequenced operation as successfully covered so the caller can continue after recovery.
+        }
+      };
+
+      if (!(this instanceof CDOTransactionImpl) || !((CDOTransactionImpl)this).deferLockChangeWait(lockModCount, action, snapshotCoveredAction))
+      {
+        session.sequenceLockChange(lockModCount, action, snapshotCoveredAction, true);
       }
     }
     else if (!ObjectUtil.isEmpty(resultLockDeltas))
@@ -935,7 +955,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
   {
     if (lockModCount > 0L)
     {
-      session.sequenceLockChange(lockModCount, action == null ? NOOP_ACTION : action, true);
+      session.sequenceLockChange(lockModCount, action == null ? NOOP_ACTION : action, NOOP_ACTION, true);
     }
     else if (action != null)
     {
@@ -1021,6 +1041,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     List<CDOID> ids = new ArrayList<>();
     List<CDOLockState> refreshedLockStates;
     CompletableFuture<Boolean> completion;
+    long lockModCount;
 
     try (Access access = access())
     {
@@ -1067,20 +1088,21 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
           refreshedLockStates.add(lockState == null ? CDOLockUtil.createLockState(lockStateCache.createKey(branch, id)) : lockState);
         }
 
-        long lockModCount = result.getLockModCount();
+        long queryLockModCount = result.getLockModCount();
         List<CDOLockState> capturedStates = refreshedLockStates;
         CompletableFuture<Boolean> currentCompletion = new CompletableFuture<>();
-        Runnable action = () -> session.applyLockStateQuery(lockModCount, branch, capturedStates);
+        Runnable action = () -> session.applyLockStateQuery(queryLockModCount, branch, capturedStates);
 
-        if (session.enqueueLockStateQuery(lockModCount, action, currentCompletion))
+        if (session.enqueueLockStateQuery(queryLockModCount, action, currentCompletion))
         {
+          lockModCount = queryLockModCount;
           completion = currentCompletion;
           break;
         }
       }
     }
 
-    if (!session.awaitLockStateQuery(completion))
+    if (!session.awaitLockStateQuery(lockModCount, completion))
     {
       refreshedLockStates = new ArrayList<>();
       CDOLockStateCache lockStateCache = session.getLockStateCache();
@@ -3273,15 +3295,15 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
    */
   public class OptionsImpl extends Notifier implements Options
   {
-    private boolean loadNotificationEnabled;
+    private volatile boolean loadNotificationEnabled;
 
-    private boolean detachmentNotificationEnabled;
+    private volatile boolean detachmentNotificationEnabled;
 
-    private boolean invalidationNotificationEnabled;
+    private volatile boolean invalidationNotificationEnabled;
 
-    private CDOInvalidationPolicy invalidationPolicy = CDOInvalidationPolicy.DEFAULT;
+    private volatile CDOInvalidationPolicy invalidationPolicy = CDOInvalidationPolicy.DEFAULT;
 
-    private boolean lockNotificationsEnabled;
+    private volatile boolean lockNotificationsEnabled;
 
     /**
      * See bug 568778.
@@ -3293,13 +3315,13 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
 
     private volatile CDOFeatureAnalyzer featureAnalyzer = CDOFeatureAnalyzer.NOOP;
 
-    private CDOStaleReferencePolicy staleReferencePolicy = CDOStaleReferencePolicy.DEFAULT;
+    private volatile CDOStaleReferencePolicy staleReferencePolicy = CDOStaleReferencePolicy.DEFAULT;
 
     private HashBag<CDOAdapterPolicy> changeSubscriptionPolicies = new HashBag<>();
 
-    private CDOAdapterPolicy strongReferencePolicy = CDOAdapterPolicy.ALL;
+    private volatile CDOAdapterPolicy strongReferencePolicy = CDOAdapterPolicy.ALL;
 
-    private CDOAdapterPolicy clearAdapterPolicy;
+    private volatile CDOAdapterPolicy clearAdapterPolicy;
 
     public OptionsImpl()
     {
@@ -3330,10 +3352,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public boolean isLoadNotificationEnabled()
     {
-      try (Access access = access())
-      {
-        return loadNotificationEnabled;
-      }
+      return loadNotificationEnabled;
     }
 
     @Override
@@ -3357,10 +3376,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public boolean isDetachmentNotificationEnabled()
     {
-      try (Access access = access())
-      {
-        return detachmentNotificationEnabled;
-      }
+      return detachmentNotificationEnabled;
     }
 
     @Override
@@ -3384,10 +3400,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public boolean isInvalidationNotificationEnabled()
     {
-      try (Access access = access())
-      {
-        return invalidationNotificationEnabled;
-      }
+      return invalidationNotificationEnabled;
     }
 
     @Override
@@ -3411,10 +3424,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public CDOInvalidationPolicy getInvalidationPolicy()
     {
-      try (Access access = access())
-      {
-        return invalidationPolicy;
-      }
+      return invalidationPolicy;
     }
 
     @Override
@@ -3438,10 +3448,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public boolean isLockNotificationEnabled()
     {
-      try (Access access = access())
-      {
-        return lockNotificationsEnabled;
-      }
+      return lockNotificationsEnabled;
     }
 
     @Override
@@ -3588,10 +3595,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public CDOAdapterPolicy getStrongReferencePolicy()
     {
-      try (Access access = access())
-      {
-        return strongReferencePolicy;
-      }
+      return strongReferencePolicy;
     }
 
     @Override
@@ -3684,10 +3688,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public CDOStaleReferencePolicy getStaleReferencePolicy()
     {
-      try (Access access = access())
-      {
-        return staleReferencePolicy;
-      }
+      return staleReferencePolicy;
     }
 
     @Override
@@ -3765,10 +3766,7 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     @Override
     public CDOAdapterPolicy getClearAdapterPolicy()
     {
-      try (Access access = access())
-      {
-        return clearAdapterPolicy;
-      }
+      return clearAdapterPolicy;
     }
 
     @Override

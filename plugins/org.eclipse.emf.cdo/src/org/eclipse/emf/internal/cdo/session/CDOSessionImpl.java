@@ -102,6 +102,7 @@ import org.eclipse.emf.internal.cdo.messages.Messages;
 import org.eclipse.emf.internal.cdo.object.CDOFactoryImpl;
 import org.eclipse.emf.internal.cdo.session.remote.CDORemoteSessionManagerImpl;
 import org.eclipse.emf.internal.cdo.util.AbstractLocksChangedEvent;
+import org.eclipse.emf.internal.cdo.util.CDOExceptionUtil;
 import org.eclipse.emf.internal.cdo.util.ExtensionRegistryBootstrap;
 import org.eclipse.emf.internal.cdo.view.CDOViewImpl;
 
@@ -146,6 +147,7 @@ import org.eclipse.emf.spi.cdo.CDOSessionProtocol;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.LockStateSnapshotResult;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.MergeDataResult;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.RefreshSessionResult;
+import org.eclipse.emf.spi.cdo.InternalCDOLockChangeCompletion;
 import org.eclipse.emf.spi.cdo.InternalCDOLockStateCache;
 import org.eclipse.emf.spi.cdo.InternalCDORemoteSessionManager;
 import org.eclipse.emf.spi.cdo.InternalCDOSession;
@@ -215,8 +217,6 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   private InternalCDOLockStateCache lockStateCache;
 
   private final LockChangeSequencer lockChangeSequencer = new LockChangeSequencer();
-
-  private final AtomicBoolean lockResyncScheduled = new AtomicBoolean();
 
   private final Object lockResyncLifecycleLock = new Object();
 
@@ -501,15 +501,16 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   }
 
   @Override
-  public void sequenceLockChange(long lockModCount, Runnable action, boolean wait)
+  public void sequenceLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction, boolean wait)
   {
     if (wait)
     {
-      LockChangeSequencer.Completion completion = lockChangeSequencer.enqueue(lockModCount, action);
+      LockChangeSequencer.Completion completion = lockChangeSequencer.enqueue(lockModCount, action, snapshotCoveredAction);
 
       if (lockChangeSequencer.isSuspended())
       {
         getExecutorService().submit(lockChangeSequencer::drain);
+        lockChangeSequencer.awaitCompletion(lockModCount, completion);
         return;
       }
 
@@ -523,19 +524,25 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
         throw ex;
       }
 
-      lockChangeSequencer.drain();
-      completion.awaitUninterruptibly();
+      lockChangeSequencer.awaitCompletion(lockModCount, completion);
     }
     else
     {
-      lockChangeSequencer.enqueueAndDrain(lockModCount, action);
+      lockChangeSequencer.enqueue(lockModCount, action, snapshotCoveredAction);
+      lockChangeSequencer.drain();
     }
   }
 
   @Override
-  public void enqueueLockChange(long lockModCount, Runnable action)
+  public void enqueueLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
   {
-    lockChangeSequencer.enqueue(lockModCount, action);
+    enqueueLockChangeWithCompletion(lockModCount, action, snapshotCoveredAction);
+  }
+
+  @Override
+  public InternalCDOLockChangeCompletion enqueueLockChangeWithCompletion(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
+  {
+    return lockChangeSequencer.enqueue(lockModCount, action, snapshotCoveredAction);
   }
 
   /**
@@ -551,6 +558,14 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
     enqueueLockChangeAsync(lockModCount, action, null);
   }
 
+  /**
+   * Enqueues a lock change and schedules its drainer on the session executor, optionally supplying an action that
+   * reconciles the change after snapshot recovery has covered its modification count.
+   *
+   * @param lockModCount the positive server lock modification count
+   * @param action the cache and event update for this count
+   * @param snapshotCoveredAction the optional snapshot reconciliation action
+   */
   public void enqueueLockChangeAsync(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
   {
     lockChangeSequencer.enqueue(lockModCount, action, snapshotCoveredAction);
@@ -571,7 +586,6 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
       try
       {
         action.run();
-
         if (completion != null)
         {
           completion.complete(true);
@@ -616,10 +630,18 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
     return true;
   }
 
+  /**
+   * Waits for an accepted lock-state query while coordinating the progress required by its baseline.
+   *
+   * @param lockModCount the baseline reported by the query
+   * @param completion the query completion
+   * @return {@code true} if the query action ran, or {@code false} if a snapshot superseded it
+   */
   @Override
-  public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion)
+  public boolean awaitLockStateQuery(long lockModCount, CompletableFuture<Boolean> completion)
   {
     assertNoViewAccessHeld();
+    lockChangeSequencer.awaitBaselineProgress(lockModCount, completion);
 
     try
     {
@@ -700,74 +722,61 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
           () -> lockStateCache.replaceSnapshot(snapshot.getLockStates()));
     }
 
-    Throwable failure = null;
-
-    for (Runnable action : snapshotCoveredActions)
-    {
-      try
-      {
-        action.run();
-      }
-      catch (RuntimeException | Error ex)
-      {
-        if (failure == null)
-        {
-          failure = ex;
-        }
-        else
-        {
-          failure.addSuppressed(ex);
-        }
-      }
-    }
+    lockChangeSequencer.completeSnapshotRecovery(snapshotCoveredActions);
 
     synchronized (lockResyncLifecycleLock)
     {
       if (!isClosed())
       {
-        lockChangeSequencer.resume();
-        lockResyncScheduled.set(false);
         getExecutorService().submit(lockChangeSequencer::drain);
       }
-    }
-
-    if (failure instanceof Error)
-    {
-      throw (Error)failure;
-    }
-
-    if (failure instanceof RuntimeException)
-    {
-      throw (RuntimeException)failure;
     }
   }
 
   private void scheduleLockStateResynchronization(Throwable cause)
   {
-    if (!lockResyncScheduled.compareAndSet(false, true))
+    if (!lockChangeSequencer.tryScheduleRecovery())
     {
       return;
     }
 
-    getExecutorService().submit(() -> {
-      try
-      {
-        LockStateSnapshotResult snapshot = getSessionProtocol().getLockStateSnapshot();
-        installLockStateSnapshot(snapshot);
-      }
-      catch (Throwable ex)
-      {
-        ex.addSuppressed(cause);
+    try
+    {
+      getExecutorService().submit(() -> {
         try
         {
-          close();
+          LockStateSnapshotResult snapshot = getSessionProtocol().getLockStateSnapshot();
+          installLockStateSnapshot(snapshot);
         }
-        catch (Throwable closeFailure)
+        catch (Throwable ex)
         {
-          ex.addSuppressed(closeFailure);
+          CDOExceptionUtil.addSuppressedIfDistinct(cause, ex);
+
+          try
+          {
+            close();
+          }
+          catch (Throwable closeFailure)
+          {
+            CDOExceptionUtil.addSuppressedIfDistinct(cause, closeFailure);
+          }
         }
+      });
+    }
+    catch (RuntimeException ex)
+    {
+      CDOExceptionUtil.addSuppressedIfDistinct(cause, ex);
+      lockChangeSequencer.close(cause);
+
+      try
+      {
+        close();
       }
-    });
+      catch (Throwable closeFailure)
+      {
+        CDOExceptionUtil.addSuppressedIfDistinct(cause, closeFailure);
+      }
+    }
   }
 
   private void assertNoViewAccessHeld()
@@ -1783,7 +1792,9 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
     Runnable action = () -> getLockStateCache().remapOwner(branch, oldOwner, newOwner);
     if (lockModCount > 0L)
     {
-      enqueueLockChangeAsync(lockModCount, action);
+      enqueueLockChangeAsync(lockModCount, action, () -> {
+        // The snapshot already contains the authoritative owner mapping.
+      });
     }
     else
     {
@@ -1815,12 +1826,17 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
         return;
       }
 
-      sequenceLockChange(lockModCount, () -> {
-        if (lockChangeInfo != null)
-        {
-          applyLockNotification(lockModCount, lockChangeInfo, sender, notifyViews);
-        }
-      }, false);
+      sequenceLockChange(lockModCount, //
+          () -> {
+            if (lockChangeInfo != null)
+            {
+              applyLockNotification(lockModCount, lockChangeInfo, sender, notifyViews);
+            }
+          }, //
+          () -> {
+            // The snapshot is authoritative. Historical remote notifications must not be replayed after recovery.
+          }, //
+          false);
     }
     else
     {
@@ -2395,6 +2411,7 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   {
     super.doActivate();
 
+    lockChangeSequencer.setProgressTimeoutSupplier(() -> options().getLockChangeProgressTimeout());
     lockChangeSequencer.setFailureHandler(this::scheduleLockStateResynchronization);
 
     Runnable runnable = SessionUtil.getTestDelayInSessionActivation();
@@ -2517,32 +2534,45 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
    */
   protected class OptionsImpl extends Notifier implements Options
   {
-    private boolean generatedPackageEmulationEnabled = DEFAULT_GENERATED_PACKAGE_EMULATION_ENABLED;
+    private volatile boolean generatedPackageEmulationEnabled = DEFAULT_GENERATED_PACKAGE_EMULATION_ENABLED;
 
-    private boolean passiveUpdateEnabled = true;
+    private volatile boolean passiveUpdateEnabled = true;
 
-    private PassiveUpdateMode passiveUpdateMode = PassiveUpdateMode.INVALIDATIONS;
+    private volatile PassiveUpdateMode passiveUpdateMode = PassiveUpdateMode.INVALIDATIONS;
 
     private int viewsWithLockNotification;
 
-    private boolean lockNotificationEnabled;
+    private volatile boolean lockNotificationEnabled;
 
-    private LockNotificationMode lockNotificationMode = LockNotificationMode.IF_REQUIRED_BY_VIEWS;
+    private volatile LockNotificationMode lockNotificationMode = LockNotificationMode.IF_REQUIRED_BY_VIEWS;
 
     @SuppressWarnings("deprecation")
-    private org.eclipse.emf.cdo.session.CDOCollectionLoadingPolicy collectionLoadingPolicy;
+    private volatile org.eclipse.emf.cdo.session.CDOCollectionLoadingPolicy collectionLoadingPolicy;
 
-    private CDOCollectionLoadingConfig collectionLoadingConfig;
+    private volatile CDOCollectionLoadingConfig collectionLoadingConfig;
 
-    private LegacyCollectionLoadingStrategy effectiveLegacyCollectionLoadingStrategy = LegacyCollectionLoadingStrategies.FULLY_UNCHUNKED;
+    private volatile LegacyCollectionLoadingStrategy effectiveLegacyCollectionLoadingStrategy = LegacyCollectionLoadingStrategies.FULLY_UNCHUNKED;
 
-    private CDOLobStore lobCache = CDOLobStoreImpl.INSTANCE;
+    private volatile CDOLobStore lobCache = CDOLobStoreImpl.INSTANCE;
 
-    private CDOPermissionUpdater permissionUpdater = CDOPermissionUpdater3.SERVER;
+    private volatile CDOPermissionUpdater permissionUpdater = CDOPermissionUpdater3.SERVER;
 
-    private boolean delegableViewLockEnabled;
+    private volatile boolean delegableViewLockEnabled;
 
-    private int prefetchSendMaxRevisionKeys = OMPlatform.INSTANCE.getProperty("PREFETCH_SEND_MAX_REVISION_KEYS", 100);
+    private volatile int prefetchSendMaxRevisionKeys = OMPlatform.INSTANCE.getProperty("PREFETCH_SEND_MAX_REVISION_KEYS", 100);
+
+    private volatile long lockChangeProgressTimeout = validateLockChangeProgressTimeout(
+        OMPlatform.INSTANCE.getProperty("org.eclipse.emf.cdo.LockChangeProgressTimeout", DEFAULT_LOCK_CHANGE_PROGRESS_TIMEOUT));
+
+    private long validateLockChangeProgressTimeout(long timeout)
+    {
+      if (timeout < -1L)
+      {
+        throw new IllegalArgumentException("The lock-change progress timeout must be non-negative or -1: " + timeout); //$NON-NLS-1$
+      }
+
+      return timeout;
+    }
 
     public OptionsImpl()
     {
@@ -2998,6 +3028,45 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
     }
 
     /**
+     * Returns the maximum caller-driven lock-change progress timeout.
+     *
+     * @return the timeout in milliseconds, or {@code -1} when disabled
+     */
+    @Override
+    public long getLockChangeProgressTimeout()
+    {
+      return lockChangeProgressTimeout;
+    }
+
+    /**
+     * Sets the maximum caller-driven lock-change progress timeout.
+     *
+     * @param lockChangeProgressTimeout the timeout in milliseconds, or {@code -1} to disable it
+     */
+    @Override
+    public void setLockChangeProgressTimeout(long lockChangeProgressTimeout)
+    {
+      lockChangeProgressTimeout = validateLockChangeProgressTimeout(lockChangeProgressTimeout);
+
+      IEvent event = null;
+      IListener[] listeners = getListeners();
+
+      synchronized (this)
+      {
+        if (this.lockChangeProgressTimeout != lockChangeProgressTimeout)
+        {
+          this.lockChangeProgressTimeout = lockChangeProgressTimeout;
+          if (listeners.length != 0)
+          {
+            event = new LockChangeProgressTimeoutEventImpl();
+          }
+        }
+      }
+
+      fireEvent(event, listeners);
+    }
+
+    /**
      * @author Eike Stepper
      */
     private final class GeneratedPackageEmulationEventImpl extends OptionsEvent implements GeneratedPackageEmulationEvent
@@ -3181,6 +3250,19 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
       private static final long serialVersionUID = 1L;
 
       public PrefetchSendMaxRevisionKeysEventImpl()
+      {
+        super(OptionsImpl.this);
+      }
+    }
+
+    /**
+     * @author Eike Stepper
+     */
+    private final class LockChangeProgressTimeoutEventImpl extends OptionsEvent implements LockChangeProgressTimeoutEvent
+    {
+      private static final long serialVersionUID = 1L;
+
+      public LockChangeProgressTimeoutEventImpl()
       {
         super(OptionsImpl.this);
       }
@@ -4388,6 +4470,27 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
         positionDeltas.add(delta);
       }
     }
+  }
+
+  @Override
+  @Deprecated
+  public void sequenceLockChange(long lockModCount, Runnable action, boolean wait)
+  {
+    sequenceLockChange(lockModCount, action, null, wait);
+  }
+
+  @Override
+  @Deprecated
+  public void enqueueLockChange(long lockModCount, Runnable action)
+  {
+    enqueueLockChange(lockModCount, action, null);
+  }
+
+  @Override
+  @Deprecated
+  public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion)
+  {
+    return awaitLockStateQuery(getCurrentLockModCount(), completion);
   }
 
   @Override

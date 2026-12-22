@@ -205,23 +205,39 @@ public interface InternalCDOSession
   public void viewDetached(InternalCDOView view);
 
   /**
-   * Processes a lock change at its server-assigned sequence position.
+   * Sequences a lock change and optionally supplies a reconciliation action for a snapshot that supersedes the
+   * original action.
    *
    * @param lockModCount the positive server lock modification count
-   * @param action the cache and event update for this count
-   * @param wait whether to wait for this count to be applied
-   * @since 4.31
+   * @param action the normal cache and event update for this count
+   * @param snapshotCoveredAction the optional post-snapshot reconciliation action
+   * @param wait whether to wait for completion
+   * @since 4.32
    */
-  public void sequenceLockChange(long lockModCount, Runnable action, boolean wait);
+  public void sequenceLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction, boolean wait);
 
   /**
-   * Enqueues a lock change without starting the drainer. This is used while a caller still holds view access.
+   * Enqueues a lock change without starting the drainer and optionally supplies a reconciliation action for a snapshot
+   * that supersedes the original action.
    *
    * @param lockModCount the positive server lock modification count
-   * @param action the cache and event update for this count
-   * @since 4.31
+   * @param action the normal cache and event update for this count
+   * @param snapshotCoveredAction the optional post-snapshot reconciliation action
+   * @since 4.32
    */
-  public void enqueueLockChange(long lockModCount, Runnable action);
+  public void enqueueLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction);
+
+  /**
+   * Enqueues a lock change and returns its concrete completion for deferred callers that must preserve exceptional
+   * action outcomes beyond modification-count advancement.
+   *
+   * @param lockModCount the positive server lock modification count
+   * @param action the normal cache and event update for this count
+   * @param snapshotCoveredAction the optional post-snapshot reconciliation action
+   * @return the completion belonging to the enqueued action
+   * @since 4.32
+   */
+  public InternalCDOLockChangeCompletion enqueueLockChangeWithCompletion(long lockModCount, Runnable action, Runnable snapshotCoveredAction);
 
   /**
    * Drains and waits until the given lock change has completed.
@@ -255,15 +271,14 @@ public interface InternalCDOSession
   public boolean enqueueLockStateQuery(long lockModCount, Runnable action, CompletableFuture<Boolean> completion);
 
   /**
-   * Waits for an accepted lock-state query to run or be superseded.
-   * <p>
-   * Throws {@link IllegalStateException} if the current thread holds access to any view of this session.
+   * Waits for an accepted lock-state query while coordinating the sequencing progress required by its baseline.
    *
-   * @param completion the completion returned by an accepted query registration
-   * @return {@code true} if the query action ran, or {@code false} if a snapshot superseded it
-   * @since 4.31
+   * @param lockModCount the baseline reported by the query
+   * @param completion the query completion
+   * @return {@code true} if the query result was accepted
+   * @since 4.32
    */
-  public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion);
+  public boolean awaitLockStateQuery(long lockModCount, CompletableFuture<Boolean> completion);
 
   /**
    * Applies lock states captured by a lock-state query.
@@ -770,6 +785,42 @@ public interface InternalCDOSession
       return getTargetBaseInfo();
     }
   }
+
+  /**
+   * Enqueues a lock change without starting the drainer. This is used while a caller still holds view access.
+   *
+   * @param lockModCount the positive server lock modification count
+   * @param action the cache and event update for this count
+   * @since 4.31
+   * @deprecated As of 4.32 use {@link #enqueueLockChange(long, Runnable, Runnable)}.
+   */
+  @Deprecated
+  public void enqueueLockChange(long lockModCount, Runnable action);
+
+  /**
+   * Processes a lock change at its server-assigned sequence position.
+   *
+   * @param lockModCount the positive server lock modification count
+   * @param action the cache and event update for this count
+   * @param wait whether to wait for this count to be applied
+   * @since 4.31
+   * @deprecated As of 4.32 use {@link #sequenceLockChange(long, Runnable, Runnable, boolean)}.
+   */
+  @Deprecated
+  public void sequenceLockChange(long lockModCount, Runnable action, boolean wait);
+
+  /**
+   * Waits for an accepted lock-state query to run or be superseded.
+   * <p>
+   * Throws {@link IllegalStateException} if the current thread holds access to any view of this session.
+   *
+   * @param completion the completion returned by an accepted query registration
+   * @return {@code true} if the query action ran, or {@code false} if a snapshot superseded it
+   * @since 4.31
+   * @deprecated As of 4.32 use {@link #awaitLockStateQuery(long, CompletableFuture)}.
+   */
+  @Deprecated
+  public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion);
 
   /**
    * @since 4.0

@@ -60,11 +60,16 @@ import org.eclipse.net4j.util.tests.TestListener;
 import org.eclipse.emf.spi.cdo.InternalCDOSession;
 import org.eclipse.emf.spi.cdo.InternalCDOView;
 
+import org.eclipse.spi.net4j.Protocol;
+
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -378,6 +383,38 @@ public class ReconnectingSessionTest extends AbstractCDOTest
       LifecycleUtil.deactivate(reconnectingSession);
       LifecycleUtil.deactivate(acceptor);
       sourceSession.close();
+    }
+  }
+
+  public void testLockChangeRecoveryExecutorRejectionClosesSession() throws Exception
+  {
+    CDOSession session = openSession();
+
+    try
+    {
+      CDOSessionImpl implementation = (CDOSessionImpl)session;
+      session.options().setLockChangeProgressTimeout(0L);
+      ExecutorService executorService = Executors.newSingleThreadExecutor();
+      executorService.shutdownNow();
+      ((Protocol<?>)implementation.getSessionProtocol()).setExecutorService(executorService);
+
+      try
+      {
+        implementation.awaitLockChange(1L);
+        fail("A rejected recovery submission must fail the original sequencing wait"); //$NON-NLS-1$
+      }
+      catch (RuntimeException ex)
+      {
+        assertTrue("The recovery rejection must be attached to the sequencing failure: " + ex + ", suppressed=" + Arrays.toString(ex.getSuppressed()),
+            ex.getSuppressed().length == 1);
+        assertTrue(ex.getSuppressed()[0] instanceof RejectedExecutionException);
+      }
+
+      assertTrue("Executor rejection must close the session", session.isClosed()); //$NON-NLS-1$
+    }
+    finally
+    {
+      LifecycleUtil.deactivate(session);
     }
   }
 

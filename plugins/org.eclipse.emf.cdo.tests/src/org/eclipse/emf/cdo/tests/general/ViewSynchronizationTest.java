@@ -1401,20 +1401,13 @@ public class ViewSynchronizationTest extends AbstractCDOTest
     lock.resetLockCalls();
     assertNotNull(view.getObject(id));
     assertStoreLockAcquisitions(lock, "Cold object load", "AbstractCDOView.getObject", "CDOViewImpl.getRevision", "AbstractCDOView.newInstance",
-        "AbstractCDOView.cleanObject", "AbstractCDOView.registerObject", "CDOViewImpl$OptionsImpl.isLoadNotificationEnabled", "CDOStoreImpl.getResource",
-        "CDOViewImpl.getRevision", "AbstractCDOView.getObject", "CDOViewImpl.getRevision", "AbstractCDOView.newInstance", "AbstractCDOView.cleanObject",
-        "AbstractCDOView.registerObject", "CDOViewImpl$OptionsImpl.isLoadNotificationEnabled", "CDOStoreImpl.getResource", "CDOViewImpl.getRevision",
-        "AbstractCDOView.newInstance", "AbstractCDOView.cleanObject", "CDOViewImpl$OptionsImpl.isLoadNotificationEnabled", "AbstractCDOView.registerObject",
-        "CDOStoreImpl.getContainer", "CDOStoreImpl.getContainerFeatureID", "CDOStoreImpl.get", "AbstractCDOView.getResource", "AbstractCDOView.attachResource",
+        "AbstractCDOView.cleanObject", "AbstractCDOView.registerObject", "CDOStoreImpl.getResource", "CDOViewImpl.getRevision", "AbstractCDOView.getObject",
+        "CDOViewImpl.getRevision", "AbstractCDOView.newInstance", "AbstractCDOView.cleanObject", "AbstractCDOView.registerObject", "CDOStoreImpl.getResource",
+        "CDOViewImpl.getRevision", "AbstractCDOView.newInstance", "AbstractCDOView.cleanObject", "AbstractCDOView.registerObject", "CDOStoreImpl.getContainer",
+        "CDOStoreImpl.getContainerFeatureID", "CDOStoreImpl.get", "AbstractCDOView.getResource", "AbstractCDOView.attachResource",
         "AbstractCDOView.registerProxyResource2", "AbstractCDOView.getResourceNodeID", "AbstractCDOView.getResourceNodeID", "CDOViewImpl.getRevision",
-        "AbstractCDOView.registerObject", "AbstractCDOView.cleanObject", "CDOViewImpl$OptionsImpl.isLoadNotificationEnabled", "AbstractCDOView.getObject",
-        "CDOStoreImpl.getContainer", "CDOStoreImpl.getContainerFeatureID", "CDOStoreImpl.get");
-  }
-
-  private void assertStoreLockAcquisitions(CountingLock lock, String description, String... origins)
-  {
-    assertEquals(description + " acquisition count; origins=" + lock.getOrigins(), origins.length, lock.getLockCalls());
-    assertEquals(description + " acquisition origins", List.of(origins), lock.getOrigins());
+        "AbstractCDOView.registerObject", "AbstractCDOView.cleanObject", "AbstractCDOView.getObject", "CDOStoreImpl.getContainer",
+        "CDOStoreImpl.getContainerFeatureID", "CDOStoreImpl.get");
   }
 
   public void testIndependentGetCleanRevisionsAcquiresViewLock()
@@ -1725,6 +1718,12 @@ public class ViewSynchronizationTest extends AbstractCDOTest
     }
   }
 
+  private void assertStoreLockAcquisitions(CountingLock lock, String description, String... origins)
+  {
+    assertEquals(description + " acquisition count; origins=" + lock.getOrigins(), origins.length, lock.getLockCalls());
+    assertEquals(description + " acquisition origins", List.of(origins), lock.getOrigins());
+  }
+
   @SuppressWarnings("deprecation")
   private void assertDeprecatedLockingMethodFails(InternalCDOView view, int method)
   {
@@ -1768,6 +1767,10 @@ public class ViewSynchronizationTest extends AbstractCDOTest
 
     private final List<String> origins = new ArrayList<>();
 
+    public CountingLock()
+    {
+    }
+
     @Override
     public void lock()
     {
@@ -1808,6 +1811,10 @@ public class ViewSynchronizationTest extends AbstractCDOTest
    */
   private static final class TestFeatureAnalyzer implements CDOFeatureAnalyzer
   {
+    public TestFeatureAnalyzer()
+    {
+    }
+
     @Override
     public void preTraverseFeature(CDOObject object, EStructuralFeature feature, int index)
     {
@@ -1829,6 +1836,10 @@ public class ViewSynchronizationTest extends AbstractCDOTest
     private static final long serialVersionUID = 1L;
 
     private final CountDownLatch awaitEntered = new CountDownLatch(1);
+
+    public AwaitObservedLock()
+    {
+    }
 
     @Override
     public Condition newCondition()

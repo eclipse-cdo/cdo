@@ -11,6 +11,7 @@
  */
 package org.eclipse.emf.cdo.tests.general;
 
+import org.eclipse.emf.cdo.CDOLock;
 import org.eclipse.emf.cdo.CDOObject;
 import org.eclipse.emf.cdo.common.branch.CDOBranch;
 import org.eclipse.emf.cdo.common.branch.CDOBranchPoint;
@@ -32,6 +33,7 @@ import org.eclipse.emf.cdo.common.revision.CDORevisionManager.Request.Config.Loo
 import org.eclipse.emf.cdo.common.revision.CDORevisionUtil;
 import org.eclipse.emf.cdo.common.revision.CDORevisionsLoadedEvent;
 import org.eclipse.emf.cdo.common.security.CDOPermission;
+import org.eclipse.emf.cdo.common.util.CDOException;
 import org.eclipse.emf.cdo.eresource.CDOResource;
 import org.eclipse.emf.cdo.internal.common.commit.CDOCommitDataImpl;
 import org.eclipse.emf.cdo.internal.common.revision.CDORevisionImpl;
@@ -69,6 +71,7 @@ import org.eclipse.emf.cdo.view.CDOViewLocksChangedEvent;
 import org.eclipse.emf.internal.cdo.object.CDOObjectMerger;
 import org.eclipse.emf.internal.cdo.session.CDOSessionImpl;
 import org.eclipse.emf.internal.cdo.session.DelegatingSessionProtocol;
+import org.eclipse.emf.internal.cdo.transaction.CDOTransactionImpl;
 import org.eclipse.emf.internal.cdo.view.AbstractCDOView;
 import org.eclipse.emf.internal.cdo.view.CDOViewImpl;
 
@@ -78,6 +81,7 @@ import org.eclipse.net4j.util.concurrent.Access;
 import org.eclipse.net4j.util.concurrent.IRWLockManager.LockType;
 import org.eclipse.net4j.util.event.IEvent;
 import org.eclipse.net4j.util.event.IListener;
+import org.eclipse.net4j.util.lifecycle.LifecycleUtil;
 import org.eclipse.net4j.util.om.monitor.OMMonitor;
 import org.eclipse.net4j.util.tests.TestListener2;
 
@@ -118,6 +122,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -471,6 +476,961 @@ public class LockingNotificationsTest extends AbstractLockingTest
     assertNotNull(snapshot.getLockStates());
 
     session.close();
+  }
+
+  public void testLockChangeProgressTimeoutRejectsValuesBelowDisabledSentinel()
+  {
+    CDOSession session = openSession();
+    long original = session.options().getLockChangeProgressTimeout();
+
+    try
+    {
+      try
+      {
+        session.options().setLockChangeProgressTimeout(-2L);
+        fail("A lock-change progress timeout below -1 must be rejected"); //$NON-NLS-1$
+      }
+      catch (IllegalArgumentException ex)
+      {
+        assertTrue(String.valueOf(ex.getMessage()).contains("non-negative or -1")); //$NON-NLS-1$
+      }
+
+      assertEquals(original, session.options().getLockChangeProgressTimeout());
+    }
+    finally
+    {
+      session.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndLockRecoveryAfterSuccessfulServerLock() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryLock"));
+    Company predecessorCompany = getModel1Factory().createCompany();
+    Company affectedCompany = getModel1Factory().createCompany();
+    Company subsequentCompany = getModel1Factory().createCompany();
+    setupResource.getContents().addAll(Arrays.asList(predecessorCompany, affectedCompany, subsequentCompany));
+    setupTransaction.commit();
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID predecessorID = CDOUtil.getCDOObject(predecessorCompany).cdoID();
+    CDOID affectedID = CDOUtil.getCDOObject(affectedCompany).cdoID();
+    CDOID subsequentID = CDOUtil.getCDOObject(subsequentCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    CDOObject observerAffected = observerTransaction.getObject(affectedID);
+
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerPredecessor = lockerTransaction.getObject(predecessorID);
+    CDOObject lockerAffected = lockerTransaction.getObject(affectedID);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol protocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), notificationRelease);
+    protocol.snapshotResponseRelease = new CountDownLatch(1);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    AtomicInteger historicalEvents = new AtomicInteger();
+    AtomicInteger supersededLocalEvents = new AtomicInteger();
+
+    observerTransaction.addListener(event -> {
+      if (event instanceof CDOViewLocksChangedEvent)
+      {
+        for (CDOLockDelta delta : ((CDOViewLocksChangedEvent)event).getLockDeltas())
+        {
+          if (isLockDeltaFor(delta, predecessorID))
+          {
+            historicalEvents.incrementAndGet();
+          }
+
+          if (isLockDeltaFor(delta, affectedID))
+          {
+            supersededLocalEvents.incrementAndGet();
+          }
+        }
+      }
+    });
+
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerPredecessor), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The real predecessor lock did not reach the notification gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      Throwable failure = null;
+
+      try
+      {
+        observerTransaction.lockObjects(Collections.singleton(observerAffected), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      }
+      catch (Throwable ex)
+      {
+        failure = ex;
+      }
+
+      assertNotNull("The affected caller must observe the sequencing failure", failure); //$NON-NLS-1$
+      assertTrue("The sequencing failure must be a CDO failure", failure instanceof CDOException); //$NON-NLS-1$
+      assertEquals(1, protocol.lockCalls.get());
+
+      CDOLockState serverAffectedState = getServerLockState(locker, branch, affectedID);
+      assertNotNull(serverAffectedState);
+      assertNotNull(serverAffectedState.getWriteLockOwner());
+
+      assertTrue("Recovery did not request the authoritative snapshot", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertTrue(protocol.snapshotCalls.get() >= 1);
+
+      awaitSuccessfulRecovery(observerTransaction, protocol, subsequentID);
+      assertEquals(serverAffectedState.getWriteLockOwner(), getCachedLockState(internalObserver.getLockStateCache(), branch, affectedID).getWriteLockOwner());
+      assertEquals(0, historicalEvents.get());
+      assertEquals(0, supersededLocalEvents.get());
+      assertEquals(1, protocol.lockCalls.get());
+      assertTrue(protocol.queryCalls.get() >= 1);
+      assertTrue(LifecycleUtil.isActive(observer));
+
+      CDOObject observerSubsequent = observerTransaction.getObject(subsequentID);
+      observerTransaction.lockObjects(Collections.singleton(observerSubsequent), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      observerTransaction.unlockObjects(Collections.singleton(observerSubsequent), LockType.WRITE, false);
+      assertEquals(2, protocol.lockCalls.get());
+      assertEquals(1, protocol.unlockCalls.get());
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      protocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      observer.close();
+
+      if (LifecycleUtil.isActive(locker) && lockerPredecessor.cdoWriteLock().isLocked())
+      {
+        lockerPredecessor.cdoWriteLock().unlock();
+      }
+
+      if (LifecycleUtil.isActive(locker) && lockerAffected.cdoWriteLock().isLocked())
+      {
+        lockerAffected.cdoWriteLock().unlock();
+      }
+
+      locker.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndUnlockRecoveryAfterSuccessfulServerUnlock() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryUnlock"));
+    Company initiallyLockedCompany = getModel1Factory().createCompany();
+    Company predecessorCompany = getModel1Factory().createCompany();
+    Company subsequentCompany = getModel1Factory().createCompany();
+    setupResource.getContents().addAll(Arrays.asList(initiallyLockedCompany, predecessorCompany, subsequentCompany));
+    setupTransaction.commit();
+
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID initiallyLockedID = CDOUtil.getCDOObject(initiallyLockedCompany).cdoID();
+    CDOID predecessorID = CDOUtil.getCDOObject(predecessorCompany).cdoID();
+    CDOID subsequentID = CDOUtil.getCDOObject(subsequentCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    CDOObject observerInitiallyLocked = observerTransaction.getObject(initiallyLockedID);
+
+    CDOSession owner = openSession();
+    CDOTransaction ownerTransaction = owner.openTransaction(branch);
+    CDOObject ownerPredecessor = ownerTransaction.getObject(predecessorID);
+
+    CDOSession remote = openSession();
+    CDOTransaction remoteTransaction = remote.openTransaction(branch);
+    CDOObject remotePredecessor = remoteTransaction.getObject(predecessorID);
+
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    CDOSessionProtocol originalProtocol = internalObserver.getSessionProtocol();
+    observerTransaction.lockObjects(Collections.singleton(observerInitiallyLocked), LockType.WRITE, DEFAULT_TIMEOUT, false);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol protocol = new RecoveryProtocol(originalProtocol, notificationRelease);
+    protocol.snapshotResponseRelease = new CountDownLatch(1);
+    AtomicInteger historicalEvents = new AtomicInteger();
+
+    observerTransaction.addListener(event -> {
+      if (event instanceof CDOViewLocksChangedEvent)
+      {
+        for (CDOLockDelta delta : ((CDOViewLocksChangedEvent)event).getLockDeltas())
+        {
+          if (isLockDeltaFor(delta, initiallyLockedID))
+          {
+            historicalEvents.incrementAndGet();
+          }
+        }
+      }
+    });
+
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    try
+    {
+      ownerTransaction.lockObjects(Collections.singleton(ownerPredecessor), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The real predecessor lock did not reach the notification gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      Throwable failure = null;
+
+      try
+      {
+        observerTransaction.unlockObjects(Collections.singleton(observerInitiallyLocked), LockType.WRITE, false);
+      }
+      catch (Throwable ex)
+      {
+        failure = ex;
+      }
+
+      assertNotNull("The affected caller must observe the sequencing failure", failure); //$NON-NLS-1$
+      assertTrue(failure instanceof CDOException);
+      assertEquals(1, protocol.unlockCalls.get());
+
+      assertNull(getServerLockState(remote, branch, initiallyLockedID));
+      assertNotNull(getServerLockState(remote, branch, predecessorID));
+      assertTrue("Recovery did not request the authoritative snapshot", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      awaitSuccessfulRecovery(observerTransaction, protocol, subsequentID);
+      assertNoLockOwners(getCachedLockState(internalObserver.getLockStateCache(), branch, initiallyLockedID));
+      assertEquals(0, historicalEvents.get());
+      assertTrue(LifecycleUtil.isActive(observer));
+
+      observerTransaction.lockObjects(Collections.singleton(observerInitiallyLocked), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      observerTransaction.unlockObjects(Collections.singleton(observerInitiallyLocked), LockType.WRITE, false);
+      assertEquals(1, protocol.lockCalls.get());
+      assertEquals(2, protocol.unlockCalls.get());
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      protocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      observer.close();
+
+      if (LifecycleUtil.isActive(remote) && remotePredecessor.cdoWriteLock().isLocked())
+      {
+        remotePredecessor.cdoWriteLock().unlock();
+      }
+
+      if (LifecycleUtil.isActive(owner) && ownerPredecessor.cdoWriteLock().isLocked())
+      {
+        ownerPredecessor.cdoWriteLock().unlock();
+      }
+
+      owner.close();
+      remote.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndSupersededRemoteLockNotification() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryRemote"));
+    Company firstCompany = getModel1Factory().createCompany();
+    Company thirdCompany = getModel1Factory().createCompany();
+    Company probeCompany = getModel1Factory().createCompany();
+    setupResource.getContents().addAll(Arrays.asList(firstCompany, thirdCompany, probeCompany));
+    setupTransaction.commit();
+
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID firstID = CDOUtil.getCDOObject(firstCompany).cdoID();
+    CDOID thirdID = CDOUtil.getCDOObject(thirdCompany).cdoID();
+    CDOID probeID = CDOUtil.getCDOObject(probeCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerFirst = lockerTransaction.getObject(firstID);
+    CDOObject lockerThird = lockerTransaction.getObject(thirdID);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol protocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), notificationRelease);
+    protocol.snapshotResponseRelease = new CountDownLatch(1);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    CDOSessionProtocol originalProtocol = internalObserver.getSessionProtocol();
+    AtomicInteger historicalEvents = new AtomicInteger();
+
+    observerTransaction.addListener(event -> {
+      if (event instanceof CDOViewLocksChangedEvent)
+      {
+        for (CDOLockDelta delta : ((CDOViewLocksChangedEvent)event).getLockDeltas())
+        {
+          if (isLockDeltaFor(delta, firstID))
+          {
+            historicalEvents.incrementAndGet();
+          }
+        }
+      }
+    });
+
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerFirst), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The first remote notification did not reach its gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      lockerTransaction.unlockObjects(Collections.singleton(lockerFirst), LockType.WRITE, false);
+      LockStateSnapshotResult serverSnapshot = ((InternalCDOSession)locker).getSessionProtocol().getLockStateSnapshot();
+      LockStateSnapshotResult observerSnapshot = originalProtocol.getLockStateSnapshot();
+      CDOLockState serverFirstState = getServerLockState(locker, branch, firstID);
+      assertTrue("The real server unlock did not remove the authoritative lock", //$NON-NLS-1$
+          serverFirstState == null || serverFirstState.getWriteLockOwner() == null);
+
+      FutureTask<Void> waitTask = new FutureTask<>(() -> {
+        internalObserver.awaitLockChange(observerSnapshot.getLockModCount());
+        return null;
+      });
+
+      Thread waitThread = new Thread(waitTask, "superseded-lock-notification-waiter"); //$NON-NLS-1$
+      waitThread.setDaemon(true);
+      waitThread.start();
+
+      Throwable failure = null;
+
+      try
+      {
+        waitTask.get(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS);
+        fail("The missing remote predecessor must fail the local wait"); //$NON-NLS-1$
+      }
+      catch (ExecutionException ex)
+      {
+        failure = ex.getCause();
+      }
+      finally
+      {
+        waitThread.join(DEFAULT_TIMEOUT);
+      }
+
+      assertFalse("The missing-predecessor waiter did not stop", waitThread.isAlive()); //$NON-NLS-1$
+      assertNotNull(failure);
+      assertTrue(failure instanceof CDOException);
+      CDOLockState authoritativeFirstState = findLockState(serverSnapshot, firstID);
+      assertTrue(authoritativeFirstState == null || authoritativeFirstState.getWriteLockOwner() == null);
+      assertTrue("Recovery did not request the authoritative snapshot", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      lockerTransaction.lockObjects(Collections.singleton(lockerThird), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      LockStateSnapshotResult thirdSnapshot = originalProtocol.getLockStateSnapshot();
+      assertTrue(thirdSnapshot.getLockModCount() > observerSnapshot.getLockModCount());
+      awaitSuccessfulRecovery(observerTransaction, protocol, probeID);
+      CDOLockState recoveredFirstState = getCachedLockState(internalObserver.getLockStateCache(), branch, firstID);
+      assertTrue(recoveredFirstState == null || recoveredFirstState.getWriteLockOwner() == null);
+      assertEquals(0, historicalEvents.get());
+      assertEquals(lockerTransaction.getLockOwner(), getCachedLockState(internalObserver.getLockStateCache(), branch, thirdID).getWriteLockOwner());
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      protocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      observer.close();
+
+      if (LifecycleUtil.isActive(locker) && lockerFirst.cdoWriteLock().isLocked())
+      {
+        lockerFirst.cdoWriteLock().unlock();
+      }
+
+      if (LifecycleUtil.isActive(locker) && lockerThird.cdoWriteLock().isLocked())
+      {
+        lockerThird.cdoWriteLock().unlock();
+      }
+
+      locker.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndCommitRecoveryClosesTransactionAndPreservesCommit() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryCommit"));
+    Company predecessorCompany = getModel1Factory().createCompany();
+    setupResource.getContents().add(predecessorCompany);
+    setupTransaction.commit();
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID predecessorID = CDOUtil.getCDOObject(predecessorCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    observerTransaction.options().setAutoReleaseLocksEnabled(false);
+    CDOResource observerResource = observerTransaction.getResource(getResourcePath("recoveryCommit"));
+
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerPredecessor = lockerTransaction.getObject(predecessorID);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol protocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), notificationRelease);
+    protocol.snapshotResponseRelease = new CountDownLatch(1);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    CDOSessionProtocol originalProtocol = internalObserver.getSessionProtocol();
+    AtomicReference<Company> committedCompany = new AtomicReference<>();
+    AtomicReference<Throwable> commitFailure = new AtomicReference<>();
+    CountDownLatch commitReturned = new CountDownLatch(1);
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    Thread commitThread = null;
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerPredecessor), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The real predecessor lock did not reach the notification gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      commitThread = new Thread(() -> {
+        try
+        {
+          observerTransaction.commit(() -> {
+            Company company = getModel1Factory().createCompany();
+            company.setName("committed-after-sequencing-failure"); //$NON-NLS-1$
+            observerResource.getContents().add(company);
+            committedCompany.set(company);
+            CDOUtil.getCDOObject(company).cdoWriteLock().lock();
+          }, (Predicate<Long>)elapsed -> false, null);
+        }
+        catch (Throwable ex)
+        {
+          commitFailure.set(ex);
+        }
+        finally
+        {
+          commitReturned.countDown();
+        }
+      }, "end-to-end-commit-recovery"); //$NON-NLS-1$
+
+      commitThread.start();
+
+      assertTrue("The real server commit result was not received", //$NON-NLS-1$
+          protocol.commitResultReceived.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertEquals(1, protocol.commitCalls.get());
+      assertTrue(protocol.commitResult.get().getLockModCount() > 1L);
+      assertTrue("The commit caller did not return after the local sequencing failure", //$NON-NLS-1$
+          commitReturned.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertNotNull(commitFailure.get());
+      assertTrue(commitFailure.get() instanceof CDOException);
+      assertTrue(observerTransaction.isClosed());
+
+      assertTrue("Recovery did not request the authoritative snapshot", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      CDOSession verifier = openSession();
+
+      try
+      {
+        CDOTransaction verifierTransaction = verifier.openTransaction(branch);
+        CDOResource verifierResource = verifierTransaction.getResource(getResourcePath("recoveryCommit"));
+        assertTrue(verifierResource.getContents().stream()
+            .anyMatch(object -> object instanceof Company && "committed-after-sequencing-failure".equals(((Company)object).getName()))); //$NON-NLS-1$
+        verifierTransaction.close();
+      }
+      finally
+      {
+        verifier.close();
+      }
+
+      assertTrue("The recovered session was closed with its transaction", LifecycleUtil.isActive(observer)); //$NON-NLS-1$
+      CDOTransaction subsequentTransaction = observer.openTransaction(branch);
+      awaitSuccessfulRecovery(subsequentTransaction, protocol, predecessorID);
+      CDOResource subsequentResource = subsequentTransaction.getResource(getResourcePath("recoveryCommit"));
+      Company subsequentCompany = getModel1Factory().createCompany();
+      subsequentCompany.setName("subsequent-transaction"); //$NON-NLS-1$
+      subsequentResource.getContents().add(subsequentCompany);
+      subsequentTransaction.commit();
+      subsequentTransaction.close();
+
+      CDOSession subsequentVerifier = openSession();
+
+      try
+      {
+        CDOTransaction subsequentVerifierTransaction = subsequentVerifier.openTransaction(branch);
+        CDOResource subsequentVerifierResource = subsequentVerifierTransaction.getResource(getResourcePath("recoveryCommit"));
+        assertTrue(subsequentVerifierResource.getContents().stream()
+            .anyMatch(object -> object instanceof Company && "subsequent-transaction".equals(((Company)object).getName()))); //$NON-NLS-1$
+        subsequentVerifierTransaction.close();
+      }
+      finally
+      {
+        subsequentVerifier.close();
+      }
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      protocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      internalObserver.setSessionProtocol(originalProtocol);
+
+      if (commitThread != null)
+      {
+        commitThread.join(TimeUnit.SECONDS.toMillis(5));
+      }
+
+      if (LifecycleUtil.isActive(locker) && lockerPredecessor.cdoWriteLock().isLocked())
+      {
+        lockerPredecessor.cdoWriteLock().unlock();
+      }
+
+      locker.close();
+      observer.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndRecoveryProcessesMandatoryInvalidation() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryInvalidation"));
+    Company predecessorCompany = getModel1Factory().createCompany();
+    Company company = getModel1Factory().createCompany();
+    Company probeCompany = getModel1Factory().createCompany();
+    company.setName("before-recovery"); //$NON-NLS-1$
+    setupResource.getContents().addAll(Arrays.asList(predecessorCompany, company, probeCompany));
+    setupTransaction.commit();
+
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID predecessorID = CDOUtil.getCDOObject(predecessorCompany).cdoID();
+    CDOID companyID = CDOUtil.getCDOObject(company).cdoID();
+    CDOID probeID = CDOUtil.getCDOObject(probeCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    Company observerCompany = (Company)CDOUtil.getEObject(observerTransaction.getObject(companyID));
+    assertEquals("before-recovery", observerCompany.getName()); //$NON-NLS-1$
+
+    CDOSession predecessorSession = openSession();
+    CDOTransaction predecessorTransaction = predecessorSession.openTransaction(branch);
+    CDOObject predecessorObject = predecessorTransaction.getObject(predecessorID);
+
+    CDOSession remote = openSession();
+    CDOTransaction remoteTransaction = remote.openTransaction(branch);
+    remoteTransaction.options().setAutoReleaseLocksEnabled(false);
+    AtomicReference<Company> remoteCompany = new AtomicReference<>();
+    CDOResource remoteResource = remoteTransaction.getResource(getResourcePath("recoveryInvalidation"));
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol observerProtocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), notificationRelease);
+    observerProtocol.snapshotResponseRelease = new CountDownLatch(1);
+    RecoveryProtocol remoteProtocol = new RecoveryProtocol(((InternalCDOSession)remote).getSessionProtocol(), null);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    InternalCDOSession internalRemote = (InternalCDOSession)remote;
+    CDOSessionProtocol originalObserverProtocol = internalObserver.getSessionProtocol();
+    CDOSessionProtocol originalRemoteProtocol = internalRemote.getSessionProtocol();
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(observerProtocol);
+    internalRemote.setSessionProtocol(remoteProtocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    Thread commitThread = null;
+    AtomicReference<Throwable> remoteCommitFailure = new AtomicReference<>();
+
+    try
+    {
+      predecessorTransaction.lockObjects(Collections.singleton(predecessorObject), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The predecessor lock did not reach its notification gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      commitThread = new Thread(() -> {
+        try
+        {
+          remoteTransaction.commit(() -> {
+            Company changedCompany = (Company)CDOUtil.getEObject(remoteTransaction.getObject(companyID));
+            changedCompany.setName("after-recovery"); //$NON-NLS-1$
+            Company lockCarrier = getModel1Factory().createCompany();
+            remoteResource.getContents().add(lockCarrier);
+            remoteCompany.set(lockCarrier);
+            CDOUtil.getCDOObject(lockCarrier).cdoWriteLock().lock();
+          }, (Predicate<Long>)elapsed -> false, null);
+        }
+        catch (Throwable ex)
+        {
+          remoteCommitFailure.set(ex);
+        }
+      }, "end-to-end-invalidation-recovery"); //$NON-NLS-1$
+
+      commitThread.start();
+      assertTrue("The remote commit did not reach the server", //$NON-NLS-1$
+          remoteProtocol.commitResultReceived.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertTrue(remoteProtocol.commitResult.get().getLockModCount() > 0L);
+      commitThread.join(TimeUnit.SECONDS.toMillis(5));
+      assertFalse("The remote commit did not finish", commitThread.isAlive()); //$NON-NLS-1$
+      assertNull(remoteCommitFailure.get());
+      long observerLockModCount = originalObserverProtocol.getLockStateSnapshot().getLockModCount();
+
+      Throwable failure = null;
+
+      try
+      {
+        internalObserver.awaitLockChange(observerLockModCount);
+      }
+      catch (Throwable ex)
+      {
+        failure = ex;
+      }
+
+      assertNotNull("The invalidation wait must expose the missing predecessor", failure); //$NON-NLS-1$
+      assertTrue(failure instanceof CDOException);
+      assertTrue("Recovery did not request the authoritative snapshot", //$NON-NLS-1$
+          observerProtocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      LockStateSnapshotResult observerSnapshot = originalObserverProtocol.getLockStateSnapshot();
+      assertTrue(observerSnapshot.getLockModCount() > 0L);
+      awaitSuccessfulRecovery(observerTransaction, observerProtocol, probeID);
+      assertTrue(observerTransaction.waitForUpdate(remoteProtocol.commitResult.get().getTimeStamp(), DEFAULT_TIMEOUT));
+      assertEquals("after-recovery", observerCompany.getName()); //$NON-NLS-1$
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      observerProtocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      observer.close();
+      internalRemote.setSessionProtocol(originalRemoteProtocol);
+
+      if (commitThread != null)
+      {
+        commitThread.join(TimeUnit.SECONDS.toMillis(5));
+      }
+
+      if (LifecycleUtil.isActive(predecessorSession) && predecessorObject.cdoWriteLock().isLocked())
+      {
+        predecessorObject.cdoWriteLock().unlock();
+      }
+
+      if (LifecycleUtil.isActive(remote) && remoteCompany.get() != null && CDOUtil.getCDOObject(remoteCompany.get()).cdoWriteLock().isLocked())
+      {
+        CDOUtil.getCDOObject(remoteCompany.get()).cdoWriteLock().unlock();
+      }
+
+      remote.close();
+      predecessorSession.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testTransactionDeferredCompletionRetainsEarlierSupersededFailure() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("deferredCompletion"));
+    Company company = getModel1Factory().createCompany();
+    setupResource.getContents().add(company);
+    setupTransaction.commit();
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID companyID = CDOUtil.getCDOObject(company).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    CDOSessionProtocol originalObserverProtocol = internalObserver.getSessionProtocol();
+
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerCompany = lockerTransaction.getObject(companyID);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerCompany), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The first lock notification did not reach its gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      long firstLockModCount = originalObserverProtocol.getLockStateSnapshot().getLockModCount();
+
+      lockerTransaction.unlockObjects(Collections.singleton(lockerCompany), LockType.WRITE, false);
+      long secondLockModCount = originalObserverProtocol.getLockStateSnapshot().getLockModCount();
+
+      lockerTransaction.lockObjects(Collections.singleton(lockerCompany), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      long thirdLockModCount = originalObserverProtocol.getLockStateSnapshot().getLockModCount();
+      assertTrue(firstLockModCount > 0L);
+      assertEquals(firstLockModCount + 1L, secondLockModCount);
+      assertEquals(secondLockModCount + 1L, thirdLockModCount);
+
+      LockStateSnapshotResult authoritativeSnapshot = originalObserverProtocol.getLockStateSnapshot();
+      assertTrue(authoritativeSnapshot.getLockModCount() >= thirdLockModCount);
+
+      AtomicReference<Throwable> failure = new AtomicReference<>();
+
+      try
+      {
+        CDOTransactionImpl transaction = (CDOTransactionImpl)observerTransaction;
+
+        observerTransaction.commit(() -> {
+          assertTrue(transaction.deferLockChangeWait(secondLockModCount, () -> {
+          }, null));
+
+          assertTrue(transaction.deferLockChangeWait(thirdLockModCount, () -> {
+          }, () -> {
+          }));
+
+          ((CDOSessionImpl)internalObserver).installLockStateSnapshot(authoritativeSnapshot);
+        }, (Predicate<Long>)elapsed -> false, null);
+      }
+      catch (Throwable ex)
+      {
+        failure.set(ex);
+      }
+
+      assertNotNull("The earlier superseded deferred completion failure was lost", failure.get()); //$NON-NLS-1$
+      assertTrue(failure.get() instanceof CDOException);
+      assertTrue("Unexpected deferred failure: " + failure.get(), //$NON-NLS-1$
+          String.valueOf(failure.get().getMessage()).contains("Lock change " + secondLockModCount)); //$NON-NLS-1$
+      assertTrue("The recovered session became inactive", LifecycleUtil.isActive(observer)); //$NON-NLS-1$
+
+      CDOLockState authoritativeState = getServerLockState(locker, branch, companyID);
+      assertNotNull(authoritativeState);
+      assertNotNull(authoritativeState.getWriteLockOwner());
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      internalObserver.setSessionProtocol(originalObserverProtocol);
+
+      if (LifecycleUtil.isActive(locker) && lockerCompany.cdoWriteLock().isLocked())
+      {
+        lockerCompany.cdoWriteLock().unlock();
+      }
+
+      locker.close();
+      observer.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndSupersededLockStateQueryRecoversAuthoritativeBaseline() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryQuery"));
+    Company company = getModel1Factory().createCompany();
+    Company probeCompany = getModel1Factory().createCompany();
+    setupResource.getContents().addAll(Arrays.asList(company, probeCompany));
+    setupTransaction.commit();
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID companyID = CDOUtil.getCDOObject(company).cdoID();
+    CDOID probeID = CDOUtil.getCDOObject(probeCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    CDOObject observedObject = observerTransaction.getObject(companyID);
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerObject = lockerTransaction.getObject(companyID);
+
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    RecoveryProtocol protocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), notificationRelease);
+    protocol.snapshotResponseRelease = new CountDownLatch(1);
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    AtomicReference<Throwable> refreshFailure = new AtomicReference<>();
+    CountDownLatch refreshReturned = new CountDownLatch(1);
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    Thread refreshThread = null;
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerObject), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The lock notification did not reach its gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      refreshThread = new Thread(() -> {
+        try
+        {
+          observerTransaction.refreshLockStates(lockState -> {
+          });
+        }
+        catch (Throwable ex)
+        {
+          refreshFailure.set(ex);
+        }
+        finally
+        {
+          refreshReturned.countDown();
+        }
+      }, "end-to-end-lock-state-query-recovery"); //$NON-NLS-1$
+
+      refreshThread.start();
+
+      assertTrue("The lock-state query did not reach the server", //$NON-NLS-1$
+          protocol.queryRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertNotNull(protocol.queryResult.get());
+      awaitPendingLockStateQuery((CDOSessionImpl)internalObserver, protocol.queryResult.get().getLockModCount());
+      Throwable sequencingFailure = null;
+
+      try
+      {
+        internalObserver.awaitLockChange(protocol.queryResult.get().getLockModCount());
+      }
+      catch (Throwable ex)
+      {
+        sequencingFailure = ex;
+      }
+
+      assertNotNull(sequencingFailure);
+      assertTrue("The query did not finish after snapshot supersession", //$NON-NLS-1$
+          refreshReturned.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertNotNull("The superseded query must retain its sequencing outcome", refreshFailure.get()); //$NON-NLS-1$
+      assertTrue(refreshFailure.get() instanceof CDOException);
+      assertTrue("The query path did not initiate recovery", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      awaitSuccessfulRecovery(observerTransaction, protocol, probeID);
+      assertEquals(lockerTransaction.getLockOwner(), getCachedLockState(internalObserver.getLockStateCache(), branch, companyID).getWriteLockOwner());
+      assertTrue(observedObject.cdoWriteLock().isLockedByOthers());
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      protocol.snapshotResponseRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      observer.close();
+
+      if (refreshThread != null)
+      {
+        refreshThread.join(TimeUnit.SECONDS.toMillis(5));
+      }
+
+      if (LifecycleUtil.isActive(locker) && lockerObject.cdoWriteLock().isLocked())
+      {
+        lockerObject.cdoWriteLock().unlock();
+      }
+
+      locker.close();
+    }
+  }
+
+  @Requires(ISessionConfig.CAPABILITY_NET4J)
+  public void testEndToEndRecoveryFailureClosesSessionAndPreservesPrimaryFailure() throws Exception
+  {
+    CDOSession setupSession = openSession();
+    CDOTransaction setupTransaction = setupSession.openTransaction();
+    CDOResource setupResource = setupTransaction.createResource(getResourcePath("recoveryFailure"));
+    Company predecessorCompany = getModel1Factory().createCompany();
+    Company affectedCompany = getModel1Factory().createCompany();
+    setupResource.getContents().addAll(Arrays.asList(predecessorCompany, affectedCompany));
+    setupTransaction.commit();
+    CDOBranch branch = setupTransaction.getBranch();
+    CDOID predecessorID = CDOUtil.getCDOObject(predecessorCompany).cdoID();
+    CDOID affectedID = CDOUtil.getCDOObject(affectedCompany).cdoID();
+    setupSession.close();
+
+    CDOSession observer = openSession();
+    CDOTransaction observerTransaction = observer.openTransaction(branch);
+    observerTransaction.options().setLockNotificationEnabled(true);
+    CDOObject observerAffected = observerTransaction.getObject(affectedID);
+    CDOSession locker = openSession();
+    CDOTransaction lockerTransaction = locker.openTransaction(branch);
+    CDOObject lockerPredecessor = lockerTransaction.getObject(predecessorID);
+    RecoveryProtocol protocol = new RecoveryProtocol(((InternalCDOSession)observer).getSessionProtocol(), null);
+    protocol.snapshotFailure = new CDOException("controlled snapshot recovery failure"); //$NON-NLS-1$
+    InternalCDOSession internalObserver = (InternalCDOSession)observer;
+    CDOSessionProtocol originalProtocol = internalObserver.getSessionProtocol();
+    CountDownLatch notificationBlocked = new CountDownLatch(1);
+    CountDownLatch notificationRelease = new CountDownLatch(1);
+    lockNotificationBlocked = notificationBlocked;
+    lockNotificationRelease = notificationRelease;
+    protocol.releaseNotifications = notificationRelease;
+    internalObserver.setSessionProtocol(protocol);
+    internalObserver.options().setLockChangeProgressTimeout(100L);
+
+    try
+    {
+      lockerTransaction.lockObjects(Collections.singleton(lockerPredecessor), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      assertTrue("The predecessor lock did not reach its notification gate", //$NON-NLS-1$
+          notificationBlocked.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+
+      Throwable primaryFailure = null;
+
+      try
+      {
+        observerTransaction.lockObjects(Collections.singleton(observerAffected), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      }
+      catch (Throwable ex)
+      {
+        primaryFailure = ex;
+      }
+
+      assertNotNull(primaryFailure);
+      assertTrue(primaryFailure instanceof CDOException);
+      assertTrue("Recovery did not request a snapshot", //$NON-NLS-1$
+          protocol.snapshotRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+      assertTrue("The affected session remained active after recovery failure", //$NON-NLS-1$
+          waitUntilInactive(observer, DEFAULT_TIMEOUT));
+      assertTrue("The recovery failure was not retained", //$NON-NLS-1$
+          Arrays.stream(primaryFailure.getSuppressed())
+              .anyMatch(ex -> ex == protocol.snapshotFailure || String.valueOf(ex.getMessage()).contains("controlled snapshot recovery failure"))); //$NON-NLS-1$
+      assertEquals(1, protocol.lockCalls.get());
+      assertNotNull("The server lock result was not received before local recovery failed", protocol.lockResult.get()); //$NON-NLS-1$
+      assertTrue(protocol.lockResult.get().getLockModCount() > 1L);
+      assertFalse(LifecycleUtil.isActive(observer));
+    }
+    finally
+    {
+      notificationRelease.countDown();
+      lockNotificationBlocked = null;
+      lockNotificationRelease = null;
+      internalObserver.setSessionProtocol(originalProtocol);
+      locker.close();
+      observer.close();
+    }
   }
 
   public void testLazyLockStateQueryDefersFutureBaselineCachePopulation() throws Exception
@@ -1030,7 +1990,7 @@ public class LockingNotificationsTest extends AbstractLockingTest
     {
       try
       {
-        internalSession.awaitLockStateQuery(new CompletableFuture<>());
+        internalSession.awaitLockStateQuery(0L, new CompletableFuture<>());
         fail("Waiting for a query while holding view access must be rejected"); //$NON-NLS-1$
       }
       catch (IllegalStateException ex)
@@ -1133,7 +2093,7 @@ public class LockingNotificationsTest extends AbstractLockingTest
 
     try
     {
-      assertTrue(internalSession.awaitLockStateQuery(completion));
+      assertTrue(internalSession.awaitLockStateQuery(0L, completion));
       fail("Session closure must release a pending refresh query with failure"); //$NON-NLS-1$
     }
     catch (RuntimeException ex)
@@ -1400,6 +2360,52 @@ public class LockingNotificationsTest extends AbstractLockingTest
 
     transaction.close();
     session.close();
+  }
+
+  public void testLockNotificationOptionGetterDoesNotWaitForViewAccess() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    transaction.options().setLockNotificationEnabled(true);
+    CountDownLatch getterReturned = new CountDownLatch(1);
+    AtomicBoolean getterValue = new AtomicBoolean(false);
+    AtomicReference<Throwable> getterFailure = new AtomicReference<>();
+
+    Thread getter = new Thread(() -> {
+      try
+      {
+        getterValue.set(transaction.options().isLockNotificationEnabled());
+      }
+      catch (Throwable ex)
+      {
+        getterFailure.set(ex);
+      }
+      finally
+      {
+        getterReturned.countDown();
+      }
+    }, "lock-notification-option-getter"); //$NON-NLS-1$
+
+    getter.setDaemon(true);
+
+    try
+    {
+      try (Access access = ((InternalCDOView)transaction).access())
+      {
+        getter.start();
+        assertTrue("The option getter waited for view Access", getterReturned.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS)); //$NON-NLS-1$
+        assertNull(getterFailure.get());
+        assertTrue(getterValue.get());
+      }
+    }
+    finally
+    {
+      getter.join(TimeUnit.SECONDS.toMillis(5));
+      transaction.close();
+      session.close();
+    }
+
+    assertFalse("The option getter worker did not stop", getter.isAlive()); //$NON-NLS-1$
   }
 
   public void testSynchronousLockResultWaitsBehindDelayedNotificationWithoutHoldingAccess() throws Exception
@@ -2371,7 +3377,124 @@ public class LockingNotificationsTest extends AbstractLockingTest
     unlockWrite(company);
     assertWriteLock(false, company);
 
-    listener.waitFor(1);
+    IEvent[] events = listener.waitFor(1);
+    assertEquals(1, events.length);
+    CDOViewLocksChangedEvent event = (CDOViewLocksChangedEvent)events[0];
+    assertEquals(1, event.getLockDeltas().length);
+    assertNotNull(event.getLockDeltas()[0]);
+    assertEquals(1, event.getLockStates().length);
+  }
+
+  public void testNewObjectUnlockBookkeepingForAllLockTypes() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("newObjectUnlockBookkeeping"));
+
+    TestListener2 listener = new TestListener2(CDOViewLocksChangedEvent.class);
+    transaction.addListener(listener);
+
+    try
+    {
+      for (LockType lockType : new LockType[] { LockType.READ, LockType.WRITE, LockType.OPTION })
+      {
+        Company company = getModel1Factory().createCompany();
+        resource.getContents().add(company);
+
+        CDOLock lock = getLock(company, lockType);
+        assertTrue(lock.tryLock(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+        listener.waitFor(1);
+        listener.clearEvents();
+
+        lock.unlock();
+        IEvent[] events = listener.waitFor(1);
+        assertEquals(1, events.length);
+        CDOViewLocksChangedEvent event = (CDOViewLocksChangedEvent)events[0];
+        assertEquals(1, event.getLockDeltas().length);
+        assertNotNull(event.getLockDeltas()[0]);
+        assertEquals(1, event.getLockStates().length);
+        listener.clearEvents();
+      }
+    }
+    finally
+    {
+      transaction.close();
+      session.close();
+    }
+  }
+
+  public void testRecursiveNewObjectUnlockBookkeeping() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("recursiveNewObjectUnlockBookkeeping"));
+    Company company = getModel1Factory().createCompany();
+    Category parent = getModel1Factory().createCategory();
+    Category child = getModel1Factory().createCategory();
+    company.getCategories().add(parent);
+    parent.getCategories().add(child);
+    resource.getContents().add(company);
+    CDOObject cdoCompany = CDOUtil.getCDOObject(company);
+
+    TestListener2 listener = new TestListener2(CDOViewLocksChangedEvent.class);
+    transaction.addListener(listener);
+
+    try
+    {
+      transaction.lockObjects(Collections.singleton(cdoCompany), LockType.WRITE, DEFAULT_TIMEOUT, true);
+      CDOViewLocksChangedEvent lockEvent = (CDOViewLocksChangedEvent)listener.waitFor(1)[0];
+      assertEquals(3, lockEvent.getLockDeltas().length);
+      assertEquals(3, lockEvent.getLockStates().length);
+
+      listener.clearEvents();
+      transaction.unlockObjects(Collections.singleton(cdoCompany), LockType.WRITE, true);
+      CDOViewLocksChangedEvent unlockEvent = (CDOViewLocksChangedEvent)listener.waitFor(1)[0];
+      assertEquals(3, unlockEvent.getLockDeltas().length);
+      assertEquals(3, unlockEvent.getLockStates().length);
+      assertNotNull(unlockEvent.getLockDeltas()[0]);
+      assertNotNull(unlockEvent.getLockDeltas()[1]);
+      assertNotNull(unlockEvent.getLockDeltas()[2]);
+    }
+    finally
+    {
+      transaction.close();
+      session.close();
+    }
+  }
+
+  public void testRepeatedNewObjectUnlockIsANoOp() throws Exception
+  {
+    CDOSession session = openSession();
+    CDOTransaction transaction = session.openTransaction();
+    CDOResource resource = transaction.createResource(getResourcePath("repeatedNewObjectUnlock"));
+    Company company = getModel1Factory().createCompany();
+    resource.getContents().add(company);
+    CDOObject cdoCompany = CDOUtil.getCDOObject(company);
+
+    TestListener2 listener = new TestListener2(CDOViewLocksChangedEvent.class);
+    transaction.addListener(listener);
+
+    try
+    {
+      transaction.lockObjects(Collections.singleton(cdoCompany), LockType.WRITE, DEFAULT_TIMEOUT, false);
+      listener.waitFor(1);
+      listener.clearEvents();
+
+      transaction.unlockObjects(Collections.singleton(cdoCompany), LockType.WRITE, false);
+      CDOViewLocksChangedEvent unlockEvent = (CDOViewLocksChangedEvent)listener.waitFor(1)[0];
+      assertEquals(1, unlockEvent.getLockDeltas().length);
+      assertEquals(1, unlockEvent.getLockStates().length);
+      assertNotNull(unlockEvent.getLockDeltas()[0]);
+      listener.clearEvents();
+
+      transaction.unlockObjects(Collections.singleton(cdoCompany), LockType.WRITE, false);
+      assertEquals(0, listener.getEvents().size());
+    }
+    finally
+    {
+      transaction.close();
+      session.close();
+    }
   }
 
   public void testCloseViewSameSession() throws Exception
@@ -2757,6 +3880,56 @@ public class LockingNotificationsTest extends AbstractLockingTest
     }
   }
 
+  private void awaitSuccessfulRecovery(CDOTransaction transaction, RecoveryProtocol protocol, CDOID probeID) throws Exception
+  {
+    protocol.recoveryBarrierID = probeID;
+    AtomicReference<Throwable> failure = new AtomicReference<>();
+    CountDownLatch returned = new CountDownLatch(1);
+
+    Thread barrier = new Thread(() -> {
+      try
+      {
+        transaction.refreshLockStates(Collections.singleton(probeID), null);
+      }
+      catch (Throwable ex)
+      {
+        failure.set(ex);
+      }
+      finally
+      {
+        returned.countDown();
+      }
+    }, "lock-recovery-query-barrier"); //$NON-NLS-1$
+
+    barrier.start();
+
+    assertTrue("The recovery completion query did not reach the server", //$NON-NLS-1$
+        protocol.recoveryBarrierQueryRequested.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS));
+    protocol.snapshotResponseRelease.countDown();
+    assertTrue("The recovery completion query did not return", returned.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS)); //$NON-NLS-1$
+    barrier.join(TimeUnit.SECONDS.toMillis(5));
+    assertFalse("The recovery completion query thread did not stop", barrier.isAlive()); //$NON-NLS-1$
+    assertNull("The authoritative recovery or query failed", failure.get()); //$NON-NLS-1$
+  }
+
+  private static CDOLock getLock(Company company, LockType lockType)
+  {
+    switch (lockType)
+    {
+    case READ:
+      return CDOUtil.getCDOObject(company).cdoReadLock();
+
+    case WRITE:
+      return CDOUtil.getCDOObject(company).cdoWriteLock();
+
+    case OPTION:
+      return CDOUtil.getCDOObject(company).cdoWriteOption();
+
+    default:
+      throw new IllegalArgumentException("Unsupported lock type: " + lockType); //$NON-NLS-1$
+    }
+  }
+
   private static List<CDOID> getLockStateIDs(Collection<? extends CDOLockState> lockStates)
   {
     List<CDOID> ids = new ArrayList<>(lockStates.size());
@@ -2791,6 +3964,52 @@ public class LockingNotificationsTest extends AbstractLockingTest
     return null;
   }
 
+  private static CDOLockState findLockState(LockStateSnapshotResult snapshot, CDOID id)
+  {
+    for (CDOLockState lockState : snapshot.getLockStates())
+    {
+      if (id.equals(lockState.getID()))
+      {
+        return lockState;
+      }
+    }
+
+    return null;
+  }
+
+  private static CDOLockState getServerLockState(CDOSession session, CDOBranch branch, CDOID id)
+  {
+    LockStateQueryResult result = ((InternalCDOSession)session).getSessionProtocol().getLockStates3(branch.getID(), Collections.singleton(id), 0);
+
+    for (CDOLockState lockState : result.getLockStates())
+    {
+      if (id.equals(lockState.getID()))
+      {
+        return lockState;
+      }
+    }
+
+    return null;
+  }
+
+  private static boolean isLockDeltaFor(CDOLockDelta delta, CDOID id)
+  {
+    Object target = delta.getTarget();
+    return id.equals(target) || target instanceof CDOIDAndBranch && id.equals(((CDOIDAndBranch)target).getID());
+  }
+
+  private static boolean waitUntilInactive(CDOSession session, long timeout) throws InterruptedException
+  {
+    long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout);
+
+    while (LifecycleUtil.isActive(session) && System.nanoTime() < deadline)
+    {
+      Thread.yield();
+    }
+
+    return !LifecycleUtil.isActive(session);
+  }
+
   private static CDOLockOwner findWriteLockOwner(LockStateQueryCapture query, CDOID id)
   {
     for (CDOLockState lockState : query.result.getLockStates())
@@ -2809,6 +4028,16 @@ public class LockingNotificationsTest extends AbstractLockingTest
     AtomicReference<CDOLockState> result = new AtomicReference<>();
     cache.getLockStates(branch, Collections.singleton(id), false, result::set);
     return result.get();
+  }
+
+  private static void assertNoLockOwners(CDOLockState lockState)
+  {
+    assertTrue("The recovered lock state must not retain READ owners", //$NON-NLS-1$
+        lockState == null || lockState.getReadLockOwners().isEmpty());
+    assertTrue("The recovered lock state must not retain a WRITE owner", //$NON-NLS-1$
+        lockState == null || lockState.getWriteLockOwner() == null);
+    assertTrue("The recovered lock state must not retain an OPTION owner", //$NON-NLS-1$
+        lockState == null || lockState.getWriteOptionOwner() == null);
   }
 
   private static void awaitPendingLockStateQuery(CDOSessionImpl session, long baseline) throws Exception
@@ -3059,6 +4288,137 @@ public class LockingNotificationsTest extends AbstractLockingTest
       }
 
       super.setRevised(revised);
+    }
+  }
+
+  /**
+   * Counts real protocol operations and exposes the authoritative snapshot boundary used by the recovery tests.
+   *
+   * @author Eike Stepper
+   */
+  private static final class RecoveryProtocol extends DelegatingSessionProtocol
+  {
+    private final CountDownLatch snapshotRequested = new CountDownLatch(1);
+
+    private final CountDownLatch commitResultReceived = new CountDownLatch(1);
+
+    private final CountDownLatch queryRequested = new CountDownLatch(1);
+
+    private final CountDownLatch recoveryBarrierQueryRequested = new CountDownLatch(1);
+
+    private final AtomicInteger snapshotCalls = new AtomicInteger();
+
+    private final AtomicInteger lockCalls = new AtomicInteger();
+
+    private final AtomicInteger unlockCalls = new AtomicInteger();
+
+    private final AtomicInteger queryCalls = new AtomicInteger();
+
+    private volatile CDOID recoveryBarrierID;
+
+    private volatile CountDownLatch snapshotResponseRelease;
+
+    private final AtomicInteger commitCalls = new AtomicInteger();
+
+    private final AtomicReference<CommitTransactionResult> commitResult = new AtomicReference<>();
+
+    private final AtomicReference<LockObjectsResult> lockResult = new AtomicReference<>();
+
+    private final AtomicReference<UnlockObjectsResult> unlockResult = new AtomicReference<>();
+
+    private final AtomicReference<LockStateQueryResult> queryResult = new AtomicReference<>();
+
+    private volatile CountDownLatch releaseNotifications;
+
+    private volatile RuntimeException snapshotFailure;
+
+    public RecoveryProtocol(CDOSessionProtocol delegate, CountDownLatch releaseNotifications)
+    {
+      super(delegate, null);
+      this.releaseNotifications = releaseNotifications;
+    }
+
+    @Override
+    public LockStateSnapshotResult getLockStateSnapshot()
+    {
+      snapshotCalls.incrementAndGet();
+      snapshotRequested.countDown();
+
+      CountDownLatch release = releaseNotifications;
+      if (release != null)
+      {
+        release.countDown();
+      }
+
+      CountDownLatch responseRelease = snapshotResponseRelease;
+      if (responseRelease != null)
+      {
+        try
+        {
+          if (!responseRelease.await(DEFAULT_TIMEOUT, TimeUnit.MILLISECONDS))
+          {
+            throw new IllegalStateException("The test did not release the recovery snapshot response"); //$NON-NLS-1$
+          }
+        }
+        catch (InterruptedException ex)
+        {
+          Thread.currentThread().interrupt();
+          throw new IllegalStateException(ex);
+        }
+      }
+
+      RuntimeException failure = snapshotFailure;
+      if (failure != null)
+      {
+        throw failure;
+      }
+
+      return super.getLockStateSnapshot();
+    }
+
+    @Override
+    public LockStateQueryResult getLockStates3(int branchID, Collection<CDOID> ids, int depth)
+    {
+      queryCalls.incrementAndGet();
+
+      if (recoveryBarrierID != null && ids.contains(recoveryBarrierID))
+      {
+        recoveryBarrierQueryRequested.countDown();
+      }
+
+      LockStateQueryResult result = super.getLockStates3(branchID, ids, depth);
+      queryResult.set(result);
+      queryRequested.countDown();
+      return result;
+    }
+
+    @Override
+    public LockObjectsResult lockObjects2(List<CDORevisionKey> revisionKeys, int viewID, CDOBranch viewedBranch, LockType lockType, boolean recursive,
+        long timeout) throws InterruptedException
+    {
+      lockCalls.incrementAndGet();
+      LockObjectsResult result = super.lockObjects2(revisionKeys, viewID, viewedBranch, lockType, recursive, timeout);
+      lockResult.set(result);
+      return result;
+    }
+
+    @Override
+    public UnlockObjectsResult unlockObjects2(CDOView view, Collection<CDOID> objectIDs, LockType lockType, boolean recursive)
+    {
+      unlockCalls.incrementAndGet();
+      UnlockObjectsResult result = super.unlockObjects2(view, objectIDs, lockType, recursive);
+      unlockResult.set(result);
+      return result;
+    }
+
+    @Override
+    public CommitTransactionResult commitTransaction(InternalCDOCommitContext context, OMMonitor monitor)
+    {
+      commitCalls.incrementAndGet();
+      CommitTransactionResult result = super.commitTransaction(context, monitor);
+      commitResult.set(result);
+      commitResultReceived.countDown();
+      return result;
     }
   }
 }

@@ -291,6 +291,13 @@ public interface CDOSession extends CDOCommonSession, CDOUpdatable, CDOTransacti
   public interface Options extends CDOCommonSession.Options
   {
     /**
+     * The default time in milliseconds for detecting a lock-change sequencing gap.
+     *
+     * @since 4.32
+     */
+    public static final long DEFAULT_LOCK_CHANGE_PROGRESS_TIMEOUT = 60000L;
+
+    /**
      * Returns the {@link CDOSession session} of this options object.
      *
      * @since 4.0
@@ -425,6 +432,34 @@ public interface CDOSession extends CDOCommonSession, CDOUpdatable, CDOTransacti
     public void setPrefetchSendMaxRevisionKeys(int prefetchSendMaxRevisionKeys);
 
     /**
+     * Returns the maximum time in milliseconds for which a caller-driven lock-change wait may observe an unchanged
+     * sequencing gap, or {@code -1} to disable progress timeout detection. The timeout uses a monotonic clock and is
+     * shared by all waiters observing the same gap. An established gap retains the timeout captured when it began;
+     * changing this option affects only the next genuine gap.
+     * <p>
+     * When a gap exceeds this timeout, the session suspends lock-change sequencing, requests an authoritative lock
+     * state snapshot, and attempts to reconcile mandatory covered updates before resuming. The affected caller can
+     * receive a sequencing exception even when the corresponding server-side lock or commit operation already
+     * succeeded. The timeout does not cancel or roll back that server operation. If snapshot recovery or mandatory
+     * reconciliation fails, the session is closed to prevent continued use of uncertain local state.
+     *
+     * @return the lock-change progress timeout in milliseconds, or {@code -1}
+     * @since 4.32
+     */
+    public long getLockChangeProgressTimeout();
+
+    /**
+     * Sets the maximum time in milliseconds for caller-driven lock-change progress detection, or {@code -1} to disable
+     * it. A timeout suspends sequencing and begins authoritative snapshot recovery. The operation that encountered the
+     * timeout may already have succeeded on the server, so callers must not automatically retry it. Recovery failure
+     * closes the session.
+     *
+     * @param lockChangeProgressTimeout the timeout in milliseconds, or {@code -1}
+     * @since 4.32
+     */
+    public void setLockChangeProgressTimeout(long lockChangeProgressTimeout);
+
+    /**
      * An {@link IOptionsEvent options event} fired when the
      * {@link Options#setGeneratedPackageEmulationEnabled(boolean) generated package emulation enabled} option of a
      * {@link CDOSession session} has changed.
@@ -499,6 +534,18 @@ public interface CDOSession extends CDOCommonSession, CDOUpdatable, CDOTransacti
      * @noimplement This interface is not intended to be implemented by clients.
      */
     public interface PrefetchSendMaxRevisionKeysEvent extends IOptionsEvent
+    {
+    }
+
+    /**
+     * An options event fired after the lock-change progress timeout has changed.
+     *
+     * @author Eike Stepper
+     * @since 4.32
+     * @noextend This interface is not intended to be extended by clients.
+     * @noimplement This interface is not intended to be implemented by clients.
+     */
+    public interface LockChangeProgressTimeoutEvent extends IOptionsEvent
     {
     }
   }

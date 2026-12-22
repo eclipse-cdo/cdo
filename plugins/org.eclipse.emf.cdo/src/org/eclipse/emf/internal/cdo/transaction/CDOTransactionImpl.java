@@ -152,6 +152,7 @@ import org.eclipse.emf.internal.cdo.object.CDOObjectReferenceImpl;
 import org.eclipse.emf.internal.cdo.object.CDOObjectWrapper;
 import org.eclipse.emf.internal.cdo.query.CDOQueryImpl;
 import org.eclipse.emf.internal.cdo.session.CDOCollectionLoadingResolver;
+import org.eclipse.emf.internal.cdo.util.CDOExceptionUtil;
 import org.eclipse.emf.internal.cdo.util.CDORevisionTransitionUtil;
 import org.eclipse.emf.internal.cdo.util.CommitIntegrityCheck;
 import org.eclipse.emf.internal.cdo.util.CompletePackageClosure;
@@ -204,6 +205,7 @@ import org.eclipse.emf.spi.cdo.CDOSessionProtocol.CommitTransactionResult;
 import org.eclipse.emf.spi.cdo.CDOTransactionStrategy;
 import org.eclipse.emf.spi.cdo.DefaultCDOMerger;
 import org.eclipse.emf.spi.cdo.FSMUtil;
+import org.eclipse.emf.spi.cdo.InternalCDOLockChangeCompletion;
 import org.eclipse.emf.spi.cdo.InternalCDOObject;
 import org.eclipse.emf.spi.cdo.InternalCDOSavepoint;
 import org.eclipse.emf.spi.cdo.InternalCDOSession;
@@ -320,7 +322,13 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
 
   private volatile long lastCommitTime = UNSPECIFIED_DATE;
 
-  private volatile long pendingLockChangeCount;
+  private long pendingLockChangeCount;
+
+  private final List<InternalCDOLockChangeCompletion> pendingLockChangeCompletions = new ArrayList<>();
+
+  private final Object pendingLockChangeLock = new Object();
+
+  private final Object pendingLockChangeProcessingLock = new Object();
 
   private final ThreadLocal<Boolean> deferLockChangeWait = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
@@ -2369,29 +2377,102 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
 
   private void awaitPendingLockChange()
   {
-    long lockModCount = pendingLockChangeCount;
+    synchronized (pendingLockChangeProcessingLock)
+    {
+      awaitPendingLockChangeBatch();
+    }
+  }
+
+  private void awaitPendingLockChangeBatch()
+  {
+    long lockModCount;
+    List<InternalCDOLockChangeCompletion> completions;
+
+    synchronized (pendingLockChangeLock)
+    {
+      lockModCount = pendingLockChangeCount;
+      pendingLockChangeCount = 0L;
+      completions = new ArrayList<>(pendingLockChangeCompletions);
+      pendingLockChangeCompletions.clear();
+    }
+
     if (lockModCount > 0L)
     {
-      getSession().awaitLockChange(lockModCount);
-      pendingLockChangeCount = 0L;
+      try
+      {
+        getSession().awaitLockChange(lockModCount);
+
+        for (InternalCDOLockChangeCompletion completion : completions)
+        {
+          completion.awaitUninterruptibly();
+        }
+      }
+      catch (RuntimeException | Error ex)
+      {
+        // A server-side commit or lock operation may already have succeeded. Do not route this failure through a
+        // transaction rollback path or leave the transaction available for a duplicate operation. Terminally close
+        // the local view while preserving the original sequencing failure for the caller.
+        try
+        {
+          super.close();
+        }
+        catch (RuntimeException | Error closeFailure)
+        {
+          CDOExceptionUtil.addSuppressedIfDistinct(ex, closeFailure);
+        }
+
+        throw ex;
+      }
     }
   }
 
   public boolean deferLockChangeWait(long lockModCount, Runnable action)
+  {
+    return deferLockChangeWait(lockModCount, action, null);
+  }
+
+  /**
+   * Defers a lock-change action until the transaction's current callback boundary has completed and supplies an
+   * optional reconciliation action for snapshot supersession.
+   *
+   * @param lockModCount the positive server lock modification count
+   * @param action the normal cache and event update for this count
+   * @param snapshotCoveredAction the optional post-snapshot reconciliation action
+   * @return {@code true} if the action was deferred
+   */
+  public boolean deferLockChangeWait(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
   {
     if (!deferLockChangeWait.get())
     {
       return false;
     }
 
-    getSession().enqueueLockChange(lockModCount, action);
-    recordPendingLockChangeCount(lockModCount);
+    InternalCDOLockChangeCompletion completion = getSession().enqueueLockChangeWithCompletion(lockModCount, action, snapshotCoveredAction);
+    registerPendingLockChange(lockModCount, completion);
     return true;
+  }
+
+  private void registerPendingLockChange(long lockModCount, InternalCDOLockChangeCompletion completion)
+  {
+    synchronized (pendingLockChangeLock)
+    {
+      pendingLockChangeCompletions.add(completion);
+      pendingLockChangeCount = Math.max(pendingLockChangeCount, lockModCount);
+    }
   }
 
   private void recordPendingLockChangeCount(long lockModCount)
   {
-    pendingLockChangeCount = Math.max(pendingLockChangeCount, lockModCount);
+    synchronized (pendingLockChangeLock)
+    {
+      pendingLockChangeCount = Math.max(pendingLockChangeCount, lockModCount);
+    }
+  }
+
+  private void enqueueLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
+  {
+    InternalCDOLockChangeCompletion completion = getSession().enqueueLockChangeWithCompletion(lockModCount, action, snapshotCoveredAction);
+    registerPendingLockChange(lockModCount, completion);
   }
 
   /**
@@ -5425,8 +5506,12 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
 
     CDOLockDelta lockDelta = on ? lockState.addOwner(lockOwner, lockType) : lockState.removeOwner(lockOwner, lockType);
 
-    lockDeltas.add(lockDelta);
-    lockStates.add(lockState);
+    if (lockDelta != null)
+    {
+      lockDeltas.add(lockDelta);
+      lockStates.add(lockState);
+    }
+
     return true;
   }
 
@@ -6602,10 +6687,15 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
           {
             if (lockModCount > 0L)
             {
-              session.enqueueLockChange(lockModCount, () -> {
-                lockCacheUpdate.run();
-                notifyLockChanges(unlockChangeInfo);
-              });
+              enqueueLockChange(lockModCount, //
+                  () -> {
+                    lockCacheUpdate.run();
+                    notifyLockChanges(unlockChangeInfo);
+                  }, //
+                  () -> {
+                    // The authoritative snapshot supersedes this historical commit notification. The no-op still marks
+                    // the sequenced operation as successfully covered so the caller can continue after recovery.
+                  });
             }
             else
             {
@@ -6649,7 +6739,9 @@ public class CDOTransactionImpl extends CDOViewImpl implements InternalCDOTransa
 
           if (lockModCount > 0L)
           {
-            session.enqueueLockChange(lockModCount, lockCacheUpdate);
+            enqueueLockChange(lockModCount, lockCacheUpdate, () -> {
+              // The authoritative snapshot supersedes this historical commit notification.
+            });
           }
           else
           {

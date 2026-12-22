@@ -92,6 +92,7 @@ import org.eclipse.emf.spi.cdo.CDOPermissionUpdater;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.RefreshSessionResult;
 import org.eclipse.emf.spi.cdo.CDOSessionProtocol.RefreshSessionResult.Provider;
+import org.eclipse.emf.spi.cdo.InternalCDOLockChangeCompletion;
 import org.eclipse.emf.spi.cdo.InternalCDOObject;
 import org.eclipse.emf.spi.cdo.InternalCDORemoteSessionManager;
 import org.eclipse.emf.spi.cdo.InternalCDOSession;
@@ -1623,13 +1624,31 @@ public class ServerCDOView extends AbstractCDOView implements org.eclipse.emf.cd
     }
 
     @Override
-    public void sequenceLockChange(long lockModCount, Runnable action, boolean wait)
+    public long getLockChangeProgressTimeout()
     {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    public void enqueueLockChange(long lockModCount, Runnable action)
+    public void setLockChangeProgressTimeout(long lockChangeProgressTimeout)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void sequenceLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction, boolean wait)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void enqueueLockChange(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public InternalCDOLockChangeCompletion enqueueLockChangeWithCompletion(long lockModCount, Runnable action, Runnable snapshotCoveredAction)
     {
       throw new UnsupportedOperationException();
     }
@@ -1653,7 +1672,7 @@ public class ServerCDOView extends AbstractCDOView implements org.eclipse.emf.cd
     }
 
     @Override
-    public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion)
+    public boolean awaitLockStateQuery(long lockModCount, CompletableFuture<Boolean> completion)
     {
       throw new UnsupportedOperationException();
     }
@@ -1782,6 +1801,27 @@ public class ServerCDOView extends AbstractCDOView implements org.eclipse.emf.cd
 
     @Override
     public CDOBlob newBlob(byte[] contents) throws IOException
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    @Deprecated
+    public void sequenceLockChange(long lockModCount, Runnable action, boolean wait)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    @Deprecated
+    public void enqueueLockChange(long lockModCount, Runnable action)
+    {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    @Deprecated
+    public boolean awaitLockStateQuery(CompletableFuture<Boolean> completion)
     {
       throw new UnsupportedOperationException();
     }

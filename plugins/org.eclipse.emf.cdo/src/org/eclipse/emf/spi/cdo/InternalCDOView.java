@@ -94,6 +94,13 @@ public interface InternalCDOView extends CDOView, CDOIDProvider, CDOLobLoader, I
 
   public void setSession(InternalCDOSession session);
 
+  /**
+   * Recreates this view's cached lock-owner identity after its session ID changes.
+   *
+   * @since 4.32
+   */
+  public void sessionIDChanged();
+
   @Override
   public InternalCDOViewSet getViewSet();
 

@@ -19,6 +19,7 @@ import org.eclipse.emf.cdo.common.protocol.CDODataOutput;
 import org.eclipse.emf.cdo.common.protocol.CDOProtocolConstants;
 import org.eclipse.emf.cdo.common.security.LoginPeekException;
 
+import org.eclipse.net4j.util.ReflectUtil.ExcludeFromDump;
 import org.eclipse.net4j.util.om.monitor.OMMonitor;
 import org.eclipse.net4j.util.security.operations.AuthorizableOperation;
 
@@ -37,7 +38,11 @@ public class OpenSessionRequest extends CDOClientRequestWithMonitoring<OpenSessi
 
   private final String userID;
 
+  @ExcludeFromDump
   private final byte[] oneTimeLoginToken;
+
+  @ExcludeFromDump
+  private final byte[] recoveryToken;
 
   private final boolean loginPeek;
 
@@ -51,8 +56,8 @@ public class OpenSessionRequest extends CDOClientRequestWithMonitoring<OpenSessi
 
   private final AuthorizableOperation[] operations;
 
-  public OpenSessionRequest(CDOClientProtocol protocol, String repositoryName, int sessionID, String userID, byte[] oneTimeLoginToken, boolean loginPeek,
-      boolean passiveUpdateEnabled, PassiveUpdateMode passiveUpdateMode, LockNotificationMode lockNotificationMode, boolean subscribed,
+  public OpenSessionRequest(CDOClientProtocol protocol, String repositoryName, int sessionID, String userID, byte[] oneTimeLoginToken, byte[] recoveryToken,
+      boolean loginPeek, boolean passiveUpdateEnabled, PassiveUpdateMode passiveUpdateMode, LockNotificationMode lockNotificationMode, boolean subscribed,
       AuthorizableOperation[] operations)
   {
     super(protocol, CDOProtocolConstants.SIGNAL_OPEN_SESSION);
@@ -60,6 +65,7 @@ public class OpenSessionRequest extends CDOClientRequestWithMonitoring<OpenSessi
     this.sessionID = sessionID;
     this.userID = userID;
     this.oneTimeLoginToken = oneTimeLoginToken;
+    this.recoveryToken = recoveryToken;
     this.loginPeek = loginPeek;
     this.passiveUpdateEnabled = passiveUpdateEnabled;
     this.passiveUpdateMode = passiveUpdateMode;
@@ -75,6 +81,7 @@ public class OpenSessionRequest extends CDOClientRequestWithMonitoring<OpenSessi
     out.writeXInt(sessionID);
     out.writeString(userID);
     out.writeByteArray(oneTimeLoginToken);
+    out.writeByteArray(recoveryToken);
     out.writeBoolean(loginPeek);
     out.writeBoolean(passiveUpdateEnabled);
     out.writeEnum(passiveUpdateMode);

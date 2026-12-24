@@ -239,6 +239,9 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   @ExcludeFromDump
   private byte[] oneTimeLoginToken;
 
+  @ExcludeFromDump
+  private byte[] recoveryToken;
+
   private long openingTime;
 
   private long lastUpdateTime;
@@ -337,7 +340,16 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   @Override
   public void setSessionID(int sessionID)
   {
+    int oldSessionID = this.sessionID;
     this.sessionID = sessionID;
+
+    if (oldSessionID != 0 && oldSessionID != sessionID)
+    {
+      for (InternalCDOView view : getViews())
+      {
+        view.sessionIDChanged();
+      }
+    }
   }
 
   @Override
@@ -361,6 +373,26 @@ public abstract class CDOSessionImpl extends CDOTransactionContainerImpl impleme
   public void setOneTimeLoginToken(byte[] oneTimeLoginToken)
   {
     this.oneTimeLoginToken = oneTimeLoginToken;
+  }
+
+  /**
+   * Returns the bounded bearer token used to authorize recovery of this session's server-side incarnation.
+   *
+   * @return the recovery token, or {@code null} before the session has been opened
+   */
+  public byte[] getRecoveryToken()
+  {
+    return recoveryToken;
+  }
+
+  /**
+   * Sets the bounded bearer token used to authorize recovery of this session's server-side incarnation.
+   *
+   * @param recoveryToken the recovery token, or {@code null}
+   */
+  public void setRecoveryToken(byte[] recoveryToken)
+  {
+    this.recoveryToken = recoveryToken;
   }
 
   @Override

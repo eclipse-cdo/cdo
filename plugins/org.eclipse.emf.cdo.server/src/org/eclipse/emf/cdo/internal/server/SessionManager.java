@@ -63,15 +63,16 @@ import org.eclipse.net4j.util.security.SecurityUtil;
 import org.eclipse.net4j.util.security.UserManagerAuthenticator;
 
 import java.io.ByteArrayInputStream;
+import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -90,7 +91,12 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   private static final long ONE_TIME_LOGIN_TOKEN_TIMEOUT = OMPlatform.INSTANCE
       .getProperty("org.eclipse.emf.cdo.internal.server.SessionManager.ONE_TIME_LOGIN_TOKEN_TIMEOUT", 10 * 1000);
 
-  private static final Random ONE_TIME_LOGIN_TOKEN_GENERATOR = new Random(System.currentTimeMillis());
+  private static final int RECOVERY_TOKEN_LENGTH = 32;
+
+  private static final long RECOVERY_TOKEN_TIMEOUT = OMPlatform.INSTANCE
+      .getProperty("org.eclipse.emf.cdo.internal.server.SessionManager.RECOVERY_TOKEN_TIMEOUT", 30 * 1000);
+
+  private static final SecureRandom TOKEN_GENERATOR = new SecureRandom();
 
   private InternalRepository repository;
 
@@ -105,6 +111,16 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   private final Map<Integer, InternalSession> sessions = new HashMap<>();
 
   private final AtomicInteger lastSessionID = new AtomicInteger();
+
+  private final Set<Integer> reservedSessionIDs = new HashSet<>();
+
+  @ExcludeFromDump
+  private final Map<InternalSession, RecoveryToken> recoveryTokens = new IdentityHashMap<>();
+
+  @ExcludeFromDump
+  private final Map<OneTimeLoginToken, RecoveryToken> recoveryTokenIndex = new HashMap<>();
+
+  private boolean deactivatingSessions;
 
   @ExcludeFromDump
   private final Map<OneTimeLoginToken, Long> oneTimeLoginTokens = Collections.synchronizedMap(new HashMap<>());
@@ -155,28 +171,6 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   public ExecutorService getExecutorService()
   {
     return repository.getExecutorService();
-  }
-
-  @Override
-  @Deprecated
-  public IUserManager getUserManager()
-  {
-    if (authenticator instanceof UserManagerAuthenticator)
-    {
-      return ((UserManagerAuthenticator)authenticator).getUserManager();
-    }
-
-    return null;
-  }
-
-  @Override
-  @Deprecated
-  public void setUserManager(IUserManager userManager)
-  {
-    UserManagerAuthenticator userManagerAuthenticator = new UserManagerAuthenticator();
-    userManagerAuthenticator.setUserManager(userManager);
-
-    setAuthenticator(userManagerAuthenticator);
   }
 
   @Override
@@ -312,26 +306,21 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   @Override
   public InternalSession openSession(ISessionProtocol sessionProtocol, int sessionID, Consumer<InternalSession> sessionInitializer, byte[] oneTimeLoginToken)
   {
-    int id;
+    return openSession(sessionProtocol, sessionID, sessionInitializer, oneTimeLoginToken, null);
+  }
 
-    if (sessionID == 0)
+  @Override
+  public InternalSession openSession(ISessionProtocol sessionProtocol, int sessionID, Consumer<InternalSession> sessionInitializer, byte[] oneTimeLoginToken,
+      byte[] recoveryToken)
+  {
+    if (sessionID < 0)
     {
-      // FIXME: Attack vector: Exhaust session IDs!
-      id = lastSessionID.incrementAndGet();
-
-      if (TRACER.isEnabled())
-      {
-        TRACER.trace("Opening session " + id); //$NON-NLS-1$
-      }
+      throw new IllegalArgumentException("Session ID must not be negative"); //$NON-NLS-1$
     }
-    else
-    {
-      id = sessionID;
 
-      if (TRACER.isEnabled())
-      {
-        TRACER.trace("Reopening session " + id); //$NON-NLS-1$
-      }
+    if (sessionID == 0 && recoveryToken != null)
+    {
+      throw new SecurityException("A recovery token requires a session ID"); //$NON-NLS-1$
     }
 
     String userID = null;
@@ -355,42 +344,211 @@ public class SessionManager extends Container<ISession> implements InternalSessi
       userID = authenticateUser(sessionProtocol);
     }
 
-    // If this is a reconnect, close the previous session first.
-    InternalSession previousSession = getSession(id);
-    if (previousSession != null)
+    int id = 0;
+    InternalSession previousSession = null;
+    RecoveryToken previousRecoveryToken = null;
+    RecoveryToken newRecoveryToken = null;
+    InternalSession session = null;
+    boolean registered = false;
+    boolean reserved = false;
+
+    try
     {
-      previousSession.close();
+      synchronized (sessions)
+      {
+        cleanupRecoveryTokens();
+
+        if (sessionID == 0)
+        {
+          id = reserveNextSessionID();
+          reserved = true;
+        }
+        else
+        {
+          id = sessionID;
+          previousSession = sessions.get(id);
+          previousRecoveryToken = recoveryToken == null ? null : recoveryTokenIndex.get(new OneTimeLoginToken(recoveryToken));
+
+          if (previousSession != null && !isValidRecovery(previousRecoveryToken, id, previousSession))
+          {
+            throw new SecurityException("Session ID is already in use"); //$NON-NLS-1$
+          }
+
+          if (previousSession == null)
+          {
+            if (recoveryToken != null && !isValidRecovery(previousRecoveryToken, id, null))
+            {
+              throw new SecurityException("Invalid recovery token"); //$NON-NLS-1$
+            }
+
+            if (recoveryToken == null && hasRetainedRecovery(id))
+            {
+              throw new SecurityException("Session ID is reserved for recovery"); //$NON-NLS-1$
+            }
+          }
+
+          if (!reservedSessionIDs.add(id))
+          {
+            throw new SecurityException("Session ID is already reserved"); //$NON-NLS-1$
+          }
+
+          reserved = true;
+          lastSessionID.set(id);
+        }
+
+        newRecoveryToken = previousRecoveryToken == null ? createRecoveryToken(id) : previousRecoveryToken;
+      }
+
+      final RecoveryToken recoveryTokenForOpen = previousRecoveryToken;
+      final RecoveryToken recoveryTokenForRegistration = newRecoveryToken;
+      final int reservedID = id;
+
+      if (TRACER.isEnabled())
+      {
+        TRACER.trace((previousSession == null ? "Opening session " : "Reopening session ") + id); //$NON-NLS-1$ //$NON-NLS-2$
+      }
+
+      if (previousSession != null)
+      {
+        previousSession.close();
+      }
+
+      long lockModCountBaseline = previousSession == null ? recoveryTokenForOpen == null ? 0L : recoveryTokenForOpen.lockModCount
+          : previousSession.getLockModCount();
+
+      session = createSession(id, userID, sessionProtocol);
+      session.setLockModCountBaseline(lockModCountBaseline);
+
+      if (sessionInitializer != null)
+      {
+        sessionInitializer.accept(session);
+      }
+
+      LifecycleUtil.activate(session);
+
+      final InternalSession sessionForRegistration = session;
+
+      synchronized (sessions)
+      {
+        repository.executeOutsideStartCommit(() -> {
+          long openingTime = repository.getTimeStamp();
+          sessionForRegistration.setOpeningTime(openingTime);
+
+          long firstUpdateTime = repository.getLastCommitTimeStamp();
+          sessionForRegistration.setFirstUpdateTime(firstUpdateTime);
+
+          if (recoveryTokenForOpen != null)
+          {
+            recoveryTokenIndex.remove(new OneTimeLoginToken(recoveryTokenForOpen.bytes));
+          }
+
+          RecoveryToken activeRecoveryToken = recoveryTokenForRegistration.withSession(sessionForRegistration, sessionForRegistration.getLockModCount());
+          activeRecoveryToken.deadline = 0L;
+          recoveryTokens.put(sessionForRegistration, activeRecoveryToken);
+          recoveryTokenIndex.put(new OneTimeLoginToken(activeRecoveryToken.bytes), activeRecoveryToken);
+          sessions.put(reservedID, sessionForRegistration);
+          buildSessionsArray();
+        });
+
+        registered = true;
+      }
+
+      sendRemoteSessionNotification(session, CDOProtocolConstants.REMOTE_SESSION_OPENED);
+      fireElementAddedEvent(session);
+      return session;
     }
-
-    long lockModCountBaseline = previousSession == null ? 0L : previousSession.getLockModCount();
-
-    InternalSession session = createSession(id, userID, sessionProtocol);
-    session.setLockModCountBaseline(lockModCountBaseline);
-
-    if (sessionInitializer != null)
+    catch (RuntimeException ex)
     {
-      sessionInitializer.accept(session);
+      if (session != null)
+      {
+        if (registered)
+        {
+          session.close();
+        }
+        else
+        {
+          LifecycleUtil.deactivate(session);
+        }
+      }
+
+      throw ex;
     }
+    finally
+    {
+      if (reserved)
+      {
+        synchronized (sessions)
+        {
+          reservedSessionIDs.remove(id);
+        }
+      }
+    }
+  }
 
-    LifecycleUtil.activate(session);
-
+  @Override
+  public byte[] getRecoveryToken(InternalSession session)
+  {
     synchronized (sessions)
     {
-      repository.executeOutsideStartCommit(() -> {
-        long openingTime = repository.getTimeStamp();
-        session.setOpeningTime(openingTime);
+      RecoveryToken recoveryToken = recoveryTokens.get(session);
+      return recoveryToken == null ? null : recoveryToken.bytes.clone();
+    }
+  }
 
-        long firstUpdateTime = repository.getLastCommitTimeStamp();
-        session.setFirstUpdateTime(firstUpdateTime);
+  private int reserveNextSessionID()
+  {
+    int candidate = lastSessionID.get();
 
-        sessions.put(id, session);
-        buildSessionsArray();
-      });
+    for (long i = 0; i < Integer.MAX_VALUE; i++)
+    {
+      candidate = candidate == Integer.MAX_VALUE ? 1 : candidate + 1;
+      if (!sessions.containsKey(candidate) && !hasRetainedRecovery(candidate) && reservedSessionIDs.add(candidate))
+      {
+        lastSessionID.set(candidate);
+        return candidate;
+      }
     }
 
-    sendRemoteSessionNotification(session, CDOProtocolConstants.REMOTE_SESSION_OPENED);
-    fireElementAddedEvent(session);
-    return session;
+    throw new IllegalStateException("No session ID available"); //$NON-NLS-1$
+  }
+
+  private RecoveryToken createRecoveryToken(int sessionID)
+  {
+    byte[] bytes = new byte[RECOVERY_TOKEN_LENGTH];
+    TOKEN_GENERATOR.nextBytes(bytes);
+    return new RecoveryToken(sessionID, bytes, 0L, 0L, null);
+  }
+
+  private boolean isValidRecovery(RecoveryToken recoveryToken, int sessionID, InternalSession session)
+  {
+    if (recoveryToken == null || recoveryToken.sessionID != sessionID)
+    {
+      return false;
+    }
+
+    return session == null ? recoveryToken.activeSession == null : recoveryToken.activeSession == session;
+  }
+
+  private boolean hasRetainedRecovery(int sessionID)
+  {
+    for (RecoveryToken recoveryToken : recoveryTokenIndex.values())
+    {
+      if (recoveryToken.sessionID == sessionID && recoveryToken.deadline > 0L)
+      {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  private void cleanupRecoveryTokens()
+  {
+    long now = repository.getTimeStamp();
+    recoveryTokenIndex.entrySet().removeIf(entry -> {
+      long deadline = entry.getValue().deadline;
+      return deadline > 0L && deadline < now;
+    });
   }
 
   protected InternalSession createSession(int id, String userID, ISessionProtocol protocol)
@@ -402,10 +560,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   public byte[] generateOneTimeLoginToken()
   {
     byte[] bytes = new byte[ONE_TIME_LOGIN_TOKEN_LENGTH];
-    synchronized (ONE_TIME_LOGIN_TOKEN_GENERATOR)
-    {
-      ONE_TIME_LOGIN_TOKEN_GENERATOR.nextBytes(bytes);
-    }
+    TOKEN_GENERATOR.nextBytes(bytes);
 
     long deadline = repository.getTimeStamp() + ONE_TIME_LOGIN_TOKEN_TIMEOUT;
     oneTimeLoginTokens.put(new OneTimeLoginToken(bytes), deadline);
@@ -415,13 +570,33 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   @Override
   public void sessionClosed(InternalSession session)
   {
+    sessionClosed(session, true);
+  }
+
+  @Override
+  public void sessionClosed(InternalSession session, boolean recoverable)
+  {
     int sessionID = session.getSessionID();
     InternalSession removedSession;
     Set<InternalSession> recipients = new HashSet<>();
 
     synchronized (sessions)
     {
-      removedSession = sessions.remove(sessionID);
+      removedSession = sessions.get(sessionID) == session ? sessions.remove(sessionID) : null;
+      RecoveryToken recoveryToken = recoveryTokens.remove(session);
+      if (recoveryToken != null)
+      {
+        OneTimeLoginToken tokenKey = new OneTimeLoginToken(recoveryToken.bytes);
+        recoveryTokenIndex.remove(tokenKey);
+
+        if (removedSession != null && recoverable && !deactivatingSessions)
+        {
+          RecoveryToken retainedRecoveryToken = recoveryToken.withSession(null, session.getLockModCount());
+          retainedRecoveryToken.deadline = repository.getTimeStamp() + RECOVERY_TOKEN_TIMEOUT;
+          recoveryTokenIndex.put(tokenKey, retainedRecoveryToken);
+        }
+      }
+
       if (removedSession != null)
       {
         buildSessionsArray();
@@ -479,13 +654,6 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   }
 
   @Override
-  @Deprecated
-  public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState)
-  {
-    sendRepositoryStateNotification(oldState, newState, null);
-  }
-
-  @Override
   public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState, CDOID rootResourceID)
   {
     for (InternalSession session : getSessions())
@@ -499,20 +667,6 @@ public class SessionManager extends Container<ISession> implements InternalSessi
         handleNotificationProblem(session, ex);
       }
     }
-  }
-
-  @Override
-  @Deprecated
-  public void sendBranchNotification(InternalSession sender, InternalCDOBranch branch)
-  {
-    sendBranchNotification(sender, branch, ChangeKind.CREATED);
-  }
-
-  @Deprecated
-  @Override
-  public void sendBranchNotification(InternalSession sender, InternalCDOBranch branch, ChangeKind changeKind)
-  {
-    sendBranchNotification(sender, changeKind, branch);
   }
 
   @Override
@@ -551,20 +705,6 @@ public class SessionManager extends Container<ISession> implements InternalSessi
         }
       }
     }
-  }
-
-  @Override
-  @Deprecated
-  public void sendCommitNotification(InternalSession sender, CDOCommitInfo commitInfo)
-  {
-    throw new UnsupportedOperationException();
-  }
-
-  @Override
-  @Deprecated
-  public void sendCommitNotification(InternalSession sender, CDOCommitInfo commitInfo, boolean clearResourcePathCache)
-  {
-    throw new UnsupportedOperationException();
   }
 
   @Override
@@ -1017,9 +1157,24 @@ public class SessionManager extends Container<ISession> implements InternalSessi
     LifecycleUtil.deactivate(authenticator);
     LifecycleUtil.deactivate(authenticationServer);
 
-    for (InternalSession session : getSessions())
+    deactivatingSessions = true;
+    try
     {
-      LifecycleUtil.deactivate(session);
+      for (InternalSession session : getSessions())
+      {
+        LifecycleUtil.deactivate(session);
+      }
+    }
+    finally
+    {
+      synchronized (sessions)
+      {
+        recoveryTokens.clear();
+        recoveryTokenIndex.clear();
+        reservedSessionIDs.clear();
+      }
+
+      deactivatingSessions = false;
     }
 
     LifecycleUtil.deactivate(topicManager);
@@ -1075,5 +1230,94 @@ public class SessionManager extends Container<ISession> implements InternalSessi
       OneTimeLoginToken other = (OneTimeLoginToken)obj;
       return Arrays.equals(bytes, other.bytes);
     }
+  }
+
+  /**
+   * A bounded recovery credential tied to one server-side session incarnation.
+   *
+   * @author Eike Stepper
+   */
+  private static final class RecoveryToken
+  {
+    public final int sessionID;
+
+    public final byte[] bytes;
+
+    public long deadline;
+
+    public final long lockModCount;
+
+    public final InternalSession activeSession;
+
+    public RecoveryToken(int sessionID, byte[] bytes, long deadline, long lockModCount, InternalSession activeSession)
+    {
+      this.sessionID = sessionID;
+      this.bytes = bytes;
+      this.deadline = deadline;
+      this.lockModCount = lockModCount;
+      this.activeSession = activeSession;
+    }
+
+    public RecoveryToken withSession(InternalSession activeSession, long lockModCount)
+    {
+      return new RecoveryToken(sessionID, bytes, deadline, lockModCount, activeSession);
+    }
+  }
+
+  @Override
+  @Deprecated
+  public IUserManager getUserManager()
+  {
+    if (authenticator instanceof UserManagerAuthenticator)
+    {
+      return ((UserManagerAuthenticator)authenticator).getUserManager();
+    }
+
+    return null;
+  }
+
+  @Override
+  @Deprecated
+  public void setUserManager(IUserManager userManager)
+  {
+    UserManagerAuthenticator userManagerAuthenticator = new UserManagerAuthenticator();
+    userManagerAuthenticator.setUserManager(userManager);
+
+    setAuthenticator(userManagerAuthenticator);
+  }
+
+  @Override
+  @Deprecated
+  public void sendRepositoryStateNotification(CDOCommonRepository.State oldState, CDOCommonRepository.State newState)
+  {
+    sendRepositoryStateNotification(oldState, newState, null);
+  }
+
+  @Override
+  @Deprecated
+  public void sendBranchNotification(InternalSession sender, InternalCDOBranch branch)
+  {
+    sendBranchNotification(sender, branch, ChangeKind.CREATED);
+  }
+
+  @Deprecated
+  @Override
+  public void sendBranchNotification(InternalSession sender, InternalCDOBranch branch, ChangeKind changeKind)
+  {
+    sendBranchNotification(sender, changeKind, branch);
+  }
+
+  @Override
+  @Deprecated
+  public void sendCommitNotification(InternalSession sender, CDOCommitInfo commitInfo)
+  {
+    throw new UnsupportedOperationException();
+  }
+
+  @Override
+  @Deprecated
+  public void sendCommitNotification(InternalSession sender, CDOCommitInfo commitInfo, boolean clearResourcePathCache)
+  {
+    throw new UnsupportedOperationException();
   }
 }

@@ -139,11 +139,44 @@ public interface InternalSessionManager extends ISessionManager, IExecutorServic
   public InternalSession openSession(ISessionProtocol protocol, int sessionID, Consumer<InternalSession> sessionInitializer, byte[] oneTimeLoginToken);
 
   /**
+   * Opens a session with an optional recovery token that authorizes replacement of the exact session incarnation to
+   * which the token belongs.
+   *
+   * @param protocol the session protocol, or {@code null} for an embedded session
+   * @param sessionID the requested session ID, or {@code 0} to allocate a new ID
+   * @param sessionInitializer the initializer, or {@code null}
+   * @param oneTimeLoginToken the one-time login token, or {@code null}
+   * @param recoveryToken the recovery token, or {@code null}
+   * @return the opened session
+   * @since 4.28
+   */
+  public InternalSession openSession(ISessionProtocol protocol, int sessionID, Consumer<InternalSession> sessionInitializer, byte[] oneTimeLoginToken,
+      byte[] recoveryToken);
+
+  /**
+   * Returns the recovery token associated with an active session.
+   *
+   * @param session the session
+   * @return a copy of the recovery token, or {@code null} if the session has no token
+   * @since 4.28
+   */
+  public byte[] getRecoveryToken(InternalSession session);
+
+  /**
    * @since 4.23
    */
   public byte[] generateOneTimeLoginToken();
 
   public void sessionClosed(InternalSession session);
+
+  /**
+   * Removes a session and optionally retains its recovery credential for the bounded transport-recovery window.
+   *
+   * @param session the session being removed
+   * @param recoverable whether the removal was caused by an unexpected transport loss
+   * @since 4.28
+   */
+  public void sessionClosed(InternalSession session, boolean recoverable);
 
   /**
    * @since 4.5

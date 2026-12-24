@@ -147,6 +147,8 @@ public class Session extends Container<IView> implements InternalSession
 
   private boolean subscribed;
 
+  private boolean closeRequested;
+
   /**
    * @since 2.0
    */
@@ -1032,6 +1034,7 @@ public class Session extends Container<IView> implements InternalSession
   @Override
   public void close()
   {
+    closeRequested = true;
     LifecycleUtil.deactivate(this, OMLogger.Level.DEBUG);
   }
 
@@ -1061,7 +1064,7 @@ public class Session extends Container<IView> implements InternalSession
     }
 
     views = null;
-    manager.sessionClosed(this);
+    manager.sessionClosed(this, !closeRequested);
     manager = null;
     super.doDeactivate();
   }

@@ -22,6 +22,8 @@ import org.eclipse.net4j.util.WrappedException;
 import org.eclipse.net4j.util.io.ExtendedDataInputStream;
 import org.eclipse.net4j.util.io.ExtendedDataOutputStream;
 
+import org.eclipse.emf.spi.cdo.CDOSessionProtocol.OpenSessionResult;
+
 /**
  * @author Eike Stepper
  */
@@ -30,6 +32,10 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
   private String monitorConnectorDescription;
 
   private String repositoryGroup;
+
+  private boolean failoverTargetChanged;
+
+  private boolean resettingSessionIdentity;
 
   public FailoverCDOSessionImpl()
   {
@@ -43,6 +49,18 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
   public void setRepositoryGroup(String repositoryGroup)
   {
     this.repositoryGroup = repositoryGroup;
+  }
+
+  @Override
+  public int getSessionID()
+  {
+    return resettingSessionIdentity ? 0 : super.getSessionID();
+  }
+
+  @Override
+  public byte[] getRecoveryToken()
+  {
+    return resettingSessionIdentity ? null : super.getRecoveryToken();
   }
 
   @Override
@@ -60,6 +78,47 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
     catch (Exception ex)
     {
       throw new CDOSessionRecoveryException(this, ex);
+    }
+  }
+
+  @Override
+  protected OpenSessionResult openSession()
+  {
+    if (!failoverTargetChanged)
+    {
+      return super.openSession();
+    }
+
+    int oldSessionID = super.getSessionID();
+
+    byte[] oldRecoveryToken = super.getRecoveryToken();
+    if (oldRecoveryToken != null)
+    {
+      oldRecoveryToken = oldRecoveryToken.clone();
+    }
+
+    resettingSessionIdentity = true;
+
+    try
+    {
+      OpenSessionResult result = super.openSession();
+      if (result != null)
+      {
+        failoverTargetChanged = false;
+        return result;
+      }
+
+      restoreSessionIdentity(oldSessionID, oldRecoveryToken);
+      return null;
+    }
+    catch (RuntimeException ex)
+    {
+      restoreSessionIdentity(oldSessionID, oldRecoveryToken);
+      throw ex;
+    }
+    finally
+    {
+      resettingSessionIdentity = false;
     }
   }
 
@@ -94,6 +153,10 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
           }
         }.send();
       }
+
+      failoverTargetChanged = failoverTargetChanged //
+          || !ObjectUtil.equals(getRepositoryConnectorDescription(), oldRepositoryConnectorDescription) //
+          || !ObjectUtil.equals(getRepositoryName(), oldRepositoryName);
     }
     catch (Exception ex)
     {
@@ -108,5 +171,11 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
         connector.close();
       }
     }
+  }
+
+  private void restoreSessionIdentity(int sessionID, byte[] recoveryToken)
+  {
+    super.setSessionID(sessionID);
+    super.setRecoveryToken(recoveryToken);
   }
 }

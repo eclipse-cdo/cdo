@@ -145,16 +145,6 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
   }
 
   @Override
-  @Deprecated
-  public void changeCredentials()
-  {
-    changeServerPassword();
-    // Send a request to the server to initiate (from the server) the password change protocol
-    CDOSessionProtocol sessionProtocol = getSessionProtocol();
-    sessionProtocol.requestChangeCredentials();
-  }
-
-  @Override
   public char[] changeServerPassword()
   {
     AtomicReference<char[]> result = new AtomicReference<>();
@@ -219,8 +209,8 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
       AuthorizableOperation[] operations = AuthorizableOperationFactory.getAuthorizableOperations(getContainer());
 
       // TODO (CD) The next call is on the CDOClientProtocol; shouldn't it be on the DelegatingSessionProtocol instead?
-      OpenSessionResult result = protocol.openSession(repositoryName, getSessionID(), userID, getOneTimeLoginToken(), loginPeek, passiveUpdateEnabled,
-          passiveUpdateMode, lockNotificationMode, subscribed, operations);
+      OpenSessionResult result = protocol.openSession(repositoryName, getSessionID(), userID, getOneTimeLoginToken(), getRecoveryToken(), loginPeek,
+          passiveUpdateEnabled, passiveUpdateMode, lockNotificationMode, subscribed, operations);
 
       if (result == null)
       {
@@ -229,6 +219,7 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
       }
 
       setSessionID(result.getSessionID());
+      setRecoveryToken(result.getRecoveryToken());
       setUserID(result.getUserID());
       setLastUpdateTime(result.getLastUpdateTime());
       setOpeningTime(result.getOpeningTime());
@@ -617,5 +608,15 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
     {
       this.progressInterval = progressInterval;
     }
+  }
+
+  @Override
+  @Deprecated
+  public void changeCredentials()
+  {
+    changeServerPassword();
+    // Send a request to the server to initiate (from the server) the password change protocol
+    CDOSessionProtocol sessionProtocol = getSessionProtocol();
+    sessionProtocol.requestChangeCredentials();
   }
 }

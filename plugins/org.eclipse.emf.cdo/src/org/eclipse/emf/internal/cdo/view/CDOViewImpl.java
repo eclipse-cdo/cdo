@@ -929,6 +929,12 @@ public class CDOViewImpl extends AbstractCDOView implements IManagedContainerPro
     adjustLockOwner(0L);
   }
 
+  @Override
+  public void sessionIDChanged()
+  {
+    adjustLockOwner();
+  }
+
   protected void adjustLockOwner(long lockModCount)
   {
     Runnable action = prepareLockOwnerRemap(lockModCount);

@@ -284,6 +284,12 @@ public class ServerCDOView extends AbstractCDOView implements org.eclipse.emf.cd
   }
 
   @Override
+  public void sessionIDChanged()
+  {
+    // Do nothing.
+  }
+
+  @Override
   public int getSessionID()
   {
     return session.getSessionID();

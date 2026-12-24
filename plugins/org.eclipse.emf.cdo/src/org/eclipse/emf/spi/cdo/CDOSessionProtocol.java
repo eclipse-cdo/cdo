@@ -59,6 +59,7 @@ import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionManager.Revisi
 import org.eclipse.emf.cdo.spi.common.revision.InternalCDORevisionManager.RevisionLoader4;
 import org.eclipse.emf.cdo.view.CDOView;
 
+import org.eclipse.net4j.util.ReflectUtil.ExcludeFromDump;
 import org.eclipse.net4j.util.collection.Entity;
 import org.eclipse.net4j.util.collection.UnionSet;
 import org.eclipse.net4j.util.concurrent.IRWLockManager.LockType;
@@ -428,6 +429,9 @@ public interface CDOSessionProtocol extends CDOProtocol, PackageLoader, BranchLo
 
     private long lockModCount;
 
+    @ExcludeFromDump
+    private byte[] recoveryToken;
+
     private RepositoryTimeResult repositoryTimeResult;
 
     private CDOID rootResourceID;
@@ -520,6 +524,7 @@ public interface CDOSessionProtocol extends CDOProtocol, PackageLoader, BranchLo
       }
 
       lockModCount = in.readXLong();
+      recoveryToken = in.readByteArray();
     }
 
     /**
@@ -538,6 +543,17 @@ public interface CDOSessionProtocol extends CDOProtocol, PackageLoader, BranchLo
     public int getSessionID()
     {
       return sessionID;
+    }
+
+    /**
+     * Returns the bearer token used by this session for bounded transport recovery.
+     *
+     * @return the recovery token
+     * @since 4.32
+     */
+    public byte[] getRecoveryToken()
+    {
+      return recoveryToken;
     }
 
     /**

@@ -25,6 +25,7 @@ import org.eclipse.emf.cdo.spi.server.InternalRepository;
 import org.eclipse.emf.cdo.spi.server.InternalSession;
 import org.eclipse.emf.cdo.spi.server.InternalSessionManager;
 
+import org.eclipse.net4j.util.ReflectUtil.ExcludeFromDump;
 import org.eclipse.net4j.util.collection.Entity;
 import org.eclipse.net4j.util.concurrent.ConcurrencyUtil;
 import org.eclipse.net4j.util.om.OMPlatform;
@@ -50,7 +51,11 @@ public class OpenSessionIndication extends CDOServerIndicationWithMonitoring
 
   private String userID;
 
+  @ExcludeFromDump
   private byte[] oneTimeLoginToken;
+
+  @ExcludeFromDump
+  private byte[] recoveryToken;
 
   private boolean loginPeek;
 
@@ -104,6 +109,7 @@ public class OpenSessionIndication extends CDOServerIndicationWithMonitoring
     sessionID = in.readXInt();
     userID = in.readString();
     oneTimeLoginToken = in.readByteArray();
+    recoveryToken = in.readByteArray();
     loginPeek = in.readBoolean();
     passiveUpdateEnabled = in.readBoolean();
     passiveUpdateMode = in.readEnum(PassiveUpdateMode.class);
@@ -166,7 +172,7 @@ public class OpenSessionIndication extends CDOServerIndicationWithMonitoring
           s.setPassiveUpdateMode(passiveUpdateMode);
           s.setLockNotificationMode(lockNotificationMode);
           s.setSubscribed(subscribed);
-        }, oneTimeLoginToken);
+        }, oneTimeLoginToken, recoveryToken);
       }
       catch (NotAuthenticatedException ex)
       {
@@ -250,6 +256,7 @@ public class OpenSessionIndication extends CDOServerIndicationWithMonitoring
       }
 
       out.writeXLong(session.getLockModCount());
+      out.writeByteArray(repository.getSessionManager().getRecoveryToken(session));
     }
     finally
     {

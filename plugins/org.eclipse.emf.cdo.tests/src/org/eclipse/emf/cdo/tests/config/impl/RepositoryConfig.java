@@ -26,6 +26,7 @@ import org.eclipse.emf.cdo.common.id.CDOIDGenerator;
 import org.eclipse.emf.cdo.common.protocol.CDOProtocol.CommitNotificationInfo;
 import org.eclipse.emf.cdo.common.revision.CDORevisionUtil;
 import org.eclipse.emf.cdo.common.util.CDOQueryInfo;
+import org.eclipse.emf.cdo.common.util.CDOTimeProvider;
 import org.eclipse.emf.cdo.common.util.CountedTimeProvider;
 import org.eclipse.emf.cdo.internal.common.revision.NOOPRevisionCache;
 import org.eclipse.emf.cdo.internal.net4j.CDONet4jSessionConfigurationImpl;
@@ -921,7 +922,12 @@ public abstract class RepositoryConfig extends Config implements IRepositoryConf
       repository.setIDGenerator(revision -> CDOIDGenerator.UUID.generateCDOID(null));
     }
 
-    if (hasAnnotation(CountedTime.class))
+    Object testTimeProvider = getTestProperty(PROP_TEST_TIME_PROVIDER);
+    if (testTimeProvider instanceof CDOTimeProvider)
+    {
+      repository.setTimeProvider((CDOTimeProvider)testTimeProvider);
+    }
+    else if (hasAnnotation(CountedTime.class))
     {
       repository.setTimeProvider(new CountedTimeProvider());
     }

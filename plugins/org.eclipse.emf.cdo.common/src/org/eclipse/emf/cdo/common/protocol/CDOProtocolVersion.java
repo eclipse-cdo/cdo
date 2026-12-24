@@ -22,8 +22,9 @@ class CDOProtocolVersion
 
   static
   {
-    VALUE = 58; // Stabilize Embedded CDO for Plain Java and Multi-Session Usage #231
+    VALUE = 59; // Improve server-side session ID allocation #246
 
+    // VALUE = 58; // Stabilize Embedded CDO for Plain Java and Multi-Session Usage #231
     // VALUE = 57; // Lock notifications can be processed out of order #209
     // VALUE = 56; // Modernize Partial Collection Loading (PCL) across CDO #195
     // VALUE = 55; // Restrict ObjectInputStream.readObject() when sender is not trusted #161

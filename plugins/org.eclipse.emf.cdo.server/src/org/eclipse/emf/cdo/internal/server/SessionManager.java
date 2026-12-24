@@ -118,12 +118,15 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   private final Map<InternalSession, RecoveryToken> recoveryTokens = new IdentityHashMap<>();
 
   @ExcludeFromDump
-  private final Map<OneTimeLoginToken, RecoveryToken> recoveryTokenIndex = new HashMap<>();
+  private final Map<TokenKey, RecoveryToken> recoveryTokenIndex = new HashMap<>();
+
+  @ExcludeFromDump
+  private final Map<Integer, RecoveryToken> retainedRecoveryTokens = new HashMap<>();
 
   private boolean deactivatingSessions;
 
   @ExcludeFromDump
-  private final Map<OneTimeLoginToken, Long> oneTimeLoginTokens = Collections.synchronizedMap(new HashMap<>());
+  private final Map<TokenKey, Long> oneTimeLoginTokens = Collections.synchronizedMap(new HashMap<>());
 
   private final Map<InternalSession, List<CommitNotificationInfo>> commitNotificationInfoQueues = new HashMap<>();
 
@@ -327,7 +330,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
 
     if (oneTimeLoginToken != null)
     {
-      Long deadline = oneTimeLoginTokens.remove(new OneTimeLoginToken(oneTimeLoginToken));
+      Long deadline = oneTimeLoginTokens.remove(new TokenKey(oneTimeLoginToken));
       if (deadline == null)
       {
         throw new SecurityException("Access denied");
@@ -367,7 +370,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
         {
           id = sessionID;
           previousSession = sessions.get(id);
-          previousRecoveryToken = recoveryToken == null ? null : recoveryTokenIndex.get(new OneTimeLoginToken(recoveryToken));
+          previousRecoveryToken = recoveryToken == null ? null : recoveryTokenIndex.get(new TokenKey(recoveryToken));
 
           if (previousSession != null && !isValidRecovery(previousRecoveryToken, id, previousSession))
           {
@@ -437,15 +440,17 @@ public class SessionManager extends Container<ISession> implements InternalSessi
           long firstUpdateTime = repository.getLastCommitTimeStamp();
           sessionForRegistration.setFirstUpdateTime(firstUpdateTime);
 
-          if (recoveryTokenForOpen != null)
-          {
-            recoveryTokenIndex.remove(new OneTimeLoginToken(recoveryTokenForOpen.bytes));
-          }
-
           RecoveryToken activeRecoveryToken = recoveryTokenForRegistration.withSession(sessionForRegistration, sessionForRegistration.getLockModCount());
           activeRecoveryToken.deadline = 0L;
+
           recoveryTokens.put(sessionForRegistration, activeRecoveryToken);
-          recoveryTokenIndex.put(new OneTimeLoginToken(activeRecoveryToken.bytes), activeRecoveryToken);
+          recoveryTokenIndex.put(new TokenKey(activeRecoveryToken.bytes), activeRecoveryToken);
+
+          if (recoveryTokenForOpen != null)
+          {
+            retainedRecoveryTokens.remove(reservedID, recoveryTokenForOpen);
+          }
+
           sessions.put(reservedID, sessionForRegistration);
           buildSessionsArray();
         });
@@ -502,6 +507,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
     for (long i = 0; i < Integer.MAX_VALUE; i++)
     {
       candidate = candidate == Integer.MAX_VALUE ? 1 : candidate + 1;
+
       if (!sessions.containsKey(candidate) && !hasRetainedRecovery(candidate) && reservedSessionIDs.add(candidate))
       {
         lastSessionID.set(candidate);
@@ -531,23 +537,21 @@ public class SessionManager extends Container<ISession> implements InternalSessi
 
   private boolean hasRetainedRecovery(int sessionID)
   {
-    for (RecoveryToken recoveryToken : recoveryTokenIndex.values())
-    {
-      if (recoveryToken.sessionID == sessionID && recoveryToken.deadline > 0L)
-      {
-        return true;
-      }
-    }
-
-    return false;
+    return retainedRecoveryTokens.containsKey(sessionID);
   }
 
   private void cleanupRecoveryTokens()
   {
     long now = repository.getTimeStamp();
-    recoveryTokenIndex.entrySet().removeIf(entry -> {
-      long deadline = entry.getValue().deadline;
-      return deadline > 0L && deadline < now;
+    retainedRecoveryTokens.entrySet().removeIf(entry -> {
+      RecoveryToken recoveryToken = entry.getValue();
+      if (recoveryToken.deadline > 0L && recoveryToken.deadline < now)
+      {
+        recoveryTokenIndex.remove(new TokenKey(recoveryToken.bytes), recoveryToken);
+        return true;
+      }
+
+      return false;
     });
   }
 
@@ -563,7 +567,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
     TOKEN_GENERATOR.nextBytes(bytes);
 
     long deadline = repository.getTimeStamp() + ONE_TIME_LOGIN_TOKEN_TIMEOUT;
-    oneTimeLoginTokens.put(new OneTimeLoginToken(bytes), deadline);
+    oneTimeLoginTokens.put(new TokenKey(bytes), deadline);
     return bytes;
   }
 
@@ -586,7 +590,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
       RecoveryToken recoveryToken = recoveryTokens.remove(session);
       if (recoveryToken != null)
       {
-        OneTimeLoginToken tokenKey = new OneTimeLoginToken(recoveryToken.bytes);
+        TokenKey tokenKey = new TokenKey(recoveryToken.bytes);
         recoveryTokenIndex.remove(tokenKey);
 
         if (removedSession != null && recoverable && !deactivatingSessions)
@@ -594,6 +598,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
           RecoveryToken retainedRecoveryToken = recoveryToken.withSession(null, session.getLockModCount());
           retainedRecoveryToken.deadline = repository.getTimeStamp() + RECOVERY_TOKEN_TIMEOUT;
           recoveryTokenIndex.put(tokenKey, retainedRecoveryToken);
+          retainedRecoveryTokens.put(sessionID, retainedRecoveryToken);
         }
       }
 
@@ -1171,6 +1176,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
       {
         recoveryTokens.clear();
         recoveryTokenIndex.clear();
+        retainedRecoveryTokens.clear();
         reservedSessionIDs.clear();
       }
 
@@ -1191,13 +1197,13 @@ public class SessionManager extends Container<ISession> implements InternalSessi
   /**
    * @author Eike Stepper
    */
-  private static final class OneTimeLoginToken
+  private static final class TokenKey
   {
     private final byte[] bytes;
 
     private final int hash;
 
-    public OneTimeLoginToken(byte[] bytes)
+    public TokenKey(byte[] bytes)
     {
       this.bytes = bytes;
       hash = Arrays.hashCode(bytes);
@@ -1227,7 +1233,7 @@ public class SessionManager extends Container<ISession> implements InternalSessi
         return false;
       }
 
-      OneTimeLoginToken other = (OneTimeLoginToken)obj;
+      TokenKey other = (TokenKey)obj;
       return Arrays.equals(bytes, other.bytes);
     }
   }

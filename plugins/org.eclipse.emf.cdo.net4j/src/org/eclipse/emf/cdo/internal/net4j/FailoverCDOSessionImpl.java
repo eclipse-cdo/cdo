@@ -52,18 +52,6 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
   }
 
   @Override
-  public int getSessionID()
-  {
-    return resettingSessionIdentity ? 0 : super.getSessionID();
-  }
-
-  @Override
-  public byte[] getRecoveryToken()
-  {
-    return resettingSessionIdentity ? null : super.getRecoveryToken();
-  }
-
-  @Override
   protected void updateConnectorAndRepositoryName() throws CDOSessionRecoveryException
   {
     try
@@ -120,6 +108,18 @@ public class FailoverCDOSessionImpl extends RecoveringCDOSessionImpl
     {
       resettingSessionIdentity = false;
     }
+  }
+
+  @Override
+  protected int getSessionIDForOpenSession()
+  {
+    return resettingSessionIdentity ? 0 : super.getSessionIDForOpenSession();
+  }
+
+  @Override
+  protected byte[] getRecoveryTokenForOpenSession()
+  {
+    return resettingSessionIdentity ? null : super.getRecoveryTokenForOpenSession();
   }
 
   protected void queryRepositoryInfoFromMonitor()

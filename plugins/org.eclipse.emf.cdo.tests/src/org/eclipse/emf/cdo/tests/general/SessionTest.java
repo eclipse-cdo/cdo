@@ -296,6 +296,61 @@ public class SessionTest extends AbstractCDOTest
     }
   }
 
+  public void testRecoveryStateIndexLifecycle() throws Exception
+  {
+    InternalSessionManager manager = getRepository().getSessionManager();
+    InternalSession originalSession = manager.openSession(null);
+    int sessionID = originalSession.getSessionID();
+    byte[] recoveryToken = manager.getRecoveryToken(originalSession);
+
+    try
+    {
+      LifecycleUtil.deactivate(originalSession);
+
+      try
+      {
+        manager.openSession(null, sessionID);
+        fail("A retained recovery ID must not be allocated without its credential"); //$NON-NLS-1$
+      }
+      catch (SecurityException expected)
+      {
+        // SUCCESS
+      }
+
+      InternalSession recoveredSession = manager.openSession(null, sessionID, null, null, recoveryToken);
+      assertSame(recoveredSession, manager.getSession(sessionID));
+      recoveredSession.close();
+
+      InternalSession replacementSession = manager.openSession(null, sessionID);
+
+      try
+      {
+        assertEquals(sessionID, replacementSession.getSessionID());
+
+        try
+        {
+          manager.openSession(null, sessionID, null, null, recoveryToken);
+          fail("A recovery credential must not survive an explicit session closure"); //$NON-NLS-1$
+        }
+        catch (SecurityException expected)
+        {
+          // SUCCESS
+        }
+      }
+      finally
+      {
+        replacementSession.close();
+      }
+    }
+    finally
+    {
+      if (!originalSession.isClosed())
+      {
+        originalSession.close();
+      }
+    }
+  }
+
   public void testConcurrentSessionRecoveryReservesID() throws Exception
   {
     InternalSessionManager manager = getRepository().getSessionManager();

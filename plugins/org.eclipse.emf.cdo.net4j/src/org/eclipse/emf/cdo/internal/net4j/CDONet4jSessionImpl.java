@@ -209,8 +209,8 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
       AuthorizableOperation[] operations = AuthorizableOperationFactory.getAuthorizableOperations(getContainer());
 
       // TODO (CD) The next call is on the CDOClientProtocol; shouldn't it be on the DelegatingSessionProtocol instead?
-      OpenSessionResult result = protocol.openSession(repositoryName, getSessionID(), userID, getOneTimeLoginToken(), getRecoveryToken(), loginPeek,
-          passiveUpdateEnabled, passiveUpdateMode, lockNotificationMode, subscribed, operations);
+      OpenSessionResult result = protocol.openSession(repositoryName, getSessionIDForOpenSession(), userID, getOneTimeLoginToken(),
+          getRecoveryTokenForOpenSession(), loginPeek, passiveUpdateEnabled, passiveUpdateMode, lockNotificationMode, subscribed, operations);
 
       if (result == null)
       {
@@ -243,6 +243,26 @@ public class CDONet4jSessionImpl extends CDOSessionImpl implements org.eclipse.e
 
       throw ex;
     }
+  }
+
+  /**
+   * Returns the session ID to send in an OpenSession request.
+   *
+   * @return the requested session ID
+   */
+  protected int getSessionIDForOpenSession()
+  {
+    return getSessionID();
+  }
+
+  /**
+   * Returns the recovery credential to send in an OpenSession request.
+   *
+   * @return the recovery credential, or <code>null</code>
+   */
+  protected byte[] getRecoveryTokenForOpenSession()
+  {
+    return getRecoveryToken();
   }
 
   @Override
